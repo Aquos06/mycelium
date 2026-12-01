@@ -18,7 +18,8 @@
 - text:      cut and one_line, text made to fit a card or a prompt
 - blocks:    a module's data as a table, a chart, stats, details or a meter: BlockSpec, build (import mycelium_sdk.blocks)
 - views:     a module's views, declared in its manifest or suggested from its requests (import mycelium_sdk.views)
-- notes:     NoteType, the kinds of note in memory's vault (memory files them, Main's remember offers them)
+- notes:     NoteType, the kinds of note in memory's vault (memory files them, Main's remember offers them), and
+             NOTE_NAME, how a note may be named (memory refuses any other, Main checks it first)
 - settings:  ServiceSettings, the base for each service's environment (pydantic-settings)
 - db:        the async SQLAlchemy engine, Alembic migrate(), the core tables (import mycelium_sdk.db)
 """
@@ -42,7 +43,7 @@ from .llm import (
 )
 from .manifest import Manifest, ManifestError, RequestSpec, load_manifest, validate_manifest
 from .module import Module
-from .notes import NoteType
+from .notes import NOTE_NAME, NoteType
 from .observe import Observation, Severity
 from .prompt import Prompt
 from .rpc import Answer, NoAnswer, Refusal, Refused, ask
@@ -94,6 +95,7 @@ __all__ = [
     "Refusal",
     "Answer",
     "ask",
+    "NOTE_NAME",
     "NoteType",
     "Observation",
     "Severity",
