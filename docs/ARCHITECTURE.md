@@ -482,6 +482,14 @@ with no day). The call answers ok with the line already saved; aliases or a summ
 Two facts about one note, one fact about two notes, the same words about two days, and a fact told again in a
 later turn are all written; a save memory refused is tried again.
 
+**Where a log goes.** A note is one lasting person, place, project, routine or thing. Something Hansen logs that
+no module takes goes in one note for its kind, each entry with its day: money spent in `expense-log`, a weight or
+another reading in its own `<kind>-log`. Left to itself the model made up a note for each expense (`taxi-fare-nov3`,
+`breakfast-2026-11-03`, `mei-expenses`), or left the note out and the entry was lost. So `remember` checks the name
+before memory does, with the same pattern (the SDK's `NOTE_NAME`): a path or a `[[link]]` the pack shows is read as
+its note, a sentence is refused (it used to end as `jason]]`), and so is a name with a date in it; a call without a
+note, or with one of those, is told where its fact goes.
+
 **Showing a module's data.** When a module's answer is something to see rather than read (its entries, totals
 by category or by day, a few figures, one record, a number against a goal), the planner calls `show`, with a
 view the module declares (Main asks the module) or after `ask_module`: a **table** (sortable; a card per row in a narrow chat), a **chart** (bars ranked largest first,

@@ -12,17 +12,15 @@ First paragraph is the current state. It may contain [[links]].
 
 from __future__ import annotations
 
-import re
 from datetime import date
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from mycelium_sdk import NoteType  # shared with Main's remember tool
+from mycelium_sdk import NOTE_NAME, NoteType  # shared with Main's remember tool
 
 __all__ = ["NAME_RE", "Fact", "Note", "NoteType", "Summary"]
 
-# note names are file stems: lowercase slug or CJK, no separators that could leave the folder
-NAME_RE = re.compile(r"^[a-z0-9぀-ヿ一-鿿][a-z0-9぀-ヿ一-鿿_-]{0,63}$")
+NAME_RE = NOTE_NAME  # note names are file stems: lowercase slug or CJK, no separators that could leave the folder
 
 
 class Fact(BaseModel):

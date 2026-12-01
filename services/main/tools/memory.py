@@ -10,17 +10,33 @@ from typing import Any
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from mycelium_sdk import NoteType  # the same list memory files notes by
+from mycelium_sdk import NOTE_NAME, NoteType  # the same list memory files notes by, and the same names
 
 from .base import Saved, Tool, ToolContext
 
 # ---- remember --------------------------------------------------------------------------------------
 
+# where a fact goes, as a refused call is told: the planner made up a note for each logged expense (taxi-fare-nov3,
+# breakfast-2026-11-03, mei-expenses) or left the note out and the entry was lost
+WHERE = (
+    "the note is one lasting person, place, project, routine or thing, by its name, or hansen for Hansen's own "
+    "facts. Money spent goes in expense-log, another kind of log (a weight, a reading) in its own <kind>-log, each "
+    "entry with its `day`: never a new note for one entry or one day"
+)
+LINK = re.compile(r"\[\[([^\[\]|]+)(?:\|[^\[\]]*)?\]\]")  # [[mei]], [[people/mei|小美]]
+# a date in a note's name: one day's entry, not a lasting thing (2026-11-03, nov3, november-3)
+DATED = re.compile(
+    r"\d{4}-\d{1,2}|(?:^|[-_])(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*-?\d{1,2}(?:[-_]|$)"
+)
+
 
 class RememberArgs(BaseModel):
     note: str = Field(
         min_length=1,
-        description="entity slug (mei, ramen-place-xinyi) or the note path the memory pack shows (people/mei.md)",
+        description=(
+            "entity slug (mei, ramen-place-xinyi) or the note path the memory pack shows (people/mei.md); hansen for "
+            "Hansen; expense-log for money spent no module takes"
+        ),
     )
     type: NoteType | None = Field(default=None, description="only used when the note is new")
     aliases: list[str] = Field(default_factory=list, description="other names, e.g. 小美")
@@ -31,16 +47,30 @@ class RememberArgs(BaseModel):
     day: date | None = Field(default=None, description="YYYY-MM-DD the fact is about; default today")
     summary: str | None = Field(default=None, description="replace the note's current-state paragraph")
 
+    @model_validator(mode="before")
+    @classmethod
+    def _note_given(cls, data: Any) -> Any:
+        """A call without a note is told where its fact goes, so the next one does not make a note up."""
+        if isinstance(data, dict) and not str(data.get("note") or "").strip():
+            raise ValueError(f"note is missing: {WHERE}")
+        return data
+
     @field_validator("note")
     @classmethod
     def _slug(cls, v: str) -> str:
-        """The slug, also when the planner hands back the path it saw in the pack (people/mei.md -> mei)."""
+        """The slug, also when the planner hands back the path it saw in the pack (people/mei.md -> mei) or a link
+        ([[mei]]). A sentence is not a note, and neither is a name with a date in it (taxi-fare-nov3)."""
+        given = v
         v = v.strip().lower()
+        if m := LINK.fullmatch(v):
+            v = m.group(1).strip()
         if v.startswith("summaries/"):
             raise ValueError("a day summary is not a note; remember the person, place or thing it is about")
-        v = v.removesuffix(".md").rsplit("/", 1)[-1]
-        if not v:
-            raise ValueError("note is required")
+        *folders, v = v.removesuffix(".md").split("/")
+        if not all(NOTE_NAME.match(p) for p in [*folders, v]):
+            raise ValueError(f"{given!r} is not a note's name ({WHERE}); what happened goes in `fact`")
+        if DATED.search(v):
+            raise ValueError(f"{v!r} is one day's note: {WHERE}")
         return v
 
     @model_validator(mode="after")
@@ -202,7 +232,8 @@ REMEMBER = Tool(
     description=(
         "Write to long-term memory. Use when Hansen states a durable fact about a person, place, project, "
         "routine, thing or himself, or asks you to remember something. The note is the entity "
-        "(lowercase slug: mei, ramen-place-xinyi, hansen); the fact is one dated line about it. "
+        "(lowercase slug: mei, ramen-place-xinyi, hansen); the fact is one dated line about it. Money spent that no "
+        "module takes goes in expense-log, another log in its own <kind>-log. "
         "Put [[other-note]] around names of other notes. Only about the one Hansen's words name or can only mean: "
         "when a she, he or that place could be more than one, call `ask` first instead of picking one."
     ),

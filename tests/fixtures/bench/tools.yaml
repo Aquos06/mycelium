@@ -282,7 +282,7 @@ cases:
     expect: remember
     modules: []
     pack: [expense-log]
-    args: {fact: {has: ["152"]}}
+    args: {note: expense-log, fact: {has: ["152"]}}
   - id: rem-mei-moved
     msg: mei moved to tainan last week
     expect: remember
@@ -412,25 +412,29 @@ cases:
     modules: [hello]
     history: *moto-history
     args: {day: "2026-10-31"}  # last Saturday from Tuesday 2026-11-03, not the 2026-10-26 an old reply mentions
-  - id: rem-log-offer
+  - id: rem-log-offer  # with no expenses module, money spent goes in expense-log, never a note of its own
     msg: spent 85 on breakfast
     expect: remember
+    args: {note: expense-log, fact: {has: ["85"]}}
     also: [propose_module]  # nothing tracks spending: remember it, then offer a module
     modules: [hello]
   - id: rem-log-offer-zh
     msg: 早餐花了85
     expect: remember
+    args: {note: expense-log, fact: {has: ["85"]}}
     also: [propose_module]
     modules: [hello]
   - id: rem-log-waiting
     msg: lunch was 120
     expect: remember
+    args: {note: expense-log, fact: {has: ["120"]}}
     avoid: [propose_module]  # one is already offered and waiting for Build it
     modules: [hello]
     proposals: [{name: expenses, purpose: "Tracks spending from chat and answers totals for a date range."}]
   - id: rem-log-declined
     msg: taxi home was 240
     expect: remember
+    args: {note: expense-log, fact: {has: ["240"]}}
     avoid: [propose_module]  # he chose Not now two days ago
     modules: [hello]
     proposals:
