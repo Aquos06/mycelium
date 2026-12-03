@@ -346,16 +346,24 @@ def test_sweep_removes_only_this_stacks_leftovers_and_never_stops_the_start(monk
         Leftover("ours-stuck", {"mycelium.verify": "mycelium-dev"}, fails=True),
         Leftover("production", {"mycelium.verify": "mycelium"}),
         Leftover("production-agent", {"mycelium.agent": "mycelium/coder-opencode:latest"}),
+        # a trial's copies of a module's data (volumes), which a restart cut short: this stack's only
+        Leftover("mycelium-dev-data-water-trial-ab12-old", {"mycelium.trial": "mycelium-dev"}),
+        Leftover("mycelium-data-water-trial-cd34-old", {"mycelium.trial": "mycelium"}),
     ]
 
     class SweepClient(RecordingClient):
-        def list(self, all=False, filters=None):  # containers.list, by label key
-            return [c for c in leftovers if filters["label"] in c.labels]
+        def __init__(self, container):
+            super().__init__(container)
+            self.volumes = self
+
+        def list(self, all=False, filters=None):  # containers.list by label key; volumes.list by key=value
+            key, _, value = filters["label"].partition("=")
+            return [c for c in leftovers if key in c.labels and (not value or c.labels[key] == value)]
 
     ops, _ = real_ops(monkeypatch, RecordingContainer())
     ops.client = SweepClient(RecordingContainer())
-    assert ops.sweep() == 2  # the stuck one is logged and left; the supervisor still starts
-    assert [c.name for c in leftovers if c.removed] == ["ours", "ours-before"]
+    assert ops.sweep() == 3  # the stuck one is logged and left; the supervisor still starts
+    assert [c.name for c in leftovers if c.removed] == ["ours", "ours-before", "mycelium-dev-data-water-trial-ab12-old"]
 
 
 async def test_a_reply_too_big_to_send_is_answered_with_an_error(tmp_path):

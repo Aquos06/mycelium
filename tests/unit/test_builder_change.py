@@ -291,3 +291,56 @@ def test_an_agent_is_told_to_change_the_module_and_keep_its_data(running):
     assert "You are in the module's folder: the module as it runs now" in user
     assert "SPEC.md (its last section is the\nchange to make)" in user
     assert "never drop, rename or recreate a table" in user and "the old entries still read" in user
+
+
+# ---- the trial: a change tried on a copy of the module's data before it replaces the running version ----------
+
+
+def tried(failures: list[str]) -> dict:
+    """What verify answers once a change's tests pass and its trial ran."""
+    trial = {"calls": 4, "hooks": 1, "compared": True, "skipped": 0, "failures": failures, "base_version": "0.1.0"}
+    if failures:
+        lines = "\n".join(f"- {f}" for f in failures)
+        return {"passed": False, "stage": "trial", "output": f"fails where v0.1.0 works:\n{lines}", "trial": trial}
+    return {"trial": trial}
+
+
+async def test_a_change_is_tried_and_a_new_module_is_not(tmp_path):
+    svc, _, sup, _ = await grown_notes(tmp_path, FakeCoder([COUNTED]))
+    assert [c.get("trial", False) for c in sup.verify_calls] == [False]  # the first build: nothing to compare with
+    sup.trial = lambda n: tried([])
+
+    record = await change(svc)
+
+    assert record.status == "done", record.error
+    assert [c.get("trial", False) for c in sup.verify_calls] == [False, True]
+    assert record.rounds[-1].trial == "tried on a copy of its data: 4 requests and 1 hook, as v0.1.0 did"
+    assert record.rounds[-1].summary.endswith("; tried on a copy of its data: 4 requests and 1 hook, as v0.1.0 did")
+
+
+async def test_a_change_that_fails_its_trial_is_fixed_from_it_and_the_module_waits(tmp_path):
+    changer = FakeCoder([COUNTED, COUNTED])
+    svc, _, sup, grown = await grown_notes(tmp_path, changer)
+    failure = "`last` {} fails: KeyError: 'count' (v0.1.0 answered it)"
+    sup.trial = lambda n: tried([failure] if n == 1 else [])
+
+    record = await change(svc)
+
+    assert record.status == "done", record.error
+    first, second = record.rounds
+    assert (first.stage, first.passed) == ("trial", False)
+    assert first.summary == f"on a copy of its data, {failure}"
+    assert changer.seen[1].feedback.stage == "trial" and failure in changer.seen[1].feedback.output
+    assert sup.events == ["deploy:notes", "snapshot:notes", "deploy:notes"]  # nothing touched before it passed
+
+
+async def test_a_change_that_never_passes_its_trial_leaves_the_module_as_it_was(tmp_path):
+    svc, _, sup, grown = await grown_notes(tmp_path, FakeCoder([COUNTED]))
+    sup.trial = lambda n: tried(["it does not start: ImportError: pandas"])
+    before, head = files(grown / "notes"), git(grown, "rev-parse", "HEAD")
+
+    record = await change(svc)
+
+    assert record.status == "failed" and record.stage == "trial"
+    assert files(grown / "notes") == before and git(grown, "rev-parse", "HEAD") == head
+    assert sup.snapshots == [] and sup.deployed == ["notes"]

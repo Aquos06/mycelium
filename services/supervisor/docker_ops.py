@@ -24,7 +24,9 @@ STACK_LABEL = "mycelium.stack"
 VERIFY_LABEL = "mycelium.verify"
 AGENT_LABEL = "mycelium.agent"
 DATA_LABEL = "mycelium.data"  # on a copy of a module's data volume: the module it was taken from
+TRIAL_LABEL = "mycelium.trial"  # on a trial's throwaway copy of a module's data: the stack, so sweep finds it
 VERIFY_COMMAND = ["python", "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests"]
+TRIAL_COMMAND = ["python", "-m", "mycelium_sdk.trial"]
 OUTPUT_TAIL = 4000
 
 
@@ -71,6 +73,12 @@ class DockerOps(Protocol):
     ) -> AgentResult: ...
     def run_module(self, image: str, manifest: Manifest) -> ContainerInfo: ...
     def snapshot_data(self, name: str, label: str) -> str | None: ...
+    def build_trial(self, module_dir: Path, manifest: Manifest) -> str: ...
+    def copy_data(self, name: str, label: str, source: str | None = None) -> str | None: ...
+    def run_trial(
+        self, image: str, plan: str, data: str | None, timeout: float, memory_mb: int, cpus: float
+    ) -> TestRun: ...
+    def remove_volume(self, volume: str) -> None: ...
     def drop_data(self, name: str) -> bool: ...
     def remove_module_images(self, name: str) -> int: ...
     def stop_module(self, name: str) -> bool: ...
@@ -101,6 +109,13 @@ class RealDockerOps:
         tag = f"{self.stack}/mod-{manifest.name}:{'verify' if verify else manifest.version}"
         labels = {VERIFY_LABEL: manifest.name} if verify else {LABEL: manifest.name, STACK_LABEL: self.stack}
         self._build(module_dir, tag, labels)
+        return tag
+
+    def build_trial(self, module_dir: Path, manifest: Manifest) -> str:
+        """The version that runs now, built again FROM today's base for a trial (`:trial`): the same SDK as the new
+        version's verify image, so the two are compared on their own code alone. Never a module image (no LABEL)."""
+        tag = f"{self.stack}/mod-{manifest.name}:trial"
+        self._build(module_dir, tag, {VERIFY_LABEL: manifest.name})
         return tag
 
     def _build(self, context: Path, tag: str, labels: dict[str, str]) -> None:
@@ -140,6 +155,37 @@ class RealDockerOps:
             c.remove(force=True)
         return TestRun(exit_code=code, output=output[-OUTPUT_TAIL:], timed_out=timed_out)
 
+    def run_trial(
+        self, image: str, plan: str, data: str | None, timeout: float, memory_mb: int, cpus: float
+    ) -> TestRun:
+        """One version of a module through a trial plan (mycelium_sdk.trial), sealed as its tests are, with a copy
+        of its data at /data (an empty /data when it has none) and the memory and CPUs its manifest gives it when it
+        runs. The report is the last line it prints."""
+        volumes = {data: {"bind": "/data", "mode": "rw"}} if data else {}
+        tmpfs = {"/tmp": "rw,size=64m,mode=1777"} | ({} if data else {"/data": "rw,size=64m,mode=1777"})
+        c = self.client.containers.run(
+            image,
+            command=TRIAL_COMMAND,
+            detach=True,
+            network_mode="none",
+            environment={"TZ": self.tz, "PYTHONDONTWRITEBYTECODE": "1", "TRIAL_PLAN": plan},
+            volumes=volumes,
+            mem_limit=f"{memory_mb}m",
+            nano_cpus=int(cpus * 1e9),
+            pids_limit=256,
+            cap_drop=["ALL"],
+            security_opt=["no-new-privileges"],
+            read_only=True,
+            tmpfs=tmpfs,
+            labels={VERIFY_LABEL: self.stack},
+        )
+        code, timed_out = self._wait(c, timeout)
+        try:
+            output = c.logs().decode(errors="replace")
+        finally:
+            c.remove(force=True)
+        return TestRun(exit_code=code, output=output[-OUTPUT_TAIL * 8 :], timed_out=timed_out)
+
     def remove_image(self, image: str) -> None:
         import docker
 
@@ -168,6 +214,12 @@ class RealDockerOps:
                     gone += 1
                 except Exception as e:
                     log.warning("could not remove leftover container %s: %s", c.name, e)
+        for v in self.client.volumes.list(filters={"label": f"{TRIAL_LABEL}={self.stack}"}):
+            try:  # a trial's copy of a module's data, which a restart cut short
+                v.remove(force=True)
+                gone += 1
+            except Exception as e:
+                log.warning("could not remove leftover trial volume %s: %s", v.name, e)
         return gone
 
     def _ours(self, value: str) -> bool:
@@ -237,18 +289,38 @@ class RealDockerOps:
         when the module has no data volume yet. The module is paused while it copies, so the copy is what a crash at
         that moment would leave (SQLite recovers from that), then it runs on. The copy runs in a throwaway
         module-base container as root (the files are the module user's), with no network."""
+        return self._copy(name, label, {DATA_LABEL: name, STACK_LABEL: self.stack})
+
+    def copy_data(self, name: str, label: str, source: str | None = None) -> str | None:
+        """A trial's throwaway copy of the module's data (`<stack>-data-<name>-<label>`), taken as a snapshot is
+        (the module paused while it copies); or, from `source`, a copy of that copy, with the module left running.
+        None when there is nothing to copy. Removed after the trial (remove_volume), or by sweep after a restart."""
+        return self._copy(name, label, {TRIAL_LABEL: self.stack}, source)
+
+    def remove_volume(self, volume: str) -> None:
         import docker
 
-        source = self._data_volume(name)
+        try:
+            self.client.volumes.get(volume).remove(force=True)
+        except docker.errors.NotFound:
+            pass
+
+    def _copy(self, name: str, label: str, labels: dict[str, str], source: str | None = None) -> str | None:
+        import docker
+
+        live = source is None  # the module's own volume: paused while it copies; a copy of it needs no pause
+        source = source or self._data_volume(name)
         try:
             self.client.volumes.get(source)
         except docker.errors.NotFound:
             return None
-        target = f"{source}-{label}"
-        self.client.volumes.create(target, labels={DATA_LABEL: name, STACK_LABEL: self.stack})
+        target = f"{self._data_volume(name)}-{label}"
+        self.client.volumes.create(target, labels=labels)
+        running = None
         try:
-            running = self.client.containers.get(self._container_name(name))
-            running = running if running.status == "running" else None
+            if live:
+                running = self.client.containers.get(self._container_name(name))
+                running = running if running.status == "running" else None
         except docker.errors.NotFound:
             running = None
         if running is not None:

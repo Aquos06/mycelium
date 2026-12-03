@@ -1,3 +1,4 @@
+import json
 import shutil
 from pathlib import Path
 
@@ -12,9 +13,13 @@ from supervisor.service import Supervisor
 
 
 class FakeDocker:
-    def __init__(self, fail_build: bool = False, tests: TestRun | None = None):
+    def __init__(self, fail_build: bool = False, tests: TestRun | None = None, trials: dict | None = None):
         self.fail_build = fail_build
         self.tests = tests or TestRun(exit_code=0, output="3 passed")
+        self.trials = trials or {}  # image -> the TestRun a trial run of it gives (its report in the output)
+        self.plans: list[dict] = []  # each trial run's plan, as sent
+        self.volumes: set[str] = set()  # trial copies of a module's data that exist now
+        self.limits: list[tuple[int, float]] = []  # each trial run's memory and CPUs
         self.running: dict[str, ContainerInfo] = {}
         self.calls: list[str] = []
         self.built_from: list = []
@@ -49,6 +54,31 @@ class FakeDocker:
     def snapshot_data(self, name, label):
         self.calls.append(f"snapshot:{name}:{label}")
         return None if name == "fresh" or name in self.dropped else f"mycelium-data-{name}-{label}"
+
+    def build_trial(self, module_dir, manifest):
+        self.calls.append(f"build:{manifest.name}:trial")
+        self.built_from.append(module_dir)
+        if self.trials.get("fail_old_build"):
+            raise RuntimeError("No matching distribution found for left-pad==0.1")
+        return f"mycelium/mod-{manifest.name}:trial"
+
+    def copy_data(self, name, label, source=None):
+        self.calls.append(f"copy:{name}" + (":from-copy" if source else ""))
+        if name == "fresh":
+            return None
+        volume = f"mycelium-data-{name}-{label}"
+        self.volumes.add(volume)
+        return volume
+
+    def run_trial(self, image, plan, data, timeout, memory_mb, cpus):
+        self.calls.append(f"trial:{image}")
+        self.plans.append(json.loads(plan))
+        self.limits.append((memory_mb, cpus))
+        return self.trials.get(image) or TestRun(exit_code=0, output="")
+
+    def remove_volume(self, volume):
+        self.calls.append(f"rmvol:{volume.rsplit('-', 1)[-1]}")
+        self.volumes.discard(volume)
 
     def drop_data(self, name):
         self.calls.append(f"drop:{name}")

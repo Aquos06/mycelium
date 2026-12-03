@@ -4,6 +4,7 @@
     python scripts/mctl.py list
     python scripts/mctl.py deploy hello
     python scripts/mctl.py verify hello                           # its tests, locked down (--staging: a build)
+    python scripts/mctl.py verify notes --staging --trial         # a staged change, tried on a copy of its data
     python scripts/mctl.py build expenses specs/expenses.md --wait  # grow a module; --coder picks who writes it
     python scripts/mctl.py change expenses "keep a category" --wait  # change a grown module; it keeps its data
     python scripts/mctl.py remove expenses-v2                     # delete a grown module (data copied, code kept)
@@ -183,7 +184,9 @@ async def run(args) -> int:
             reply = await bus.request(f"rpc.sys.{args.cmd}", {"name": args.name}, timeout=args.timeout)
         elif args.cmd == "verify":
             reply = await bus.request(
-                "rpc.sys.verify", {"name": args.name, "staging": args.staging}, timeout=args.timeout
+                "rpc.sys.verify",
+                {"name": args.name, "staging": args.staging or args.trial, "trial": args.trial},
+                timeout=max(args.timeout, 1800.0) if args.trial else args.timeout,  # as the builder waits
             )
             if reply.get("ok"):
                 print(reply.pop("output"))
@@ -229,6 +232,11 @@ def main() -> int:
     ve.add_argument("name")
     ve.add_argument(
         "--staging", action="store_true", help="the build staged in GROWN_DIR/.staging, not the deployed one"
+    )
+    ve.add_argument(
+        "--trial",
+        action="store_true",
+        help="a staged change: once its tests pass, try it and the running version on copies of the module's data",
     )
     bu = sub.add_parser("build", help="grow a module from a spec (rpc.build.start)")
     bu.add_argument("name")

@@ -121,7 +121,7 @@ def test_modules_never_get_the_services_nats_login():
 def test_builder_settings():
     s = BuilderSettings.model_validate({})
     assert s.grown_dir == Path("/workspace/grown") and s.coder == "mycelium" and s.coder_slot == "coder"
-    assert s.max_rounds == 6 and s.verify_timeout == 900 and s.coder_max_calls == 40
+    assert s.max_rounds == 6 and s.verify_timeout == 1800 and s.coder_max_calls == 40
     custom = BuilderSettings.model_validate(
         {"BUILDER_CODER": "opencode", "BUILD_MAX_ROUNDS": "3", "CODER_MAX_USD": "0"}
     )

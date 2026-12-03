@@ -13,6 +13,7 @@ from .docker_ops import RealDockerOps
 from .registry import PostgresRegistry
 from .service import Supervisor
 from .settings import SupervisorSettings
+from .trial import PostgresRequestLog
 
 
 async def main() -> None:
@@ -38,6 +39,7 @@ async def main() -> None:
         sdk_dir=s.sdk_dir,
         approved_actuators=s.approved,
         verify_timeout=s.verify_timeout,
+        requests=PostgresRequestLog(registry.engine),  # the tracer's log: what a change's trial replays
         agents=load_recipes(s.agents_dir / "agents.yaml"),
         agents_dir=s.agents_dir,
         agent_timeout=s.agent_timeout,

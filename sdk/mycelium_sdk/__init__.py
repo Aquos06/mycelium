@@ -18,6 +18,7 @@
 - text:      cut and one_line, text made to fit a card or a prompt
 - blocks:    a module's data as a table, a chart, stats, details or a meter: BlockSpec, build (import mycelium_sdk.blocks)
 - views:     a module's views, declared in its manifest or suggested from its requests (import mycelium_sdk.views)
+- trial:     a change tried on a copy of a module's data beside the running version (python -m mycelium_sdk.trial)
 - notes:     NoteType, the kinds of note in memory's vault (memory files them, Main's remember offers them), and
              NOTE_NAME, how a note may be named (memory refuses any other, Main checks it first)
 - settings:  ServiceSettings, the base for each service's environment (pydantic-settings)

@@ -55,6 +55,26 @@ def test_pytest_counts_reads_the_last_tally():
             rnd("coder", "the model did not answer in 120 s\ntraceback…"),
             "the coder could not write it: the model did not answer in 120 s",
         ),
+        (  # a change's trial: the tests pass, and it did on a copy of its data what the old version did
+            Round(
+                n=1,
+                stage="tests",
+                passed=True,
+                output="6 passed in 0.20s",
+                trial="tried on a copy of its data: 12 requests and 1 hook, as v0.1.0 did",
+            ),
+            "the tests pass (6 passed); tried on a copy of its data: 12 requests and 1 hook, as v0.1.0 did",
+        ),
+        (  # or what it could not
+            Round(
+                n=1,
+                stage="trial",
+                output="Tried on a copy of the module's real data…",
+                trial="on a copy of its data, `summary` {} fails: no such column: day (v0.1.0 answered it)",
+            ),
+            "on a copy of its data, `summary` {} fails: no such column: day (v0.1.0 answered it)",
+        ),
+        (rnd("trial", "Tried on a copy…\n- `summary` {} fails"), "the trial failed: Tried on a copy…"),
     ],
 )
 def test_a_round_in_one_line(round_, line):

@@ -168,6 +168,9 @@ class FakeSupervisor:
         self.remove_error: str | None = None
         self.remove_gate: asyncio.Event | None = None  # set it to hold a removal until the test lets it go
         self.dropped: set[str] = set()  # modules whose data a removal copied and dropped: a second one has none
+        self.verify_calls: list[dict] = []  # each rpc.sys.verify as sent
+        # a change's trial, once its tests pass: what the n-th trial (1, 2, ...) answers, None for no trial
+        self.trial: Callable[[int], dict | None] | None = None
 
     async def start(self) -> None:
         for action in self.answer:
@@ -215,7 +218,11 @@ class FakeSupervisor:
         name = msg.data["name"]
         assert msg.data.get("staging") is True
         self.verified.append(name)
+        self.verify_calls.append(dict(msg.data))
         result = await asyncio.to_thread(self.verify_fn, self.grown / ".staging" / name)
+        if result["passed"] and msg.data.get("trial") and self.trial is not None:
+            tried = sum(1 for c in self.verify_calls if c.get("trial"))
+            result = {**result, **(self.trial(tried) or {})}
         await msg.respond({"ok": True, "seconds": 0.1, "timed_out": False, **result})
 
     async def _deploy(self, msg) -> None:

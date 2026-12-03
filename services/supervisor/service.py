@@ -2,7 +2,8 @@
 
 RPC subjects (the requests and replies are in schemas.py):
     rpc.sys.deploy  ModuleRef        validate manifest, build, run
-    rpc.sys.verify  VerifyRequest    run its tests in a locked-down throwaway container
+    rpc.sys.verify  VerifyRequest    run its tests in a locked-down throwaway container; a change, tried on a
+                                     copy of the module's data against the version that runs now (trial.py)
     rpc.sys.agent   AgentRequest     a coding agent on a copy of a staged build; the folder comes back
     rpc.sys.agents  {}               the coding agents and whether each can run now
     rpc.sys.stop    ModuleRef
@@ -26,19 +27,22 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import secrets
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel, ValidationError
 
-from mycelium_sdk import Bus, ManifestError, Message, load_manifest, validation_message
+from mycelium_sdk import Bus, Manifest, ManifestError, Message, load_manifest, validation_message
 from mycelium_sdk.manifest import NAME_RE
 from mycelium_sdk.subjects import mod_rpc
+from mycelium_sdk.text import one_line
+from mycelium_sdk.trial import TrialOutcome, TrialReport, read_report
 
 from . import agents as agent_files
-from .docker_ops import DockerOps
+from .docker_ops import DockerOps, TestRun
 from .registry import Registry
 from .schemas import (
     AgentList,
@@ -63,6 +67,7 @@ from .schemas import (
     VerifyResult,
     VerifyStage,
 )
+from .trial import LOOK_BACK, RUN_S, RequestLog, outcome_of, plan_for
 
 log = logging.getLogger("mycelium.supervisor")
 
@@ -85,6 +90,7 @@ class Supervisor:
         agents_dir: Path | None = None,
         agent_timeout: float = 3600.0,
         env: Mapping[str, str] | None = None,
+        requests: RequestLog | None = None,
     ) -> None:
         self.bus = bus
         self.docker = docker
@@ -98,6 +104,7 @@ class Supervisor:
         self.agents_dir = agents_dir
         self.agent_timeout = agent_timeout
         self.env = os.environ if env is None else env  # where an agent's address and key come from
+        self.requests = requests  # the requests each module was sent, for a change's trial; None: none are replayed
         self._lock = asyncio.Lock()  # one deploy at a time keeps Docker state sane
         self._verify_lock = asyncio.Lock()  # and one test run: each one builds an image
         self._agent_lock = asyncio.Lock()  # and one agent: the builder runs one build at a time anyway
@@ -251,10 +258,27 @@ class Supervisor:
                 return VerifyResult(
                     name=name, passed=False, stage=VerifyStage.BUILD, output=str(e)[-4000:], seconds=_since(t0)
                 )
+            trial: TrialOutcome | None = None
             try:
                 run = await asyncio.to_thread(self.docker.run_tests, image, self.verify_timeout)
+                if run.passed and req.trial and req.staging:
+                    try:
+                        trial = await self._trial(name, image, manifest)
+                    except Exception as e:  # Docker, the copy: not the change's fault, and no reason to stop it
+                        log.exception("trial of %s could not run", name)
+                        trial = TrialOutcome(error=f"{type(e).__name__}: {e}")
             finally:
                 await asyncio.to_thread(self.docker.remove_image, image)
+        if trial is not None and not trial.passed:
+            return VerifyResult(
+                name=name,
+                passed=False,
+                stage=VerifyStage.TRIAL,
+                exit_code=run.exit_code,
+                output=trial.feedback(),
+                seconds=_since(t0),
+                trial=trial,
+            )
         return VerifyResult(
             name=name,
             passed=run.passed,
@@ -263,7 +287,65 @@ class Supervisor:
             timed_out=run.timed_out,
             output=run.output,
             seconds=_since(t0),
+            trial=trial,
         )
+
+    async def _trial(self, name: str, image: str, manifest: Manifest) -> TrialOutcome | None:
+        """A staged change (`image`, its verify image) and the version that runs now, each on its own copy of the
+        module's data, through the same plan (trial.py). None when there is no version running from GROWN_DIR to
+        compare with. One copy is taken under the deploy lock, the module paused as for a snapshot; the other is a
+        copy of that one. The verdict is reached before anything is cleaned up, and cleaning up never changes it."""
+        try:
+            old_dir = self._module_dir(name)
+            old = load_manifest(old_dir / "manifest.yaml")
+        except (FileNotFoundError, ManifestError, ValueError):
+            return None
+        past = await self.requests.recent(name, LOOK_BACK) if self.requests is not None else []
+        plan, skipped = plan_for(past, old, manifest)
+        body = plan.model_dump_json()
+        label = f"trial-{secrets.token_hex(4)}"
+        copies: dict[str, str | None] = {}  # each kept as it is made: one that fails leaves none behind
+        try:
+            async with self._lock:
+                copies["old"] = await asyncio.to_thread(self.docker.copy_data, name, f"{label}-old")
+            if copies["old"]:
+                copies["new"] = await asyncio.to_thread(self.docker.copy_data, name, f"{label}-new", copies["old"])
+            before = await self._try_old(old_dir, old, body, copies["old"])
+            res = manifest.resources
+            run = await asyncio.to_thread(
+                self.docker.run_trial, image, body, copies.get("new"), RUN_S, res.memory_mb, res.cpus
+            )
+            after = read_report(run.output) or _no_report(run)
+            outcome = outcome_of(before, after, plan, skipped, old.version, manifest.permissions.network)
+        finally:
+            for copy in copies.values():
+                if copy:
+                    await self._quietly(self.docker.remove_volume, copy)
+        log.info("trial of %s v%s against v%s: %s", name, manifest.version, old.version, outcome.line())
+        return outcome
+
+    async def _try_old(self, old_dir: Path, old: Manifest, body: str, data: str | None) -> TrialReport | None:
+        """The version that runs now through the plan, built again from its folder. None when it does not build
+        (then only the new one's start is judged); a report that it did not start when it printed none."""
+        try:
+            image = await asyncio.to_thread(self.docker.build_trial, old_dir, old)
+        except Exception as e:  # a requirement that no longer installs: the new version is tried on its own
+            log.warning("trial: v%s of %s does not build any more: %s", old.version, old.name, e)
+            return None
+        try:
+            res = old.resources
+            run = await asyncio.to_thread(self.docker.run_trial, image, body, data, RUN_S, res.memory_mb, res.cpus)
+        finally:
+            await self._quietly(self.docker.remove_image, image)
+        return read_report(run.output) or _no_report(run)
+
+    @staticmethod
+    async def _quietly(fn: Callable[[str], Any], what: str) -> None:
+        """Cleaning up after a trial: a failure is logged (sweep takes a volume on the next start), never raised."""
+        try:
+            await asyncio.to_thread(fn, what)
+        except Exception as e:
+            log.warning("trial: could not remove %s: %s", what, e)
 
     async def snapshot(self, data: dict[str, Any]) -> Snapshot:
         """A copy of a module's data volume, before a change build deploys its new version on that data: the way
@@ -409,3 +491,10 @@ class Supervisor:
 
 def _since(t0: float) -> float:
     return round(time.monotonic() - t0, 1)
+
+
+def _no_report(run: TestRun) -> TrialReport:
+    """A trial container that printed no report: it ran out of time, or died (memory, an import that hangs)."""
+    why = "it ran out of time" if run.timed_out else "it printed no report"
+    last = run.output.strip().split("\n")[-1] if run.output.strip() else ""
+    return TrialReport(started=False, error=one_line(f"{why}: {last}" if last else why, 300))

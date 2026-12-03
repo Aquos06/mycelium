@@ -1,7 +1,7 @@
 """rpc.sys.* requests and replies, and the records behind them.
 
     rpc.sys.deploy   ModuleRef        -> Deployed
-    rpc.sys.verify   VerifyRequest    -> VerifyResult
+    rpc.sys.verify   VerifyRequest    -> VerifyResult (with `trial`: a change, tried on a copy of the module's data)
     rpc.sys.snapshot SnapshotRequest  -> Snapshot (a copy of a module's data, before a change deploys)
     rpc.sys.agent    AgentRequest     -> AgentRun
     rpc.sys.agents   {}               -> AgentList
@@ -22,6 +22,7 @@ from typing import Annotated, Any
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator
 
 from mycelium_sdk.manifest import NAME_RE
+from mycelium_sdk.trial import TrialOutcome
 
 
 def _module_name(v: str) -> str:
@@ -44,10 +45,12 @@ class ModuleStatus(StrEnum):
 
 
 class VerifyStage(StrEnum):
-    """Where a verify stopped: the image did not build, or the tests ran."""
+    """Where a verify stopped: the image did not build, the tests ran, or a change was tried on a copy of the
+    module's data (trial.py)."""
 
     BUILD = "build"
     TESTS = "tests"
+    TRIAL = "trial"
 
 
 # ---- requests ------------------------------------------------------------------------------------
@@ -62,6 +65,8 @@ class ModuleRef(BaseModel):
 class VerifyRequest(BaseModel):
     name: ModuleName
     staging: bool = False  # the build in GROWN_DIR/.staging/<name>, not the deployed folder
+    # a staged change: once its tests pass, try it and the version that runs now on copies of the module's data
+    trial: bool = False
 
 
 class SnapshotRequest(BaseModel):
@@ -132,8 +137,9 @@ class VerifyResult(BaseModel):
     stage: VerifyStage
     exit_code: int | None = None  # pytest's, when the tests ran
     timed_out: bool = False
-    output: str  # the tail of the build log or of pytest's output: what a coder fixes from
+    output: str  # the tail of the build log or of pytest's output, or what failed in the trial: what a coder fixes from
     seconds: float
+    trial: TrialOutcome | None = None  # a change's trial, when it ran (the tests passed)
 
 
 class AgentRecipe(BaseModel):

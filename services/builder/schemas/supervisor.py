@@ -1,7 +1,7 @@
 """What the builder asks the supervisor, and the answers as it reads them.
 
     rpc.sys.list      {}           -> ModulesReply   (the supervisor's ModuleList)
-    rpc.sys.verify    VerifyCall   -> VerifyReply    (its VerifyResult)
+    rpc.sys.verify    VerifyCall   -> VerifyReply    (its VerifyResult): a change is tried on a copy of its data too
     rpc.sys.deploy    DeployCall   -> DeployReply    (its Deployed)
     rpc.sys.snapshot  SnapshotCall -> SnapshotReply  (its Snapshot): a change build copies the module's data first
     rpc.sys.remove    RemoveCall   -> RemoveReply    (its Removed): a module deleted, its data copied first
@@ -20,6 +20,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from mycelium_sdk.build import Stage
+from mycelium_sdk.trial import TrialOutcome
 
 
 class ModuleEntry(BaseModel):
@@ -37,12 +38,14 @@ class ModulesReply(BaseModel):
 class VerifyCall(BaseModel):
     name: str
     staging: bool = True  # the build in GROWN_DIR/.staging/<name>
+    trial: bool = False  # a change: once its tests pass, tried beside the version that runs now on copies of its data
 
 
 class VerifyReply(BaseModel):
     passed: bool
-    stage: Literal[Stage.BUILD, Stage.TESTS]  # the image did not build, or the tests ran
+    stage: Literal[Stage.BUILD, Stage.TESTS, Stage.TRIAL]  # the image did not build, the tests ran, or the trial
     output: str = ""
+    trial: TrialOutcome | None = None  # a change's trial, when it ran
 
 
 class DeployCall(BaseModel):
