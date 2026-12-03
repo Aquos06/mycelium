@@ -131,9 +131,10 @@ class Stage(StrEnum):
 
     CODER = "coder"  # the coder writing
     CHECKS = "checks"  # the static checks
-    VERIFY = "verify"  # the supervisor's verify: its image build, then the tests
+    VERIFY = "verify"  # the supervisor's verify: its image build, then the tests (a change: then its trial)
     BUILD = "build"
     TESTS = "tests"
+    TRIAL = "trial"  # a change, tried on a copy of the module's data beside the version that runs now
     SNAPSHOT = "snapshot"  # a change: the module's data copied before the new version touches it
     PROMOTE = "promote"  # promote + commit
     DEPLOY = "deploy"
@@ -141,7 +142,7 @@ class Stage(StrEnum):
 
 
 # the stages a round can end in, and so what the next round fixes from
-FeedbackStage = Literal[Stage.CODER, Stage.CHECKS, Stage.BUILD, Stage.TESTS]
+FeedbackStage = Literal[Stage.CODER, Stage.CHECKS, Stage.BUILD, Stage.TESTS, Stage.TRIAL]
 
 
 class Round(BaseModel):
@@ -154,6 +155,7 @@ class Round(BaseModel):
     note: str = ""  # the coder's own line about what it did
     summary: str = ""  # one line on how it ended: "the tests pass (6 passed)", "tests failed: 1 failed, 5 passed; …"
     log: str = ""  # the tail of what an agent printed while it worked
+    trial: str = ""  # a change's trial on a copy of the module's data, in a line, when it ran
     calls: int = 0  # model calls this round
     cost_usd: float = 0.0
     seconds: float = 0.0

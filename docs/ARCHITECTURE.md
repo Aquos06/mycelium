@@ -327,6 +327,8 @@ never retires modules because a whole root is missing (a `GROWN_DIR` without `.g
 change. **`rpc.sys.snapshot`** copies a module's data volume to `<stack>-data-<name>-v<version>-<build id>`
 before a change build deploys: a throwaway module-base container with no network, the module paused while it
 copies (so the copy is what a crash would leave, which SQLite recovers from), and no copy kept if it fails.
+**`rpc.sys.verify {trial: true}`** (a change build's) then tries the change on the module's data, once its tests
+pass: see *The trial* in §7.
 **`rpc.sys.remove`** deletes a module for good: its container stopped and removed first (so nothing writes while
 the data is copied, and a module that crashes and restarts needs no pause), the same copy
 (`<stack>-data-<name>-v<version>-removed-<when>`), then its data volume (never before the copy), its images and its
@@ -701,7 +703,8 @@ copy of the module as it runs. Only a module in `GROWN_DIR` can be changed. Its 
 a last section (`## Change in v0.2.0`), so the file keeps every change in order; the version goes up by a
 minor step. The coder gets the files as they are and the change, and is told to keep the module's data
 readable: add tables and columns, never drop, rename or recreate them, and add a test that starts the new code
-on a data folder the old code wrote. After verify passes, `rpc.sys.snapshot` copies the data volume; then the
+on a data folder the old code wrote. Its verify ends with a trial (below). After verify passes, `rpc.sys.snapshot`
+copies the data volume; then the
 new folder replaces the old one (the old one is put back if the commit fails), the commit is tagged
 `<name>-v0.2.0` next to `<name>-v0.1.0`, and the deploy starts it on the same data volume. Until then the old
 version runs as it was: a change that fails its rounds, its copy or its commit leaves `GROWN_DIR/<name>` and
@@ -709,11 +712,37 @@ the running container as they were. One that fails at deploy says where the old 
 
 ```
 copy       GROWN_DIR/<name> -> .staging/<name>, SPEC.md ending with the change
-round n    the same: coder -> tidy -> pin (version 0.2.0) -> checks -> rpc.sys.verify
+round n    the same: coder -> tidy -> pin (version 0.2.0) -> checks -> rpc.sys.verify {trial: true}
+           (its tests, then both versions on copies of the data: the trial)
 snapshot   rpc.sys.snapshot: <stack>-data-<name>-v0.1.0-<build id>
 promote    .staging/<name> -> <name> (the old one aside until committed), commit + tag <name>-v0.2.0
 deploy     rpc.sys.deploy, on the same data volume
 ```
+
+**The trial.** A module's own tests show the new version does what its coder thought; the trial shows it still
+does what the old version did, with Hansen's data. Once a change's tests pass, the supervisor copies the module's
+data volume (under the deploy lock, the module paused while it copies, as for a snapshot) and copies that copy
+again, and runs each version in a sealed container like the tests' (no network, read-only, the memory and CPUs its
+manifest gives it), each on its own copy: the old one built again from `GROWN_DIR/<name>` FROM today's base
+(`:trial`), the new one in its verify image. Each runs `python -m mycelium_sdk.trial`: the module on an in-memory
+bus with its schedules off, so nothing it does reaches the real one and nothing runs that the plan did not ask for.
+The plan is the requests the module was really sent (the tracer logs every `rpc.mod.<name>.*` request in `events`,
+under the module's name; the supervisor's health checks aside), the newest 30 distinct ones, replayed oldest first;
+then each request again with nothing, when it only reads and needs nothing; then each hook the manifest declares,
+once. A request the change no longer has, or whose fields no longer fit its new description (a field renamed on
+purpose), is not sent: Main asks in the new way. Each version prints a report (ASCII, without the requests' fields,
+which the plan has); what the plan's time budget did not reach is marked not tried, so a report always comes. The
+round fails at `trial` when the new version does not start, answers a request the old one answered with an
+exception, a hang or no handler (a read that now says no counts too; a write it refuses on purpose does not, since
+a change may be "no duplicates" and the copy already holds every replayed write), drops the handler of a hook the
+old one ran, or fails a hook the old one ran, or a new hook (unless the module may use the network, which the trial
+does not have). What broke is the next round's feedback, and the module is not touched until a round passes.
+Without an old version to compare with (it no longer builds), only the new one's start counts; when neither starts
+in the trial, it judges nothing; a trial that cannot run at all (Docker, the copy) says so in the round's line and
+the change goes on as it would have without one. The copies are removed afterwards (a failure there is logged and
+never changes the verdict), and on the supervisor's next start if a restart cut a trial short. A round that passes
+says what was tried: "the tests pass (6 passed); tried on a copy of its data: 12 requests and 1 hook, as v0.1.0
+did". The builder waits up to `BUILD_VERIFY_TIMEOUT` (1800 s) for the tests and the trial together.
 
 **Deleting a module** (`rpc.build.remove {name}`: Main's Delete it, the module's page, `mctl remove <name>`)
 is not a build: it runs while the request waits. It is refused while the module is being built (and a build of it

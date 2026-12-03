@@ -191,6 +191,7 @@ const STAGE_WORDS: Record<string, string> = {
   coder: "the coder is writing",
   checks: "checking the files",
   verify: "building it and running its tests",
+  trial: "trying it on a copy of its data",
   snapshot: "copying its data",
   promote: "saving the new version",
   deploy: "starting it",
@@ -208,7 +209,9 @@ function readBuild(sub: string, d: Json, source: string): Reading {
     case "build.stage": {
       const inRound = ["coder", "checks", "verify"].includes(String(d.stage));
       const where = inRound ? `round ${num(d.round)}${of}, ` : "";
-      return { text: `${name}: ${where}${STAGE_WORDS[String(d.stage)] ?? str(d.stage)}`, meta };
+      // a change is also tried beside the version that runs now, on a copy of its data, once its tests pass
+      const words = change && d.stage === "verify" ? `${STAGE_WORDS.verify}, then ${STAGE_WORDS.trial}` : STAGE_WORDS[String(d.stage)];
+      return { text: `${name}: ${where}${words ?? str(d.stage)}`, meta };
     }
     case "build.progress":
       return {

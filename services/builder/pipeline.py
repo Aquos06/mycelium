@@ -3,7 +3,9 @@
     scaffold GROWN_DIR/.staging/<name> from template/, with SPEC.md
               (a change: a copy of GROWN_DIR/<name> as it is, its SPEC.md ending with the change)
     round n:  coder writes -> tidy (the builder's files back, strays out) -> pin the manifest -> checks
-              -> rpc.sys.verify (the image builds, the tests pass in the sealed container)
+              -> rpc.sys.verify (the image builds, the tests pass in the sealed container; a change is then tried
+                 beside the version that runs now, each on a copy of the module's data, with the requests it was
+                 really sent and its hooks: what the old one did and the new one cannot fails the round)
               a failure becomes the next round's feedback; a pass ends the rounds
     snapshot  a change: rpc.sys.snapshot copies the module's data before the new version can touch it
     promote   .staging/<name> -> <name>, one commit in GROWN_DIR, tagged <name>-v<version>
@@ -94,7 +96,7 @@ class Pipeline:
         repo: GrownRepo,
         brief: Brief,
         max_rounds: int = 6,
-        verify_timeout: float = 900.0,
+        verify_timeout: float = 1800.0,
         deploy_timeout: float = 600.0,
     ) -> None:
         self.bus = bus
@@ -168,9 +170,10 @@ class Pipeline:
 
             await enter(Stage.VERIFY, n)
             result = await self._ask(
-                "rpc.sys.verify", VerifyCall(name=name), VerifyReply, self.verify_timeout, Stage.VERIFY
+                "rpc.sys.verify", VerifyCall(name=name, trial=change), VerifyReply, self.verify_timeout, Stage.VERIFY
             )
             rnd.stage, rnd.passed, rnd.output = result.stage, result.passed, result.output
+            rnd.trial = result.trial.line() if result.trial else ""
             await self._end(record, rnd, t0, on_round)
             if rnd.passed:
                 break

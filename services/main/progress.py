@@ -9,7 +9,9 @@ finished round in a line; this turns that into the steps Hansen reads in the thr
     ▫️ Save it
     ▫️ Start it
 
-A change has one more step before Save: its data is copied first. Rendered from the event alone, so Main keeps no
+A change has one more step before Save: its data is copied first. Its rounds also try it on a copy of its data
+beside the version that runs now, and a round that passes says so ("…; tried on a copy of its data: 12 requests, as
+v0.1.0 did"). Rendered from the event alone, so Main keeps no
 state for it and a restart loses nothing: the next event has the whole picture again.
 """
 
@@ -23,7 +25,7 @@ from mycelium_sdk.text import one_line
 
 from .schemas import ProgressStep, StepState
 
-ROUND_STAGES = {Stage.CODER, Stage.CHECKS, Stage.VERIFY, Stage.BUILD, Stage.TESTS}
+ROUND_STAGES = {Stage.CODER, Stage.CHECKS, Stage.VERIFY, Stage.BUILD, Stage.TESTS, Stage.TRIAL}
 MARK = {StepState.DONE: "✅", StepState.FAILED: "❌", StepState.ACTIVE: "⏳", StepState.PENDING: "▫️"}
 ERROR_SHOWN = 160  # of a failure's error, on its step; the say after it has more
 
@@ -57,6 +59,8 @@ def _doing(stage: Stage, n: int, change: bool) -> str:
         return "fixing what failed" if n > 1 else ("writing the change" if change else "writing the module")
     if stage == Stage.CHECKS:
         return "checking the files"
+    if change:
+        return "building it, running its tests, then trying it on a copy of its data"
     return "building it and running its tests"
 
 

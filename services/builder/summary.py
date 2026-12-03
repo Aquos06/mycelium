@@ -3,6 +3,7 @@
 tests  "tests failed: 1 failed, 5 passed; test_add_keeps_the_day: KeyError: 'day'"  (pytest -q's own words)
 build  "the image did not build: ERROR: No matching distribution found for fastapi==99"
 checks "checks: manifest.yaml: request `add` is not described (and 2 more)"
+trial  "on a copy of its data, `summary` {} fails: no such column: day (v0.1.0 answered it)"
 coder  "the coder could not write it: the model did not answer in 120 s"
 """
 
@@ -36,8 +37,11 @@ def round_summary(rnd: Round) -> str:
     out = rnd.output
     counts = pytest_counts(out)
     if rnd.passed:
-        return f"the tests pass ({counts})" if counts else "the tests pass"
+        passed = f"the tests pass ({counts})" if counts else "the tests pass"
+        return one_line(f"{passed}; {rnd.trial}", MAX) if rnd.trial else passed
     match rnd.stage:
+        case Stage.TRIAL:
+            return one_line(rnd.trial or f"the trial failed: {(_lines(out) or ['see the output'])[0]}", MAX)
         case Stage.TESTS:
             first = FIRST_FAILURE.search(out)
             where = ""

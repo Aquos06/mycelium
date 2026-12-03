@@ -177,7 +177,9 @@ class Module:
         await self.bus.publish(OBSERVE, observation)
 
     # ---- lifecycle ----------------------------------------------------
-    async def start(self) -> None:
+    async def start(self, schedule: bool = True) -> None:
+        """Connect, answer and listen. `schedule=False` leaves the intervals and daily times off: the trial runs each
+        hook once itself, and nothing else may run meanwhile."""
         if self._started:
             return
         await self.bus.connect()
@@ -185,9 +187,9 @@ class Module:
             await self.bus.subscribe(subject, self._guard(fn, subject), queue=f"mod-{self.name}")
         for action, fn in {**self._requests, "health": self._requests.get("health", self._health)}.items():
             await self.bus.subscribe(self.manifest.rpc_subject(action), self._rpc(fn, action), queue=f"mod-{self.name}")
-        for seconds, fn in self._intervals:
+        for seconds, fn in self._intervals if schedule else []:
             self._tasks.append(asyncio.create_task(self._loop(seconds, fn)))
-        for at, fn in self._daily:
+        for at, fn in self._daily if schedule else []:
             self._tasks.append(asyncio.create_task(self._each_day(at, fn)))
         self._started = True
         await self.bus.publish("sys.module.started", {"name": self.name, "version": self.manifest.version})
@@ -254,6 +256,14 @@ class Module:
         handlers = [fn for t, fn in self._daily if t == at]
         if not handlers:
             raise ContractViolation(f"no @mod.at({hhmm!r}) handler")
+        for fn in handlers:
+            await self._hook(fn)
+
+    async def run_every(self, seconds: int) -> None:
+        """Run the handlers of an interval now, as its loop would (the trial: each hook once, on a copy of the data)."""
+        handlers = [fn for s, fn in self._intervals if s == seconds]
+        if not handlers:
+            raise ContractViolation(f"no @mod.every({seconds}) handler")
         for fn in handlers:
             await self._hook(fn)
 

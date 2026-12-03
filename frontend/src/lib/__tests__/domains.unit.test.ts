@@ -61,6 +61,9 @@ describe("domains", () => {
     expect(t("build.started", { mode: "change" })).toBe("Started changing water");
     expect(t("build.stage", { stage: "coder", round: 2, max_rounds: 6 })).toBe("water: round 2 of 6, the coder is writing");
     expect(t("build.stage", { stage: "verify", round: 1, max_rounds: 6 })).toBe("water: round 1 of 6, building it and running its tests");
+    expect(t("build.stage", { stage: "verify", round: 1, max_rounds: 6, mode: "change" })).toBe(
+      "water: round 1 of 6, building it and running its tests, then trying it on a copy of its data",
+    );
     expect(t("build.stage", { stage: "snapshot", round: 2, max_rounds: 6 })).toBe("water: copying its data");
     expect(t("build.progress", { round: 1, max_rounds: 6, passed: false, summary: "tests failed: 1 failed, 4 passed" })).toBe(
       "water: round 1 of 6 failed (tests failed: 1 failed, 4 passed)",

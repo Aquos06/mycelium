@@ -103,6 +103,15 @@ def test_a_change_copies_its_data_before_it_is_saved():
         ],
     )
     assert lines(running(stage("coder", 1, mode="change")))[1][0] == ("active", "Round 1 of 6: writing the change")
+    assert lines(running(stage("verify", 1, mode="change")))[1][0] == (
+        "active",
+        "Round 1 of 6: building it, running its tests, then trying it on a copy of its data",
+    )
+    tried = {"n": 1, "stage": "trial", "passed": False, "summary": "on a copy of its data, `summary` {} fails"}
+    assert lines(running(stage("coder", 2, [tried], mode="change")))[1][0] == (
+        "failed",
+        "Round 1: on a copy of its data, `summary` {} fails",
+    )
 
 
 def test_done_ticks_every_step():

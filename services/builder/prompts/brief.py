@@ -116,7 +116,10 @@ It is running now with Hansen's data in its data folder (`mod.data_dir`), and th
 data: keep it readable. Keep the tables and files the module has and the meaning of their columns; add what the
 change needs (`CREATE TABLE IF NOT EXISTS`, `ALTER TABLE ... ADD COLUMN` when the column is missing, a default for
 the old rows), and never drop, rename or recreate a table or a file. Keep every request it answers unless the change
-says otherwise; a request may take new optional fields. Update its description in manifest.yaml when it changes."""
+says otherwise; a request may take new optional fields. Update its description in manifest.yaml when it changes.
+Before it replaces the version that runs now, both are tried on a copy of that data: the requests the module was
+really sent, then each of its hooks once. A request the old version answered that the new one cannot, or a hook that
+fails, fails the round."""
 
 UPGRADE_TEST = (
     "Add tests for the change, and one that writes a data folder the way the old code did (its tables, a row or two), "

@@ -34,10 +34,13 @@ class BuilderSettings(ServiceSettings):
     )
     max_queue: int = Field(default=5, ge=1, validation_alias="BUILD_MAX_QUEUE", description="builds waiting at most")
     verify_timeout: float = Field(
-        default=900.0,
+        default=1800.0,
         gt=0,
         validation_alias="BUILD_VERIFY_TIMEOUT",
-        description="seconds to wait for rpc.sys.verify: the image build, the tests, a supervisor still starting",
+        description=(
+            "seconds to wait for rpc.sys.verify: the image build, the tests, a change's trial (both versions on a "
+            "copy of the data), a supervisor still starting"
+        ),
     )
     deploy_timeout: float = Field(default=600.0, gt=0, validation_alias="BUILD_DEPLOY_TIMEOUT")
     agents: str = Field(
