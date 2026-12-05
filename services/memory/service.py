@@ -7,6 +7,10 @@
     rpc.memory.consolidate  ConsolidateRequest -> ConsolidationReport   (default: yesterday)
     rpc.memory.rollup       RollupRequest      -> RollupReport           (a week or month from its days)
     rpc.memory.embed        {}                 -> EmbedSweepReport       (vectors for rows that lack one)
+    rpc.memory.notes        NotesRequest       -> NotesReply             (browsing, read only: browse.py)
+    rpc.memory.note         NoteRequest        -> NoteReply
+    rpc.memory.summaries    SummariesRequest   -> SummariesReply
+    rpc.memory.summary      SummaryRequest     -> SummaryReply
     sys.module.deployed     -> writes modules/<name>.md from the manifest
     sys.module.removed      -> says in modules/<name>.md that it was deleted, and where its data went
 
@@ -26,6 +30,7 @@ from pydantic import BaseModel, ValidationError
 
 from mycelium_sdk import Bus, Message, validation_message
 
+from .browse import list_notes, list_summaries, open_note, open_summary
 from .consolidate import Consolidator
 from .decide import Decider
 from .embedder import Embedder
@@ -45,6 +50,7 @@ from .schemas import (
     RememberRequest,
     RollupRequest,
 )
+from .schemas.rpc import NoteRequest, NotesRequest, SummariesRequest, SummaryRequest
 from .vault import Vault
 
 log = logging.getLogger("mycelium.memory")
@@ -81,6 +87,10 @@ class MemoryService:
         await self.bus.subscribe("rpc.memory.consolidate", self._wrap(self.consolidate), queue="memory")
         await self.bus.subscribe("rpc.memory.rollup", self._wrap(self.rollup), queue="memory")
         await self.bus.subscribe("rpc.memory.embed", self._wrap(self.embed), queue="memory")
+        await self.bus.subscribe("rpc.memory.notes", self._wrap(self.notes), queue="memory")
+        await self.bus.subscribe("rpc.memory.note", self._wrap(self.note), queue="memory")
+        await self.bus.subscribe("rpc.memory.summaries", self._wrap(self.summaries), queue="memory")
+        await self.bus.subscribe("rpc.memory.summary", self._wrap(self.summary), queue="memory")
         await self.bus.subscribe("sys.module.deployed", self.on_module_deployed, queue="memory")
         await self.bus.subscribe("sys.module.removed", self.on_module_removed, queue="memory")
 
@@ -177,6 +187,20 @@ class MemoryService:
         if self.embedder is None:
             raise ValueError("embeddings are off (MEMORY_EMBED=false)")
         return await self.embedder.sweep(cause=str(data.get("id")) if data.get("id") else None)
+
+    # ---- browsing (browse.py): the web app's Memory page, read only -------------------------------------
+
+    async def notes(self, data: dict[str, Any]):
+        return await asyncio.to_thread(list_notes, self.vault, NotesRequest.model_validate(data))
+
+    async def note(self, data: dict[str, Any]):
+        return await open_note(self.vault, self.index, NoteRequest.model_validate(data))
+
+    async def summaries(self, data: dict[str, Any]):
+        return await asyncio.to_thread(list_summaries, self.vault, SummariesRequest.model_validate(data))
+
+    async def summary(self, data: dict[str, Any]):
+        return await open_summary(self.vault, self.index, SummaryRequest.model_validate(data))
 
     def sweep_soon(self, cause: str | None = None) -> None:
         """Embed what a write just changed, in the background: the caller's reply never waits on the embed slot.

@@ -10,6 +10,7 @@
 // message every few seconds, and a chat turn typed here gets a plan and a reply in under a second.
 
 import { ApiError, getToken, mockLockedRequested, unauthorized } from "@/lib/api/client";
+import { mockMemory } from "./memory";
 import type {
   BusEvent,
   CoderList,
@@ -566,8 +567,8 @@ export function mockRpc(subject: string, payload: Json): Reply {
       if (coder !== previous) setTimeout(() => mockBus.publish("build.coder", { ...env("builder"), coder, previous, seed: "mycelium" }), 300);
       return mockCoders();
     }
-    case subject === "rpc.memory.lookup":
-      return { ok: true, name: String(payload.name), notes: [] };
+    case subject.startsWith("rpc.memory."):
+      return mockMemory(subject, payload, now());
     case subject.startsWith("rpc.mod."): {
       const [, , name, action] = subject.split(".");
       if (action === "health") return { ok: true, status: "ok" };

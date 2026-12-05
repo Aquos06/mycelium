@@ -140,7 +140,7 @@ export function Sidebar() {
 }
 
 function SettingsIcon() {
-  const Icon = TABS[3].icon;
+  const Icon = TABS.find((t) => t.id === "settings")!.icon;
   return <Icon className="size-[15px]" strokeWidth={1.9} />;
 }
 
