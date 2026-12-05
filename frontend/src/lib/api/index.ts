@@ -12,3 +12,4 @@ export * from "./rpc";
 export * from "./modules";
 export * from "./gateway";
 export * from "./builder";
+export * from "./memory";

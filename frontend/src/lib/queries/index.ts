@@ -6,3 +6,4 @@ export * from "./modules";
 export * from "./gateway";
 export * from "./builder";
 export * from "./chat";
+export * from "./memory";
