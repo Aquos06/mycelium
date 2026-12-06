@@ -19,6 +19,11 @@ export const queryKeys = {
   usage: () => ["gateway-usage"] as const,
   coders: () => ["builder-coders"] as const,
   build: (id: string) => ["builder-build", id] as const,
+  memoryNotes: () => ["memory-notes"] as const,
+  memoryNote: (name: string) => ["memory-note", name] as const,
+  memorySummaries: (period: string) => ["memory-summaries", period] as const,
+  memorySummary: (period: string, key: string) => ["memory-summary", period, key] as const,
+  memoryRecall: (query: string) => ["memory-recall", query] as const,
 };
 
 /** What a screen may pass to a hook: everything but the key and the fetcher, which the hook owns. */

@@ -24,11 +24,14 @@ describe("nav", () => {
   it("names every route in one place", () => {
     expect(ROUTES.chat("a b")).toBe("/chat/a%20b");
     expect(ROUTES.module("hello")).toBe("/modules/hello");
+    expect(ROUTES.note("小美")).toBe("/memory/notes/%E5%B0%8F%E7%BE%8E");
+    expect(ROUTES.summary("week", "2026-W42")).toBe("/memory/weeks/2026-W42");
     expect(ROUTES.settings()).toBe("/settings/models");
   });
   it("finds the tab and the thread in a path", () => {
     expect(tabForPath("/")).toBe("home");
     expect(tabForPath("/modules/hello")).toBe("modules");
+    expect(tabForPath("/memory/days/2026-10-14")).toBe("memory");
     expect(tabForPath("/voice")).toBeNull();
     expect(threadOf("/chat/web-abc")).toBe("web-abc");
     expect(threadOf("/modules")).toBe("web");

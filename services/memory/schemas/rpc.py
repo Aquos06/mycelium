@@ -6,6 +6,10 @@
     rpc.memory.reindex      {}                -> IndexStats (index.py)
     rpc.memory.consolidate  ConsolidateRequest -> ConsolidationReport (consolidate.py)
     rpc.memory.rollup       RollupRequest      -> RollupReport (consolidate.py)
+    rpc.memory.notes        NotesRequest       -> NotesReply      (browsing: the web app's Memory page)
+    rpc.memory.note         NoteRequest        -> NoteReply
+    rpc.memory.summaries    SummariesRequest   -> SummariesReply
+    rpc.memory.summary      SummaryRequest     -> SummaryReply
 
 The handler adds ok=true; errors are {"ok": false, "error": "<field>: <message>"}.
 """
@@ -133,3 +137,126 @@ class RollupRequest(BaseModel):
     def _key_matches_period(self) -> RollupRequest:
         self.key = parse_period_key(self.period, self.key)  # raises a ValueError naming the problem
         return self
+
+
+# ---- browsing: what the web app's Memory page reads (browse.py) ------------------------------------------
+
+SUMMARY_KINDS = ("day", "week", "month")
+
+
+def _summary_kind(v: str) -> str:
+    v = v.strip().lower()
+    if v not in SUMMARY_KINDS:
+        raise ValueError(f"period must be one of {', '.join(SUMMARY_KINDS)}")
+    return v
+
+
+class NotesRequest(BaseModel):
+    type: NoteType | None = None  # only notes of this kind; None: all
+
+
+class NoteRow(BaseModel):
+    """A note in a list: what it is, its current state in a line, and how much it holds."""
+
+    name: str
+    path: str
+    type: str
+    aliases: list[str] = Field(default_factory=list)
+    summary: str = ""  # its first paragraph, cut to a line or two
+    facts: int = 0
+    last_day: date | None = None  # its newest fact's day: when something last happened to it
+
+
+class NotesReply(BaseModel):
+    notes: list[NoteRow] = Field(default_factory=list)  # most recently touched first, then by name
+
+
+class NoteRequest(BaseModel):
+    name: str  # the note's name (its file's stem): mei, ramen-place-xinyi, hansen
+
+    @field_validator("name")
+    @classmethod
+    def _name(cls, v: str) -> str:
+        v = v.strip().lower()
+        if not NAME_RE.match(v):
+            raise ValueError(f"bad note name: {v!r}")
+        return v
+
+
+class NoteRef(BaseModel):
+    """Another note, by name; `path` None when no note has that name (a [[link]] to nothing yet)."""
+
+    name: str
+    path: str | None = None
+    type: str | None = None
+
+
+class FactOut(BaseModel):
+    day: date
+    text: str
+    source: str | None = None  # ev:<id> | hansen | consolidation | sys
+
+
+class NoteReply(BaseModel):
+    name: str
+    path: str
+    type: str
+    aliases: list[str] = Field(default_factory=list)
+    summary: str = ""
+    facts: list[FactOut] = Field(default_factory=list)  # newest first
+    links: list[NoteRef] = Field(default_factory=list)  # the notes it names with [[...]]
+    backlinks: list[NoteRef] = Field(default_factory=list)  # the notes that name it
+
+
+class SummariesRequest(BaseModel):
+    period: str = "day"  # day | week | month
+    limit: int = Field(default=60, ge=1, le=400)
+
+    @field_validator("period")
+    @classmethod
+    def _period(cls, v: str) -> str:
+        return _summary_kind(v)
+
+
+class SummaryRow(BaseModel):
+    period: str
+    key: str  # 2026-10-14 | 2026-W42 | 2026-10
+    path: str
+    preview: str = ""  # its first lines
+
+
+class SummariesReply(BaseModel):
+    period: str
+    summaries: list[SummaryRow] = Field(default_factory=list)  # newest first
+    total: int = 0  # of that period, before `limit`
+
+
+class SummaryRequest(BaseModel):
+    period: str
+    key: str
+
+    @model_validator(mode="after")
+    def _key(self) -> SummaryRequest:
+        self.period = _summary_kind(self.period)
+        if self.period == "day":
+            self.key = date.fromisoformat(self.key.strip()).isoformat()  # a ValueError names the problem
+        else:
+            self.key = parse_period_key(Period(self.period), self.key)
+        return self
+
+
+class DayFact(BaseModel):
+    note: str
+    path: str | None = None
+    day: date
+    text: str
+    source: str | None = None
+
+
+class SummaryReply(BaseModel):
+    period: str
+    key: str
+    path: str
+    text: str
+    links: list[NoteRef] = Field(default_factory=list)
+    facts: list[DayFact] = Field(default_factory=list)  # a day: every fact any note got that day

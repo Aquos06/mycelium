@@ -1,6 +1,6 @@
 "use client";
 
-// Below md: the four places, as a bar at the bottom of the phone.
+// Below md: the five places, as a bar at the bottom of the phone.
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";

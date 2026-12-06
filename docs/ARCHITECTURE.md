@@ -206,6 +206,7 @@ flowchart TB
 | Module | Main | `brain.observe` | event | `{type, summary, severity_hint: info · notice · alert, data}` + envelope (`mycelium_sdk.observe`) |
 | Main / module | module | `rpc.mod.<name>.<action>` | request | declared params → declared returns |
 | Main | memory | `rpc.memory.recall / remember / lookup` | request | notes, summaries, fuzzy matches |
+| Web app | memory | `rpc.memory.notes / note / summaries / summary`, `rpc.memory.recall` | request | the Memory page: every note, one note with its links both ways, the day/week/month summaries, a search; read only |
 | Main, memory, bridges, modules | gateway | `rpc.llm.complete / embed / decide / transcribe` | request | prompt → completion; keys never leave the gateway |
 | Main | builder | `rpc.build.start` | request | `{name, spec, coder?}` after Hansen approved the spec, or `{name, change, coder?}` after he approved a change to a grown module; answers `{build_id, position}` or why not |
 | Main, web app, mctl | builder | `rpc.build.remove` | request | `{name}` after Hansen chose Delete it (or Delete on the module's page): a grown module deleted, its data copied first, its code kept in git; answers where each went, or why not |
@@ -665,7 +666,7 @@ Structure first, embeddings as a way in. Answers `rpc.memory.*`. Full design, sc
 |---|---|
 | Owns | the markdown **vault** (entity notes with `[[links]]`), the **index** (one row per note: name, aliases, type, links), **summaries** (day → week → month), **embeddings** (pgvector) over notes, computed through the `embed` slot (§11) |
 | Reads | `events` (source of truth, owned by the tracer) through a read-only role; its own index, summaries and embeddings live in `<stack>_memory` (§12) |
-| Answers | `rpc.memory.recall` (agentic: read index, open notes, follow links), `rpc.memory.remember`, `rpc.memory.lookup` (fuzzy, by vague name: `pg_trgm` first, embeddings second) |
+| Answers | `rpc.memory.recall` (agentic: read index, open notes, follow links), `rpc.memory.remember`, `rpc.memory.lookup` (fuzzy, by vague name: `pg_trgm` first, embeddings second); for browsing (`browse.py`, read only, the files as they are now): `rpc.memory.notes` (every note, of one kind or all, the most recently touched first), `rpc.memory.note` (one note with the notes it names and the notes that name it), `rpc.memory.summaries` / `rpc.memory.summary` (a day's with every fact a note got that day) |
 | Runs | nightly consolidation: events of the day → day summary → entity note updates → week/month when due |
 | Rule | Memory knows **where** a fact lives; modules own exact data. A note says "spending is tracked by `expenses`, ask `rpc.mod.expenses.total`", it does not copy the expenses. |
 
@@ -865,6 +866,7 @@ a PWA, so there is one codebase for desktop and mobile.
 | Chat | talk to the system; the web app is a channel (§8) | `sense.chat` / `out.*` |
 | Inbox | every open `out.ask`: approve a spec, an action, a third-party app; 👍/👎 on past notifications | `sense.feedback` |
 | Modules | list, health, usage metrics; each module's **panel** | `rpc.sys.list`, `rpc.mod.*` |
+| Memory | what Main remembers, read only: notes by kind (filtered as you type), one note's facts by day with where each came from and its links both ways, the day/week/month summaries (a day with what each note got), and a search that shows what recall would hand Main for a message | `rpc.memory.notes / note / summaries / summary / recall` |
 | Settings | goals, quiet hours, attention budget, trust level per action kind, active and shadow providers, secrets | Main's policy, `providers.yaml` |
 | Builds | specs, build status, test output, rollback | `build.*`, `rpc.sys.rollback` |
 | Why | trace viewer: pick any notification, follow its `cause` chain back to the events | `traces`, `events` |
