@@ -1,7 +1,7 @@
 "use client";
 
 // Memory: what Main remembers. Notes by kind (filtered as you type), the day, week and month summaries the nightly
-// review writes, and a search that returns what Main would be handed for a message. Read only.
+// review writes, and a search that returns what Main would be handed for a message. Editing is on a note's own page.
 
 import Link from "next/link";
 import { Search } from "lucide-react";

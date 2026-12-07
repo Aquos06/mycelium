@@ -18,7 +18,8 @@ Requests (request/reply, NOT stored in the stream so JetStream never answers the
     rpc.sys.<action>            supervisor: deploy, verify, agent, agents, stop, logs, list, health
     rpc.build.<action>          builder: start, get, list, coders, default
     rpc.mod.<module>.<action>   ask a module something
-    rpc.memory.<action>         memory service: remember, lookup, recall, reindex
+    rpc.memory.<action>         memory service: remember, lookup, recall, reindex; notes, note, summaries, summary
+                                (browsing); fix, forget, edit, merge, delete (by hand, each then says sys.memory.edited)
     rpc.llm.<action>            model gateway: complete, usage
 """
 

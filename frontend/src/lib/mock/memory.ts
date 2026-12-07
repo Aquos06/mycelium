@@ -1,6 +1,8 @@
 // Memory in the fixture world: a small vault (Hansen, two friends, a ramen place, the project, a routine, a
 // bike, the two modules) and a few days, answered the way services/memory/browse.py and recall answer. Days are
-// counted back from the fixture clock, so "yesterday" is always yesterday. Imported only by ./index.
+// counted back from the fixture clock, so "yesterday" is always yesterday. The notes are kept once made, so an edit
+// from the Memory page (fix, forget, edit, merge, delete: services/memory/edit.py) stays until the page reloads.
+// Imported only by ./index.
 
 import type { Json, Reply } from "@/lib/schemas";
 
@@ -120,9 +122,117 @@ function ref(notes: MockNote[], name: string) {
   return n ? { name, path: pathOf(n), type: n.type } : { name, path: null, type: null };
 }
 
+let held: MockNote[] | null = null;
+
+/** The vault as the fixtures make it, any edits undone (tests). */
+export function resetMockMemory(): void {
+  held = null;
+}
+
+const tidy = (v: unknown) => String(v ?? "").split(/\s+/).filter(Boolean).join(" ");
+
+function opened(notes: MockNote[], n: MockNote): Reply {
+  const own = links([n.summary, ...n.facts.map((f) => f.text)].join("\n")).filter((l) => l !== n.name);
+  const back = notes.filter((x) => x.name !== n.name && links([x.summary, ...x.facts.map((f) => f.text)].join("\n")).includes(n.name));
+  return {
+    ok: true,
+    name: n.name,
+    path: pathOf(n),
+    type: n.type,
+    aliases: n.aliases,
+    summary: n.summary,
+    facts: [...n.facts].sort((a, b) => b.day.localeCompare(a.day)),
+    links: own.map((l) => ref(notes, l)),
+    backlinks: back.map((x) => ref(notes, x.name)).sort((a, b) => a.name.localeCompare(b.name)),
+  };
+}
+
+const relink = (text: string, old: string, into: string) =>
+  text.replace(/\[\[([^\]|#]+)([|#][^\]]*)?\]\]/g, (all, target: string, rest?: string) => (target.trim().toLowerCase() === old ? `[[${into}${rest ?? ""}]]` : all));
+
+function stays(n: MockNote, doing: string): string | null {
+  if (n.type === "self") return `${n.name} is Hansen's own note and cannot be ${doing}; fix or remove its facts instead`;
+  if (n.type === "module") return `${n.name} is a module's note, written by the system; delete the module instead`;
+  return null;
+}
+
+/** The edits, answered as services/memory/edit.py answers them. */
+function mockEdit(notes: MockNote[], action: string, payload: Json): Reply {
+  const name = tidy(payload.name).toLowerCase();
+  const n = notes.find((x) => x.name === name);
+  if (!n) return { ok: false, error: `no note named '${name}'` };
+  const at = () => n.facts.findIndex((f) => f.day === payload.day && tidy(f.text) === tidy(payload.text));
+  const none = { ok: false, error: `${name} has no fact on ${String(payload.day)} saying '${tidy(payload.text).slice(0, 80)}'; it may have changed` };
+  switch (action) {
+    case "fix": {
+      const i = at();
+      if (i < 0) return none;
+      const text = payload.new_text == null ? n.facts[i].text : tidy(payload.new_text);
+      const day = payload.new_day == null ? n.facts[i].day : String(payload.new_day);
+      if (!text) return { ok: false, error: "new_text is empty: to remove the fact, use rpc.memory.forget" };
+      if (text === n.facts[i].text && day === n.facts[i].day) return { ok: false, error: "nothing to change: the fact already says that" };
+      if (n.facts.some((f, j) => j !== i && f.day === day && tidy(f.text) === text)) return { ok: false, error: `${name} already has that fact on ${day}; remove this one instead` };
+      n.facts[i] = { day, text, source: "hansen" };
+      return opened(notes, n);
+    }
+    case "forget": {
+      const i = at();
+      if (i < 0) return none;
+      n.facts.splice(i, 1);
+      return opened(notes, n);
+    }
+    case "edit": {
+      if (typeof payload.summary === "string") n.summary = tidy(payload.summary);
+      if (Array.isArray(payload.aliases)) {
+        const aliases = [...new Set(payload.aliases.map((a) => tidy(a).toLowerCase()).filter(Boolean))];
+        for (const a of aliases) {
+          const other = notes.find((x) => x !== n && (x.name === a || x.aliases.includes(a)));
+          if (other) return { ok: false, error: `'${a}' is already a name of the note ${other.name}; if they are one thing, merge them` };
+        }
+        n.aliases = aliases;
+      }
+      return opened(notes, n);
+    }
+    case "merge": {
+      const into = notes.find((x) => x.name === tidy(payload.into).toLowerCase());
+      if (!into) return { ok: false, error: `no note named '${tidy(payload.into).toLowerCase()}'` };
+      if (into === n) return { ok: false, error: "a note cannot be merged into itself" };
+      const no = stays(n, "merged away") ?? (into.type === "module" ? `${into.name} is a module's note, written by the system; nothing can be merged into it` : null);
+      if (no) return { ok: false, error: no };
+      into.aliases = [...new Set([...into.aliases, n.name, ...n.aliases])];
+      if (n.summary && n.summary !== into.summary) into.summary = `${into.summary} ${n.summary}`.trim();
+      const moved = n.facts.filter((f) => !into.facts.some((g) => g.day === f.day && g.text === f.text));
+      into.facts.push(...moved);
+      notes.splice(notes.indexOf(n), 1);
+      let relinked = 0;
+      for (const x of notes) {
+        const before = JSON.stringify([x.summary, x.facts]);
+        x.summary = relink(x.summary, n.name, into.name);
+        x.facts = x.facts.map((f) => ({ ...f, text: relink(f.text, n.name, into.name) }));
+        if (x !== into && JSON.stringify([x.summary, x.facts]) !== before) relinked += 1;
+      }
+      return { ok: true, name: into.name, path: pathOf(into), moved: moved.length, relinked, kept: `.trash/20261014-203000-${n.name}.md` };
+    }
+    case "delete": {
+      const no = stays(n, "deleted");
+      if (no) return { ok: false, error: no };
+      notes.splice(notes.indexOf(n), 1);
+      return { ok: true, name: n.name, kept: `.trash/20261014-203000-${n.name}.md` };
+    }
+    default:
+      return { ok: false, error: `no responder for rpc.memory.${action}` };
+  }
+}
+
 export function mockMemory(subject: string, payload: Json, now: number): Reply {
-  const notes = vault(now);
+  const notes = (held ??= vault(now));
   switch (subject) {
+    case "rpc.memory.fix":
+    case "rpc.memory.forget":
+    case "rpc.memory.edit":
+    case "rpc.memory.merge":
+    case "rpc.memory.delete":
+      return mockEdit(notes, subject.slice("rpc.memory.".length), payload);
     case "rpc.memory.notes": {
       const rows = notes
         .filter((n) => !payload.type || n.type === payload.type)
@@ -142,19 +252,7 @@ export function mockMemory(subject: string, payload: Json, now: number): Reply {
       const name = String(payload.name ?? "").trim().toLowerCase();
       const n = notes.find((x) => x.name === name);
       if (!n) return { ok: false, error: `no note named '${name}'` };
-      const own = links([n.summary, ...n.facts.map((f) => f.text)].join("\n")).filter((l) => l !== n.name);
-      const back = notes.filter((x) => x.name !== n.name && links([x.summary, ...x.facts.map((f) => f.text)].join("\n")).includes(n.name));
-      return {
-        ok: true,
-        name: n.name,
-        path: pathOf(n),
-        type: n.type,
-        aliases: n.aliases,
-        summary: n.summary,
-        facts: [...n.facts].sort((a, b) => b.day.localeCompare(a.day)),
-        links: own.map((l) => ref(notes, l)),
-        backlinks: back.map((x) => ref(notes, x.name)).sort((a, b) => a.name.localeCompare(b.name)),
-      };
+      return opened(notes, n);
     }
     case "rpc.memory.summaries": {
       const period = String(payload.period ?? "day");

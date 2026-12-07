@@ -1,5 +1,6 @@
 // Memory's domain: browsing the vault (services/memory/schemas/rpc.py: rpc.memory.notes / note / summaries /
-// summary) and searching it the way Main does (rpc.memory.recall, services/memory/schemas/recall.py).
+// summary), searching it the way Main does (rpc.memory.recall, services/memory/schemas/recall.py), and putting it
+// right by hand (rpc.memory.fix / forget / edit / merge / delete, services/memory/edit.py).
 
 import { z } from "zod";
 import { replySchema } from "./vocabulary";
@@ -52,6 +53,22 @@ export const noteReplySchema = replySchema.extend({
   backlinks: z.array(noteRefSchema).default([]),
 });
 export type NoteReply = z.infer<typeof noteReplySchema>;
+
+/** Two notes made one: the note that stays, and where the other's file was put. */
+export const mergeReplySchema = replySchema.extend({
+  name: z.string().default(""),
+  path: z.string().default(""),
+  moved: z.number().default(0), // facts it gained
+  relinked: z.number().default(0), // other files whose links now name it
+  kept: z.string().default(""),
+});
+export type MergeReply = z.infer<typeof mergeReplySchema>;
+
+export const deleteReplySchema = replySchema.extend({
+  name: z.string().default(""),
+  kept: z.string().default(""), // where its file was put, outside what memory reads
+});
+export type DeleteReply = z.infer<typeof deleteReplySchema>;
 
 export const SUMMARY_PERIODS = ["day", "week", "month"] as const;
 export type SummaryPeriod = (typeof SUMMARY_PERIODS)[number];

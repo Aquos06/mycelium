@@ -101,13 +101,24 @@ writers of markdown                        the only writer of tables
   nightly consolidation  ─┐                  ┌─ indexer: watch vault → parse → upsert
   rpc.memory.remember    ─┼─► vault/*.md ───►┤          (the embedder fills `embedding` after)
   module note on deploy  ─┤                  └─► notes · links · facts · summaries
-  Hansen, in Obsidian    ─┘                                 │
+  Hansen, in Obsidian    ─┤                                 │
+  Hansen, on the Memory  ─┘                                 │
+  page (rpc.memory.fix…)                                    │
                                                             ▼
                                                  readers: recall (lookup ladder, backlinks,
                                                  facts by day, summaries by key)
 ```
 
-Edit a note in Obsidian and the indexer updates the rows. If the tables are ever wrong, drop them
+Edit a note in Obsidian and the indexer updates the rows. The web app's Memory page edits the same files through
+`rpc.memory.fix / forget / edit / merge / delete` (`services/memory/edit.py`): a fact's text or day, a fact removed,
+a note's state and other names, a note merged into another (its facts and names move, every `[[link]]` follows), a
+note deleted. A fix, a removal and an edit change their own line of the file and leave the rest as written. A
+name another note already answers to is refused. A merged-away or deleted file is moved to `.trash/` in the vault,
+which nothing reads. The summaries keep their own words: a day's summary that said the old thing still says it.
+Every writer of a note (remember, the nightly writer, an edit) holds the vault's one lock from its read to its write. Each edit says
+`sys.memory.edited` with a line of what changed; that line is in the day's log, so the nightly consolidation does
+not write a removed or corrected fact back from the day's chat: its prompt lists these lines apart, outside the
+events' budget, and with those of the days after (an edit at 00:40 is in the next day's log). If the tables are ever wrong, drop them
 and re-run the indexer; nothing is lost. The indexer maps each part of a file to a table:
 frontmatter → columns, first paragraph → `summary`, every `[[x]]` → a `links` row, every bullet that
 starts with a date → a `facts` row.

@@ -21,6 +21,10 @@ class DigestWriter:
         self.index = index
 
     async def apply(self, day: date, digest: DayDigest, events: list[Event], report: ConsolidationReport) -> None:
+        async with self.vault.lock:  # notes are read here and written back below
+            await self._apply(day, digest, events, report)
+
+    async def _apply(self, day: date, digest: DayDigest, events: list[Event], report: ConsolidationReport) -> None:
         known_ids = {e.id for e in events}
         touched: dict[str, Note] = {}
         changed: set[str] = set()
