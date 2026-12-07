@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 
-// Memory: the notes by kind, one note and the notes it names, a day, and a search the way Main recalls.
+// Memory: the notes by kind, one note and the notes it names, a day, a search the way Main recalls, and putting a
+// note right by hand: a fact fixed, two notes merged, a note deleted.
 
 test.describe("memory", () => {
   test("from the nav to a note, along a link to another, and back", async ({ page, isMobile }) => {
@@ -36,5 +37,31 @@ test.describe("memory", () => {
     await page.getByRole("textbox", { name: "Search memory" }).fill("lunch with jason");
     await page.getByRole("button", { name: /Search/ }).click();
     await expect(page.getByLabel("Recalled")).toContainText("jason is named");
+  });
+
+  test("a fact fixed, a note merged into another, a note deleted", async ({ page }) => {
+    await page.goto("/memory/notes/mei");
+    const facts = page.getByRole("region", { name: "Facts" });
+    await facts.getByRole("listitem").first().hover();
+    await facts.getByRole("button", { name: "Edit fact" }).first().click();
+    await facts.getByRole("textbox", { name: "What it says" }).fill("dinner at [[ramen-place-xinyi]], she is moving to Tainan in January");
+    await facts.getByRole("button", { name: "Save" }).click();
+    await expect(facts).toContainText("moving to Tainan in January");
+    await expect(facts).toContainText("told by you");
+
+    await page.goto("/memory/notes/jason");
+    await page.getByRole("button", { name: "Merge into another note…" }).click();
+    const dialog = page.getByRole("alertdialog");
+    await dialog.getByRole("combobox", { name: "Merge into" }).selectOption("mei");
+    await dialog.getByRole("button", { name: "Merge into mei" }).click();
+    await expect(page).toHaveURL(/\/memory\/notes\/mei$/);
+    await expect(page.getByText(/also 小美, jason/)).toBeVisible();
+    await expect(page.getByRole("region", { name: "Facts" })).toContainText("lunch together at");
+
+    await page.getByRole("button", { name: "Delete note…" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Delete mei" }).click();
+    await expect(page).toHaveURL(/\/memory$/);
+    await expect(page.getByRole("region", { name: "Places" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "People" })).toHaveCount(0);
   });
 });

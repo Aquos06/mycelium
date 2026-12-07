@@ -28,6 +28,7 @@ How to write:
 - updates: rewrite a note's current state only when the day made it wrong or stale.
 - Facts listed under "already recorded" are in memory: do not repeat them or rephrase them; add only what is new.
 - sense.chat lines are what Hansen said; out.say / out.notify lines are the assistant's own replies and sys.* lines are the system talking to itself. Facts come from what Hansen said and what modules observed, never from the assistant's replies ("the memory was updated" is not a fact about anyone).
+- "Corrections Hansen made by hand" are his edits to memory on the Memory page. What he removed, deleted or called wrong stays out: never write it back as a fact, an update or in the summary, even when his chat that day said it. What he corrected a fact to is already recorded.
 - Put event ids only in `events`, never in the summary or in a fact's text.
 - Never invent. If nothing is worth keeping, write a short summary and no facts.
 - Write in the language of Hansen's own messages that day (his chat lines), not the language of the names in them; names stay in their own script."""
@@ -53,8 +54,16 @@ def describe(event: Event) -> str:
     return one_line(json.dumps(event.payload, ensure_ascii=False, default=str), MAX_LINE)
 
 
+EDITED = "sys.memory.edited"
+
+
+def render_edits(edits: Iterable[Event]) -> str:
+    """Hansen's edits by hand, each whole and outside the events' budget: one cut off would be written back."""
+    return "\n".join(f"- {e.ts:%Y-%m-%d %H:%M} {describe(e)}" for e in edits) or "(none)"
+
+
 def render_events(events: Iterable[Event], max_chars: int) -> str:
-    lines = [f"#{e.id} {e.ts:%H:%M} {e.subject} ({e.source}): {describe(e)}" for e in events]
+    lines = [f"#{e.id} {e.ts:%H:%M} {e.subject} ({e.source}): {describe(e)}" for e in events if e.subject != EDITED]
     out: list[str] = []
     used = 0
     for i, line in enumerate(lines):
@@ -83,11 +92,20 @@ def render_recorded(facts: Iterable[FactRecord]) -> str:
 
 
 def day_prompt(
-    day: date, tz: str, notes: Iterable[Note], recorded: Iterable[FactRecord], events: list[Event], max_chars: int
+    day: date,
+    tz: str,
+    notes: Iterable[Note],
+    recorded: Iterable[FactRecord],
+    events: list[Event],
+    max_chars: int,
+    later_edits: Iterable[Event] = (),
 ) -> Prompt:
+    """`later_edits`: what Hansen put right by hand after the day ended and before this run."""
+    edits = [e for e in events if e.subject == EDITED] + list(later_edits)
     user = (
         f"Day: {day:%A} {day.isoformat()} ({tz}).\n\nKnown notes:\n{render_notes(notes)}\n\n"
         f"Already recorded for this day (do not repeat):\n{render_recorded(recorded)}\n\n"
+        f"Corrections Hansen made by hand:\n{render_edits(edits)}\n\n"
         f"Events ({len(events)}):\n{render_events(events, max_chars)}"
     )
     return Prompt(system=DAY_SYSTEM, user=user)

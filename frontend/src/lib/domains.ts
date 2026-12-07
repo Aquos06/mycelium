@@ -173,6 +173,16 @@ export function read(e: BusEvent, raw = false): Reading {
     }
     case sub === "sys.reconciled":
       return { text: `Checked ${(d.modules as unknown[] | undefined)?.length ?? 0} modules at start`, meta: sub };
+    case sub === "sys.memory.edited": {
+      const did: Record<string, string> = {
+        fix: "You corrected a fact in",
+        forget: "You removed a fact from",
+        edit: "You edited the note",
+        merge: "You merged a note into",
+        delete: "You deleted the note",
+      };
+      return { text: `${did[String(d.action)] ?? "You changed the note"} ${str(d.note)}`, meta: `${sub} · ${str(d.text, 90)}` };
+    }
     case sub.startsWith("sys."):
       return { text: str(d.text ?? d.summary ?? payload(d)), meta: sub };
     case sub.startsWith("build."):

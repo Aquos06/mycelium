@@ -268,6 +268,39 @@ async def test_prompt_lists_what_the_day_already_has_so_the_model_does_not_repea
     assert "- hansen: switched the project docs to a layered architecture (ev:48204)" in prompt
 
 
+async def test_prompt_shows_hansens_edits_by_hand_whole_and_those_made_after_the_day(world, tmp_path):
+    """An edit is outside the events' budget (one cut off would be written back), and one made after midnight, in
+    the next day's log, still reaches the run for the day the fact was said."""
+    line = json.loads(EVENTS.read_text().splitlines()[0])
+
+    def edited(id, ts, text):
+        return json.dumps(
+            {**line, "id": id, "ts": ts, "subject": "sys.memory.edited", "source": "memory", "is_request": False}
+            | {"payload": {"note": "mei", "action": "forget", "text": text}}
+        )
+
+    log = tmp_path / "events.jsonl"
+    log.write_text(
+        EVENTS.read_text().rstrip("\n")
+        + "\n"
+        + edited(60001, "2026-10-14T22:10:00+08:00", 'Hansen removed from memory, note mei: "likes durian".')
+        + "\n"
+        + edited(60002, "2026-10-15T00:40:00+08:00", 'Hansen removed from memory, note mei: "is moving to Tainan".')
+        + "\n"
+    )
+    c = Consolidator(world.bus, world.vault, world.index, JsonlEvents(log), tz=TZ, max_event_chars=300)
+    world.gw.replies = [tool_reply({"summary": "quiet day"})]
+    await c.run(DAY)
+    prompt = world.gw.requests[0]["messages"][0]["content"]
+    assert "more events omitted" in prompt
+    edits = prompt.split("Corrections Hansen made by hand:\n")[1].split("\n\nEvents (")[0]
+    assert edits.splitlines() == [
+        '- 2026-10-14 22:10 Hansen removed from memory, note mei: "likes durian".',
+        '- 2026-10-15 00:40 Hansen removed from memory, note mei: "is moving to Tainan".',
+    ]
+    assert "sys.memory.edited" not in prompt.split("\n\nEvents (")[1]
+
+
 # ---- the review fixes ---------------------------------------------------------------------------------
 
 

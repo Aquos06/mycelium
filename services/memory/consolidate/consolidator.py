@@ -4,23 +4,26 @@ from __future__ import annotations
 
 import logging
 import time
-from datetime import date
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from mycelium_sdk import Bus
 
 from ..events import EventSource
 from ..index import Index
-from ..schemas import ConsolidationReport, DayDigest, RollupReport
+from ..schemas import ConsolidationReport, DayDigest, Event, RollupReport
 from ..vault import Vault
 from .errors import ConsolidationError
 from .model import ModelCaller
-from .prompts import day_prompt
+from .prompts import EDITED, day_prompt
 from .rollups import Rollups
 from .tools import WRITE_DAY
 from .traces import trace_day
 from .writer import DigestWriter
 
 log = logging.getLogger("mycelium.memory.consolidate")
+
+EDITS_LOOKAHEAD_DAYS = 7  # how far past a replayed day its run looks for Hansen's edits by hand
 
 
 class Consolidator:
@@ -74,7 +77,13 @@ class Consolidator:
                 report.skipped, report.reason = True, "no events"
             else:
                 prompt = day_prompt(
-                    day, self.tz, self.vault.notes(), await self.index.facts(day=day), events, self.max_event_chars
+                    day,
+                    self.tz,
+                    self.vault.notes(),
+                    await self.index.facts(day=day),
+                    events,
+                    self.max_event_chars,
+                    later_edits=await self._edits_since(day),
                 )
                 digest = await self.caller.ask(prompt, WRITE_DAY, cause, report)
                 assert isinstance(digest, DayDigest)
@@ -91,6 +100,16 @@ class Consolidator:
             raise ConsolidationError(f"{type(e).__name__}: {e}") from e
         await trace_day(self.bus, report, ok=True, cause=cause)
         return report
+
+    async def _edits_since(self, day: date) -> list[Event]:
+        """Hansen's edits by hand after `day` and up to now: a fact removed at 00:40 is in the next day's log, and the
+        run for the day it was said (03:30, or a later replay) must still see it."""
+        today = datetime.now(ZoneInfo(self.tz)).date()
+        out: list[Event] = []
+        for n in range(1, min((today - day).days, EDITS_LOOKAHEAD_DAYS) + 1):
+            later = await self.events.for_day(day + timedelta(days=n), self.tz)
+            out.extend(e for e in later if e.subject == EDITED)
+        return out
 
     async def rollup(self, period: str, key: str, cause: str | None = None) -> RollupReport:
         return await self.rollups.run(period, key, cause)
