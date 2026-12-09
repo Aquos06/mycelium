@@ -1,4 +1,5 @@
-"""The memory tools: `remember` writes to the vault, `recall` opens more of it (rpc.memory.*)."""
+"""The memory tools: `remember` writes to the vault, `recall` opens more of it, `correct` puts right a fact the
+vault has wrong or takes one out (rpc.memory.*)."""
 
 from __future__ import annotations
 
@@ -30,6 +31,23 @@ DATED = re.compile(
 )
 
 
+def note_slug(v: str) -> str:
+    """The slug, also when the planner hands back the path it saw in the pack (people/mei.md -> mei) or a link
+    ([[mei]]). A sentence is not a note, and neither is a name with a date in it (taxi-fare-nov3)."""
+    given = v
+    v = v.strip().lower()
+    if m := LINK.fullmatch(v):
+        v = m.group(1).strip()
+    if v.startswith("summaries/"):
+        raise ValueError("a day summary is not a note; name the person, place or thing it is about")
+    *folders, v = v.removesuffix(".md").split("/")
+    if not all(NOTE_NAME.match(p) for p in [*folders, v]):
+        raise ValueError(f"{given!r} is not a note's name ({WHERE}); what happened goes in `fact`")
+    if DATED.search(v):
+        raise ValueError(f"{v!r} is one day's note: {WHERE}")
+    return v
+
+
 class RememberArgs(BaseModel):
     note: str = Field(
         min_length=1,
@@ -58,20 +76,7 @@ class RememberArgs(BaseModel):
     @field_validator("note")
     @classmethod
     def _slug(cls, v: str) -> str:
-        """The slug, also when the planner hands back the path it saw in the pack (people/mei.md -> mei) or a link
-        ([[mei]]). A sentence is not a note, and neither is a name with a date in it (taxi-fare-nov3)."""
-        given = v
-        v = v.strip().lower()
-        if m := LINK.fullmatch(v):
-            v = m.group(1).strip()
-        if v.startswith("summaries/"):
-            raise ValueError("a day summary is not a note; remember the person, place or thing it is about")
-        *folders, v = v.removesuffix(".md").split("/")
-        if not all(NOTE_NAME.match(p) for p in [*folders, v]):
-            raise ValueError(f"{given!r} is not a note's name ({WHERE}); what happened goes in `fact`")
-        if DATED.search(v):
-            raise ValueError(f"{v!r} is one day's note: {WHERE}")
-        return v
+        return note_slug(v)
 
     @model_validator(mode="after")
     def _date_goes_in_day(self) -> RememberArgs:
@@ -267,4 +272,230 @@ RECALL = Tool(
     description="Open more memory when the pack below is not enough: another name, place, project or date.",
     args=RecallArgs,
     handler=recall,
+)
+
+
+# ---- correct ---------------------------------------------------------------------------------------
+
+LISTED = 12  # the facts a refused call is shown, newest first
+FOUND = 0.6  # the share of `wrong`'s words a fact must have to be the one meant
+CLEAR = 0.2  # and how far ahead of the next fact it must be
+DATE_LEAD = re.compile(r"^(?:[-*]\s+)?(\d{4}-\d{2}-\d{2})[\s:]*")  # "- 2026-10-14 " before a copied line
+
+
+# what a message that corrects memory or asks it to forget says, somewhere: news ("mei moved to tainan last week",
+# "I switched my climbing days") has none of it, and the model still rewrote the old line with it one run in three
+SAYS_WRONG = re.compile(
+    r"\b(?:no|not|never|wrong|wrongly|incorrect|mistake|mistaken|mixed up|actually|correction|correct|fix|instead"
+    r"|forget|remove|delete|erase|drop|take\b.{0,40}\bout|get rid|you have|you had|you(?:['’]ve| have)? got"
+    r"|memory has)\b"
+    r"|n['’]t\b"  # isn't, wasn't, hasn't, can't, with either apostrophe
+    r"|[不沒没非錯错誤误忘刪删別别]|更正|修正|改成|改為|改为|拿掉|去掉|ではな|じゃな|違|間違|忘れ|消し|削除",
+    re.I,
+)
+NEWS = (
+    "not changed: Hansen's message does not say memory is wrong or ask to forget anything, so this is news, not a "
+    "correction. The old line was true when it was written and stays: `remember` the new fact."
+)
+
+
+class CorrectArgs(BaseModel):
+    note: str = Field(min_length=1, description="the note that has it wrong: its slug (mei) or its path in the pack")
+    wrong: str = Field(
+        min_length=1,
+        description=(
+            "the fact as memory has it now, copied from the note's line: "
+            "'dinner at [[ramen-place]], moving to Tainan in December'"
+        ),
+    )
+    right: str | None = Field(
+        default=None,
+        description=(
+            "the whole fact as it should read now, one line, without the date: keep the parts that were right "
+            "('dinner at [[ramen-place]], moving to Tainan in January')"
+        ),
+    )
+    day: date | None = Field(default=None, description="YYYY-MM-DD the fact is under now, as its line shows")
+    new_day: date | None = Field(default=None, description="YYYY-MM-DD, when the fact is under the wrong day")
+    remove: bool = Field(default=False, description="true to take the fact out of memory instead of rewriting it")
+
+    @field_validator("note")
+    @classmethod
+    def _slug(cls, v: str) -> str:
+        return note_slug(v)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _day_in_the_line(cls, data: Any) -> Any:
+        """A line copied from the pack comes with its dash and date: '- 2026-10-14 dinner ...' is the fact 'dinner
+        ...' of that `day` (which of two lines saying the same is meant). A `right` that comes back with another date
+        says the day was the mistake: that date is `new_day`."""
+        if not isinstance(data, dict):
+            return data
+        data = dict(data)
+        for key, goes_in in (("wrong", "day"), ("right", "new_day")):
+            if not isinstance(data.get(key), str):
+                continue
+            line = " ".join(data[key].split())
+            if m := DATE_LEAD.match(line):
+                line = line[m.end() :]
+                if not data.get(goes_in):
+                    data[goes_in] = m.group(1)
+            data[key] = line or None
+        return data
+
+    @model_validator(mode="after")
+    def _one_change(self) -> CorrectArgs:
+        if self.remove and (self.right or self.new_day):
+            raise ValueError("remove takes the fact out: leave `right` and `new_day` empty, or set remove to false")
+        if not self.remove and not self.right and self.new_day is None:
+            raise ValueError("give `right` (the fact as it should read), `new_day`, or remove: true")
+        return self
+
+
+class FixPayload(BaseModel):
+    """The rpc.memory.fix request (new_text or new_day), and without them the rpc.memory.forget one."""
+
+    name: str
+    day: date
+    text: str
+    new_text: str | None = None
+    new_day: date | None = None
+
+
+def _flat(text: str) -> str:
+    return " ".join(text.split()).lower()
+
+
+SMALL = frozenset("a an the of to in on at for and or with is was it that this my her his she he i".split())
+
+
+def _digits(words: set[str]) -> set[str]:
+    return {w for w in words if w.isdigit()}
+
+
+def _meant(wrong: str, facts: list[dict[str, Any]], day: date | None = None) -> tuple[dict[str, Any] | None, bool]:
+    """The fact `wrong` means and whether it was copied exactly. The same words on two days is the one on `day`, and
+    nobody when no day says which. Said in other words, it is the one fact that has most of its words (the small
+    ones aside, and no number the fact lacks), clearly ahead of the next; none or two alike is nobody (None)."""
+    on_day = [f for f in facts if day is not None and str(f.get("day")) == day.isoformat()]
+    same = [f for f in on_day or facts if _flat(str(f.get("text") or "")) == _flat(wrong)]
+    if same:
+        return (same[0], True) if len(same) == 1 else (None, False)
+    said = _words(wrong) - SMALL
+    if not said:
+        return None, False
+    scored = []
+    for i, f in enumerate(on_day or facts):
+        has = _words(str(f.get("text") or ""))
+        if _digits(said) <= _digits(has):
+            scored.append((len(said & has) / len(said), i))
+    scored.sort(reverse=True)
+    if not scored or scored[0][0] < FOUND or (len(scored) > 1 and scored[0][0] - scored[1][0] < CLEAR):
+        return None, False
+    return (on_day or facts)[scored[0][1]], False
+
+
+async def _elsewhere(args: CorrectArgs, ctx: ToolContext) -> str:
+    """The one other note memory opened for the message that has the fact `wrong` means, or "": the model read the
+    line in one note's excerpt and named the note it mentions (dinner with [[mei]], in the ramen place's note)."""
+    found = []
+    for name in ctx.heard.opened:
+        if name == args.note:
+            continue
+        try:
+            note = await ctx.bus.request("rpc.memory.note", {"name": name}, timeout=5.0)
+        except Exception:
+            continue
+        if note.get("ok", True) and _meant(args.wrong, list(note.get("facts") or []), args.day)[0] is not None:
+            found.append(name)
+    return found[0] if len(found) == 1 else ""
+
+
+def _lines(facts: list[dict[str, Any]]) -> list[str]:
+    return [f"{f.get('day')} {f.get('text')}" for f in facts[:LISTED]]
+
+
+async def correct(args: CorrectArgs, ctx: ToolContext) -> dict[str, Any]:
+    """Find the fact Hansen says is wrong in the note as it is now, then fix or remove it the way the Memory page
+    does. A fact is rewritten only from its own words: said roughly, the call is answered with the fact as it reads
+    and made again, so the parts that were right are not lost.
+    A message that says nothing is wrong (nor did the turns just before it) is news, and is sent to `remember`."""
+    # only a rewrite of the words: a fact moved to another day ("that lunch was on Tuesday") or taken out is not news
+    if args.right and ctx.heard.said and not SAYS_WRONG.search(f"{ctx.heard.said}\n{ctx.heard.said_before}"):
+        return {"ok": False, "error": NEWS}
+    if why := await unclear(args.note, ctx):
+        return {"ok": False, "error": why.replace("not saved", "not changed").replace("remember it", "correct it")}
+    note = await ctx.bus.request("rpc.memory.note", {"name": args.note}, timeout=5.0)
+    if not note.get("ok", True):
+        return note
+    facts = list(note.get("facts") or [])
+    fact, exact = _meant(args.wrong, facts, args.day)
+    if fact is None:
+        if there := await _elsewhere(args, ctx):
+            return {
+                "ok": False,
+                "error": f"nothing changed: that fact is in the note {there}, not {args.note}. Call again with note {there}.",
+            }
+        return {
+            "ok": False,
+            "error": (
+                f"nothing changed: no one fact of {args.note} says that. Its facts are under `facts`: call again with "
+                "`wrong` copied from the one Hansen means, or `ask` when it could be two. If memory does not have it at "
+                "all, there is nothing to correct: `remember` the right fact."
+            ),
+            "facts": _lines(facts),
+        }
+    # a removal too: the fact nearest to a rough wording may not be the one Hansen means (a day moved loses nothing)
+    if not exact and (args.right or args.remove):
+        how = "`remove: true`" if args.remove else "`right` as that whole line with only what Hansen corrected changed"
+        return {
+            "ok": False,
+            "error": (
+                "nothing changed yet: the nearest fact reads as under `fact`. If it is the one Hansen means, call "
+                f"again with `wrong` copied from it and {how}. If it is not, memory does not have what Hansen said: "
+                "tell Hansen so and change nothing."
+            ),
+            "fact": f"{fact.get('day')} {fact.get('text')}",
+        }
+    if not args.remove:  # what the call changes: a `right` that says the same, or the day it is already under, is not
+        same_text = not args.right or " ".join(args.right.split()) == " ".join(str(fact["text"]).split())
+        same_day = args.new_day is None or args.new_day.isoformat() == str(fact["day"])
+        if same_text and same_day:
+            return {
+                "ok": False,
+                "error": "nothing changed: `right` says what the fact already says. Change the part Hansen corrected, "
+                "or give `new_day` when it is the day that is wrong.",
+                "fact": f"{fact.get('day')} {fact.get('text')}",
+            }
+        args = args.model_copy(
+            update={"right": None if same_text else args.right, "new_day": None if same_day else args.new_day}
+        )
+    payload = FixPayload(
+        name=args.note, day=fact["day"], text=str(fact["text"]), new_text=args.right, new_day=args.new_day
+    )
+    subject = "rpc.memory.forget" if args.remove else "rpc.memory.fix"
+    result = await ctx.bus.request(subject, payload.model_dump(mode="json", exclude_none=True), timeout=5.0)
+    if not result.get("ok", True):
+        return result
+    done = {"ok": True, "note": args.note, "path": result.get("path"), "was": f"{fact.get('day')} {fact.get('text')}"}
+    if args.remove:
+        return {**done, "removed": True}
+    now, day = args.right or str(fact["text"]), args.new_day or date.fromisoformat(str(fact["day"]))
+    ctx.saved.append(Saved(note=args.note, fact=now, day=day, result=result))  # a `remember` of it now is a repeat
+    return {**done, "now": f"{day} {now}"}
+
+
+CORRECT = Tool(
+    name="correct",
+    description=(
+        "Put memory right, only when Hansen says memory has something wrong (no, not December: January; that is "
+        "wrong; it was Tuesday; that never happened) or asks to forget, remove or delete a fact. `note` is the note "
+        "that has it, `wrong` the fact as it reads there, `right` the whole fact as it should read, or `remove: true` "
+        "to take it out. It changes the line in place: do not also `remember` the right version. Never for news: "
+        "when something happened or changed since (moved last week, switched days, now closed on Mondays), the old "
+        "line was true when it was written and stays; `remember` the new fact."
+    ),
+    args=CorrectArgs,
+    handler=correct,
 )

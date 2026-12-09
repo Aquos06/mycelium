@@ -39,6 +39,8 @@ class Heard(BaseModel):
 
     named: dict[str, str] = Field(default_factory=dict)  # the notes memory found named in the message: slug -> folder
     opened: dict[str, str] = Field(default_factory=dict)  # every note memory opened for the message: slug -> folder
+    said: str = ""  # Hansen's message itself: `correct` looks in it for words that say memory is wrong
+    said_before: str = ""  # Hansen's message before it, when this one only answers a question or is a few words
     before: str = ""  # the last few messages of the thread, both sides: memory is asked about them only when needed
     named_before: dict[str, str] | None = None  # what memory found named in `before`, once asked (once a turn)
 
