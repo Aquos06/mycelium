@@ -12,7 +12,8 @@ Each case runs Main's own turn (main.service.MainService) on an in-memory bus, s
 the validation of every call and the rounds are exactly Main's. The bus around it is a stub: memory answers
 Main's recall of the message with the case's pack and every later recall (the `recall` tool, `remember` asking what
 the thread named) with the fixture notes its query names, each reply with the names it found (`used.names`), as
-memory's name rung does; remember with ok, rpc.sys.list with the
+memory's name rung does; remember with ok, `correct`'s read of a note with the dated lines of its excerpts and its
+fix or forget with ok when the fact is one of them, rpc.sys.list with the
 case's modules, and each module's request with its fixture reply. Only the planner calls leave the process,
 through the gateway's own provider class built from services/gateway/providers.yaml, so nothing is written to
 the vault, no trace reaches the stack, and a case can run many times.
@@ -279,6 +280,9 @@ def check_suite(suite: Suite, tools: ToolRegistry) -> list[str]:
 # ---- the stack around Main -----------------------------------------------------------------------------
 
 
+FACT_LINE = re.compile(r"^- (\d{4}-\d{2}-\d{2}) (.+)$", re.M)  # a note's dated line in a pack excerpt
+
+
 def names_in(text: str, notes: Mapping[str, Any]) -> list[str]:
     """The notes a text names by their slug, as words (ramen-place-xinyi as "ramen place xinyi")."""
     words = text.lower().replace("-", " ")
@@ -294,11 +298,19 @@ class StubStack:
         self.retired = case.retired
         self.lines = {Path(n.note).stem: n for n in suite.notes.values()}  # slug -> the note, as a pack line
         self.paths = {slug: n.note for slug, n in self.lines.items()}  # slug -> the note's path
+        self.facts: dict[str, list[dict[str, str]]] = {}  # slug -> its dated lines, from every excerpt of the note
+        for n in suite.notes.values():
+            found = [{"day": d, "text": t.strip()} for d, t in FACT_LINE.findall(n.excerpt)]
+            kept = self.facts.setdefault(Path(n.note).stem, [])
+            kept.extend(f for f in found if f not in kept)
         self._recalls = 0
 
     async def attach(self, bus: InMemoryBus) -> None:
         await bus.subscribe("rpc.memory.recall", self._recall)
         await bus.subscribe("rpc.memory.remember", self._remember)
+        await bus.subscribe("rpc.memory.note", self._note)  # `correct` reads the note, then fixes or forgets a fact
+        await bus.subscribe("rpc.memory.fix", self._edited)
+        await bus.subscribe("rpc.memory.forget", self._edited)
         await bus.subscribe("rpc.sys.list", self._list)
         await bus.subscribe("rpc.build.list", self._builds)  # propose_module and change_module check it is not building
         await bus.subscribe("rpc.mod.>", self._module)
@@ -319,6 +331,21 @@ class StubStack:
         known = self.paths.get(note)
         path = known or f"{msg.data.get('type') or 'things'}/{note}.md"
         await msg.respond({"ok": True, "path": path, "created": known is None})
+
+    async def _note(self, msg: Message) -> None:
+        name = str(msg.data.get("name") or "")
+        if name not in self.paths:
+            await msg.respond({"ok": False, "error": f"no note named {name!r}"})
+            return
+        facts = sorted(self.facts.get(name, []), key=lambda f: f["day"], reverse=True)
+        await msg.respond({"ok": True, "name": name, "path": self.paths[name], "facts": facts})
+
+    async def _edited(self, msg: Message) -> None:
+        name, at = str(msg.data.get("name") or ""), {"day": msg.data.get("day"), "text": msg.data.get("text")}
+        if at not in self.facts.get(name, []):
+            await msg.respond({"ok": False, "error": f"{name} has no fact on {at['day']} saying {at['text']!r}"})
+            return
+        await msg.respond({"ok": True, "name": name, "path": self.paths[name]})
 
     async def _list(self, msg: Message) -> None:
         rows = [

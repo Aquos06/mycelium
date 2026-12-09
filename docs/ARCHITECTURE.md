@@ -205,7 +205,7 @@ flowchart TB
 | Module | bus | `mod.<name>.<event>` | event | declared payload, validated by the SDK |
 | Module | Main | `brain.observe` | event | `{type, summary, severity_hint: info · notice · alert, data}` + envelope (`mycelium_sdk.observe`) |
 | Main / module | module | `rpc.mod.<name>.<action>` | request | declared params → declared returns |
-| Main | memory | `rpc.memory.recall / remember / lookup` | request | notes, summaries, fuzzy matches |
+| Main | memory | `rpc.memory.recall / remember / lookup`, and `note / fix / forget` for a correction | request | notes, summaries, fuzzy matches; a fact put right |
 | Web app | memory | `rpc.memory.notes / note / summaries / summary`, `rpc.memory.recall`; `rpc.memory.fix / forget / edit / merge / delete` | request | the Memory page: every note, one note with its links both ways, the day/week/month summaries, a search; and putting a note right by hand |
 | memory | everyone | `sys.memory.edited` | event | what Hansen changed by hand, in a line (`note`, `action`, `text`); the nightly review reads it so the old words are not written back |
 | Main, memory, bridges, modules | gateway | `rpc.llm.complete / embed / decide / transcribe` | request | prompt → completion; keys never leave the gateway |
@@ -441,7 +441,7 @@ undeclared events today.
 The judgment. Everything that decides, nothing that stores.
 
 **v0** (`services/main/`): `sense.chat` → recall pack from memory + the thread from NATS KV → planner
-through the gateway with ten tools (`remember`, `recall`, `ask_module`, `show`, `ask`, `propose_module`,
+through the gateway with eleven tools (`remember`, `recall`, `correct`, `ask_module`, `show`, `ask`, `propose_module`,
 `change_module`, `delete_module`, `remind`, `cancel_reminder`) →
 `out.say`, or `out.ask` when the planner needs Hansen's choice → one `trace.plan` with the pack, the
 tool calls, usage and cost, linked by `cause`. `sense.feedback` answers continue the thread; votes are
@@ -477,6 +477,26 @@ the next `remember` goes through. The price is a question when the message point
 memory knows ("my sister", unless sister is one of Lin's aliases). Hansen's own note is never held up, and a
 memory that does not answer lets the write go on. A reminder with no time is the same kind of question: an
 `ask` card of a few likely times, and Hansen can type another.
+
+**A fact that is wrong.** "No, Mei is moving in January, not December", "forget that she recommended that book":
+`correct` puts the line right in the note, the way the Memory page does (`rpc.memory.fix` / `forget`, so the
+nightly review reads it as Hansen's correction and does not write the old words back). The model names the note
+and the fact as memory has it; Main reads the note (`rpc.memory.note`) and finds the one fact meant: the same
+words, or, said roughly, the one fact with most of those words, clearly ahead of the next. No fact, or two alike,
+changes nothing and answers with the note's facts. A fact is rewritten or removed only from its own words: when `wrong` was
+not copied from the line, the call is answered with the nearest line as it reads and made again, so "is moving in
+January" does not replace "dinner at the ramen place, she is moving to Tainan in Dec" and lose the dinner, and
+"forget that she recommended The Martian" does not take out the line about another book. The same words on two
+days is the line on the day the call gives (the date copied with the line), and nobody without one.
+A "she" that could be two people is refused as `remember` refuses it,
+and the corrected line counts as saved this turn, so a `remember` of it after is not a second line. News is
+not a correction: "Mei moved to Tainan last week" beside an old "she is moving in December" leaves the old line,
+which was true when it was written, and is `remember`. The model rewrote the old line with such news one run in
+three whatever the prompt said, so code refuses a rewrite when Hansen's message says nothing is wrong or to be forgotten (not, wrong,
+actually, forget, remove, 不對, 忘...), and sends it to `remember`; the message before it counts too when this one
+only answers Main's question or is a few words. A day moved or a fact taken out is never news. A line that comes back with another date in front is moved to that day, and a fact that is in another
+note opened for the message is pointed to. The day, week and month summaries keep
+their own words, as after an edit on the page. Its cases are in the benchmark (`cor-*`).
 
 **One fact, one line.** Memory keeps every line it is sent, and a model sometimes calls `remember` again with
 what it has just saved, in the same words or others ("finished reading Project Hail Mary and loved it", then

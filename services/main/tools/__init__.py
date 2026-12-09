@@ -2,7 +2,7 @@
 generates the schema the planner sees and validates every call before it touches the bus.
 
 base.py      Tool, ToolRegistry, ToolContext, ToolSpec, ToolOutcome
-memory.py    remember, recall      -> rpc.memory.*
+memory.py    remember, recall, correct -> rpc.memory.*
 modules.py   ask_module            -> rpc.mod.<module>.<action>
 ask.py       ask                   -> ends the turn; Main publishes out.ask
 propose.py   propose_module        -> ends the turn; Main stores the proposal, then sends its card
@@ -21,8 +21,10 @@ from .base import Heard, Tool, ToolContext, ToolOutcome, ToolRegistry, ToolSpec,
 from .change import CHANGE_MODULE, ChangeArgs
 from .delete import DELETE_MODULE, DeleteArgs
 from .memory import (
+    CORRECT,
     RECALL,
     REMEMBER,
+    CorrectArgs,
     NoteType,
     RecallArgs,
     RecallPayload,
@@ -55,6 +57,7 @@ __all__ = [
     "CancelReminderArgs",
     "ShowArgs",
     "StayQuietArgs",
+    "CorrectArgs",
     "NoteType",
     "RecallArgs",
     "RecallPayload",
@@ -70,7 +73,17 @@ __all__ = [
 
 def default_tools() -> ToolRegistry:
     return ToolRegistry.of(
-        REMEMBER, RECALL, ASK_MODULE, SHOW, ASK, PROPOSE_MODULE, CHANGE_MODULE, DELETE_MODULE, REMIND, CANCEL_REMINDER
+        REMEMBER,
+        RECALL,
+        CORRECT,
+        ASK_MODULE,
+        SHOW,
+        ASK,
+        PROPOSE_MODULE,
+        CHANGE_MODULE,
+        DELETE_MODULE,
+        REMIND,
+        CANCEL_REMINDER,
     )
 
 

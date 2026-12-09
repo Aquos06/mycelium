@@ -1181,7 +1181,13 @@ class MainService:
             self._recall(text), self._modules(), self._offered(), self._reminder_list()
         )
         now = self.clock()
-        heard = Heard(named=named_in(pack), opened=opened_in(pack), before=thread.recent())
+        heard = Heard(
+            named=named_in(pack),
+            opened=opened_in(pack),
+            said=text,
+            said_before=_said_before(thread, text),
+            before=thread.recent(),
+        )
         turn, ctx = self._turn_tools(modules, channel, thread_id, now, cause, heard=heard)
         modules = modules or []
         prompt = planner_prompt(
@@ -1522,6 +1528,18 @@ def _actions(m: ModuleInfo) -> list[str]:
     return [r.removeprefix(f"{m.name}.") for r in m.requests]
 
 
+FEW_WORDS = 4  # a message this short leans on the one before it ("Mei", "yes that one", "fix it")
+
+
+def _said_before(thread: Thread, text: str) -> str:
+    """Hansen's message before this one, when this one only answers Main's question or is a few words; else ""."""
+    turns = [t for t in thread.turns if t.text]
+    asked = bool(turns) and turns[-1].role == Role.ASSISTANT and turns[-1].text.rstrip().endswith(("?", "？", "]"))
+    if not asked and len(text.split()) > FEW_WORDS:
+        return ""
+    return next((t.text for t in reversed(turns) if t.role == Role.USER), "")
+
+
 def _unbacked_claim(text: str, tools: list[ToolOutcome], modules: list[ModuleInfo]) -> str:
     """RECHECK when the reply says something was saved, nothing that saves went through (`remember`, a module's
     `add`), and it names no module that hears the chat (one that logged the message itself, as the policy asks it to
@@ -1561,6 +1579,12 @@ def _done_reply(tools: list[ToolOutcome]) -> str:
             continue
         if o.name == "remember":
             line = "Saved to memory."
+        elif o.name == "correct":
+            line = (
+                f"Removed from memory: {o.result.get('was')}"
+                if o.result.get("removed")
+                else (f"Corrected in memory: {o.result.get('now')}")
+            )
         elif o.name == "remind" and isinstance(o.args, RemindArgs):
             repeat = o.result.get("repeat")
             how = "" if repeat == Repeat.NEVER.words else f", {repeat}"
@@ -1579,12 +1603,14 @@ def _done_reply(tools: list[ToolOutcome]) -> str:
 
 
 def _kept_something(o: ToolOutcome) -> bool:
-    """A call that saved something: `remember`, or a module request that writes (`expenses.add`). A reminder is not
+    """A call that saved something: `remember`, `correct`, or a module request that writes (`expenses.add`). A reminder is not
     one: "saved your appointment" after only a `remind` is asked again, so the plan reaches memory."""
     if not o.ok:
         return False
     if o.name == "remember":
         return True
+    if o.name == "correct":
+        return not o.result.get("removed")  # taking a fact out saved nothing
     return o.name == "ask_module" and isinstance(o.args, AskModuleArgs) and is_write(o.args.action)
 
 

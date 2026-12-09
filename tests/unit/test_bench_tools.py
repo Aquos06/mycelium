@@ -118,6 +118,23 @@ async def test_also_and_avoid_decide_a_pass(suite):
     assert row.passed and not row.claim_check
 
 
+async def test_a_correction_runs_against_the_fixture_note(suite):
+    """`correct` reads the note from the stub (the dated lines of its excerpts), is shown the line when it was said
+    roughly, and the fix goes through once it is copied."""
+    line = "dinner at [[ramen-place-xinyi]], she's moving to Tainan in Dec"
+    right = "dinner at [[ramen-place-xinyi]], she's moving to Tainan in January"
+    p = planner(
+        call("correct", note="mei", wrong="moving to Tainan in December", right="is moving to Tainan in January"),
+        call("correct", note="mei", wrong=line, right=right),
+        say("Fixed: January."),
+    )
+    row = await run_case(suite, case(suite, "cor-mei-january"), p, default_tools(), suite.today)
+    assert row.passed and row.tools == ["correct", "correct"]
+    shown = p.provider.requests[1].messages[-1].content[0].content
+    assert f"2026-10-14 {line}" in shown and "nothing changed yet" in shown
+    assert f"2026-10-14 {right}" in p.provider.requests[2].messages[-1].content[0].content
+
+
 async def test_offered_proposals_and_a_dated_history_with_calls_reach_main(suite):
     c = Case(
         id="offered",

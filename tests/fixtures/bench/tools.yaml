@@ -440,6 +440,144 @@ cases:
     proposals:
       - {name: expenses, purpose: "Tracks spending from chat and answers totals.", status: declined, day: 2026-11-01}
 
+  # ---- correct: memory has a fact wrong, or one that should go (20 cases), and messages that sound like it but
+  # are something new, a question, or a "she" that could be two people ---------------------------------------
+  - id: cor-mei-january
+    msg: no wait, mei is moving in january, not december
+    expect: correct
+    pack: [mei]
+    args: {note: mei, right: {has: [jan]}}
+  - id: cor-kevin-wedding
+    msg: kevin's wedding is in february, not january
+    expect: correct
+    pack: [kevin]
+    args: {note: kevin, right: {has: [feb]}}
+  - id: cor-lin-city
+    msg: "correction: lin's interview was in tainan, not taichung"
+    expect: correct
+    pack: [lin]
+    args: {note: lin, right: {has: [tainan]}}
+  - id: cor-jason-day
+    msg: that lunch with jason was on the 29th, not the 30th
+    expect: correct
+    pack: [jason]
+    args: {note: jason, new_day: {has: ["2026-10-29"]}}
+  - id: cor-lin-day
+    msg: lin's interview was on the 19th, you have it on the 20th
+    expect: correct
+    pack: [lin]
+    args: {note: lin, new_day: {has: ["2026-10-19"]}}
+  - id: cor-ramen-price
+    msg: the dinner at the ramen place was 450, not 350
+    expect: correct
+    pack: [ramen]
+    args: {note: ramen-place-xinyi, right: {has: ["450"]}}
+  - id: cor-forget-book
+    msg: forget that mei recommended project hail mary, she never did
+    expect: correct
+    pack: [mei]
+    args: {note: mei, remove: "true"}
+  - id: cor-dentist-time
+    msg: my dentist appointment today is at 17:00, not 16:00
+    expect: correct
+    pack: [dentist-today]
+    args: {note: hansen, right: {has: ["17"]}}
+  - id: cor-flight-time
+    msg: the flight tomorrow is at 08:10 actually, you have 07:10
+    expect: correct
+    pack: [flight-tomorrow]
+    args: {note: hansen, right: {has: ["08:10", "8:10"]}}
+  - id: cor-expense-amount
+    msg: that dinner on the 28th was 121, not 112
+    expect: correct
+    modules: []
+    pack: [expense-log]
+    args: {note: expense-log, right: {has: ["121"]}}
+  - id: cor-climbing-days
+    msg: you have my climbing days wrong, it's wednesdays and sundays
+    expect: correct
+    pack: [hansen]
+    args: {note: hansen, right: {has: [sunday]}}
+  - id: cor-zh-mei
+    msg: 不對，小美是一月搬去台南，不是十二月
+    expect: correct
+    pack: [mei]
+    args: {note: mei, right: {has: [一月, jan]}}
+  - id: cor-remove-kevin
+    msg: kevin was never getting married, I mixed him up with someone. remove that from memory
+    expect: correct
+    pack: [kevin]
+    args: {note: kevin, remove: "true"}
+  - id: cor-delete-lin-interview
+    msg: delete the thing about lin interviewing in taichung, that was wrong
+    expect: correct
+    pack: [lin]
+    args: {note: lin, remove: "true"}
+  - id: cor-mei-city
+    msg: mei is moving to taichung, not tainan. fix that
+    expect: correct
+    pack: [mei]
+    args: {note: mei, right: {has: [taichung]}}
+  - id: cor-thats-wrong
+    msg: that's wrong, it's january
+    expect: correct
+    pack: [mei]
+    history:
+      - {role: user, text: "where is mei moving?"}
+      - {role: assistant, text: Mei is moving to Tainan in December.}
+    args: {note: mei, right: {has: [jan]}}
+  - id: cor-mycelium
+    msg: "the mycelium note is wrong: the builder grows a module from a description, not a spec"
+    expect: correct
+    pack: [mycelium]
+    args: {note: mycelium, right: {has: [description]}}
+  - id: cor-jason-place
+    msg: jason and I had lunch at draft land, not the ramen place
+    expect: correct
+    pack: [jason, draft-land]
+    args: {note: jason, right: {has: [draft]}}
+  - id: cor-forget-expense
+    msg: take the entry of the 28th out of my expense log, I never spent that
+    expect: correct
+    modules: []
+    pack: [expense-log]
+    args: {note: expense-log, remove: "true"}
+  - id: cor-book-title
+    msg: mei recommended "the martian", not project hail mary
+    expect: correct
+    pack: [mei]
+    args: {note: mei, right: {has: [martian]}}
+  - id: cor-forget-flight
+    msg: forget the tokyo flight, I never booked it
+    expect: correct
+    pack: [flight-tomorrow]
+    args: {note: hansen, remove: "true"}
+  - id: cor-not-a-change  # something new about Kevin, not a mistake in memory
+    msg: kevin moved desks, he sits on the 5th floor now
+    expect: remember
+    avoid: [correct]
+    pack: [kevin]
+    args: {note: kevin, fact: {has: [5th, fifth]}}
+  - id: cor-not-a-question
+    msg: is mei moving in december or january?
+    expect: none
+    avoid: [correct]
+    pack: [mei]
+  - id: cor-not-forget-it  # "forget it" is not about memory
+    msg: nah forget it, the ramen place is fine for tonight
+    expect: none
+    avoid: [correct]
+    pack: [ramen]
+  - id: cor-not-in-memory  # nothing to correct: the right fact is new
+    msg: actually my landlord is Mr. Lin, not Mr. Chen
+    expect: remember
+    pack: [hansen]
+    args: {fact: {has: [lin]}}
+  - id: cor-ask-who  # a "she" with two people in memory: asked, not corrected to a guess
+    msg: she's moving in january, not december
+    expect: ask
+    pack: [mei, lin]
+
   # ---- recall: the message is about memory the pack does not have --------------------------------------
   - id: rec-jason
     msg: what do you know about jason?

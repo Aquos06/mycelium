@@ -186,6 +186,7 @@ def test_tool_specs_are_generated_from_the_argument_models():
     assert set(specs) == {
         "remember",
         "recall",
+        "correct",
         "ask_module",
         "show",
         "ask",
