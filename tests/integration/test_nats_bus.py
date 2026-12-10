@@ -67,6 +67,9 @@ async def test_hello_module_over_real_nats(bus, tmp_path):
         )
         await mod.start()
         try:
+            # start() returns before the server has the module's subscriptions; an event published on another
+            # connection in that gap reaches nobody
+            await mod.bus.flush()
             await bus.publish("sense.chat", {"text": "integration"})
             await bus.flush()
             for _ in range(30):
