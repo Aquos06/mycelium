@@ -42,7 +42,7 @@ async def show(args: ShowArgs, ctx: ToolContext) -> dict[str, Any]:
         block, path = fit(spec, turn.replies[source], turn.formatter, source)
     except BlockError as e:
         return {"ok": False, "error": str(e)}
-    turn.blocks.append(block)
+    turn.blocks.append(_of(block, source))
     result: dict[str, Any] = {"ok": True, "shown": summary(block)}
     if source != name or path != spec.path:  # Main chose: the reply speaks of what it drew on
         result["from"] = source + (f", path {path}" if path else ", the whole reply" if spec.path else "")
@@ -150,8 +150,14 @@ async def _view(name: str, view: View, ctx: ToolContext) -> dict[str, Any]:
         block = build(view, reply, turn.formatter, source)
     except BlockError as e:
         return {"ok": False, "error": f"the view {name} does not fit what {source} answered: {e}"}
-    turn.blocks.append(block)
+    turn.blocks.append(_of(block, source))
     return {"ok": True, "shown": summary(block)}
+
+
+def _of(block: Block, source: str) -> Block:
+    """The block, marked with the module whose data it is (`spending`, of spending.summary): in the web app it can
+    open that module's page beside the chat."""
+    return block.model_copy(update={"module": source.partition(".")[0]})
 
 
 SHOW = Tool(

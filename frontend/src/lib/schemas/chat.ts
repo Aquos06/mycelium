@@ -19,12 +19,14 @@ export const senseChatSchema = envelopeSchema.extend({
 });
 export type SenseChat = z.infer<typeof senseChatSchema>;
 
-/** out.say: Main's reply, and the blocks under it (a module's data as a table, a chart, ...: vocabulary.ts). */
+/** out.say: Main's reply, the blocks under it (a module's data as a table, a chart, ...: vocabulary.ts), and the
+ *  module whose page it opens beside the chat, if any. */
 export const saySchema = envelopeSchema.extend({
   channel: z.string(),
   thread: z.string(),
   text: z.string().default(""),
   blocks: blocksSchema,
+  open: z.string().default(""), // a module whose page opens beside the chat when this arrives (`open_module`)
 });
 export type Say = z.infer<typeof saySchema>;
 

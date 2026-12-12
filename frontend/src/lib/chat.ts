@@ -22,7 +22,7 @@ import { readStored, writeStored } from "@/lib/storage";
 
 export type ChatItem =
   | { kind: "user"; id: string; ts: string; text: string; pending?: boolean }
-  | { kind: "assistant"; id: string; ts: string; text: string; cause: string | null; blocks?: Block[] }
+  | { kind: "assistant"; id: string; ts: string; text: string; cause: string | null; blocks?: Block[]; open?: string } // open: a module's page this reply opens
   | {
       kind: "ask";
       id: string;
@@ -33,6 +33,7 @@ export type ChatItem =
       cause: string | null;
       answered: string | null;
       blocks?: Block[]; // what the question is about: a module's data (none in a thread stored before blocks)
+      open?: string; // a module's page this card opens, as on a reply
     }
   | { kind: "trace"; id: string; ts: string; cause: string | null; trace: PlanTrace }
   | {
@@ -142,7 +143,16 @@ export function fromEvents(events: BusEvent[], thread: string): ChatItem[] {
         break;
       case "out.say": {
         const m = saySchema.safeParse(d);
-        if (m.success) items.push({ kind: "assistant", id: m.data.id, ts: m.data.ts ?? e.received, text: m.data.text, cause: m.data.cause, blocks: m.data.blocks });
+        if (m.success)
+          items.push({
+            kind: "assistant",
+            id: m.data.id,
+            ts: m.data.ts ?? e.received,
+            text: m.data.text,
+            cause: m.data.cause,
+            blocks: m.data.blocks,
+            ...(m.data.open ? { open: m.data.open } : {}),
+          });
         break;
       }
       case "out.ask": {
@@ -158,6 +168,7 @@ export function fromEvents(events: BusEvent[], thread: string): ChatItem[] {
             cause: m.data.cause,
             answered: null,
             blocks: m.data.blocks,
+            ...(m.data.open ? { open: m.data.open } : {}),
           });
         break;
       }
@@ -228,6 +239,35 @@ export function pendingTurn(items: ChatItem[], now = Date.now()): string | null 
   const last = items[items.length - 1];
   if (!last || last.kind !== "user" || last.pending) return null;
   return now - new Date(last.ts).getTime() < 180_000 ? last.id : null;
+}
+
+// What this page sent, and in each thread the last reply whose page it opened: kept for the page's life, not a
+// component's, so a panel you closed stays closed when you leave the chat and come back.
+const sentHere = new Set<string>();
+const openedHere = new Map<string, string>();
+
+export const here = {
+  /** A message sent from this page: only a reply to one of these opens a module's page by itself. */
+  sent: (id: string) => void sentHere.add(id),
+  /** The reply whose page this thread last opened, or null. */
+  opened: (thread: string): string | null => openedHere.get(thread) ?? null,
+  keep: (thread: string, reply: string) => void openedHere.set(thread, reply),
+  reset() {
+    sentHere.clear();
+    openedHere.clear();
+  },
+};
+
+/** The reply or card that opens a module's page by itself: the thread's last one that names a module, when it
+ *  answers a message sent from this page. No clock decides it: one read back from the bus or from an older talk
+ *  (another tab, a reload) opens nothing, and keeps its button. */
+export function opening(items: ChatItem[], mine: (id: string) => boolean = (id) => sentHere.has(id)): { id: string; module: string } | null {
+  for (let i = items.length - 1; i >= 0; i--) {
+    const it = items[i];
+    if ((it.kind !== "assistant" && it.kind !== "ask") || !it.open) continue;
+    return it.cause !== null && mine(it.cause) ? { id: it.id, module: it.open } : null;
+  }
+  return null;
 }
 
 /** True when the last thing in the thread is you, and Main has not planned or replied yet. */

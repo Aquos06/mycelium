@@ -35,6 +35,7 @@ class Say(Envelope):
     thread: str
     text: str
     blocks: list[Block] = Field(default_factory=list)  # a module's data under the text (mycelium_sdk.blocks), in order
+    open: str = ""  # a module whose page the web app opens beside the chat when this arrives (`open_module`)
 
 
 class Ask(Envelope):
@@ -45,6 +46,7 @@ class Ask(Envelope):
     choices: list[str] = Field(min_length=2)
     ref: str  # what sense.feedback answers refer to: this message's own id
     blocks: list[Block] = Field(default_factory=list)
+    open: str = ""  # as on Say: a card after `open_module` still opens the page
 
 
 class Notify(Envelope):

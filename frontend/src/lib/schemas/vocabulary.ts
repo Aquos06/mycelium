@@ -71,6 +71,7 @@ export const tableBlockSchema = z.object({
   rows: z.array(z.array(cellSchema)).default([]),
   total: z.number().default(0), // rows in the data; `rows` may hold fewer
   text: z.string().default(""),
+  module: z.string().default(""), // whose data it is, when Main showed it in a chat
 });
 export type TableBlock = z.infer<typeof tableBlockSchema>;
 
@@ -83,6 +84,7 @@ export const chartBlockSchema = z.object({
   points: z.array(z.object({ x: cellSchema, y: z.array(cellSchema) })).default([]),
   total: z.number().default(0),
   text: z.string().default(""),
+  module: z.string().default(""), // whose data it is, when Main showed it in a chat
 });
 export type ChartBlock = z.infer<typeof chartBlockSchema>;
 
@@ -91,6 +93,7 @@ export const statsBlockSchema = z.object({
   title: z.string().default(""),
   stats: z.array(figureSchema).min(1),
   text: z.string().default(""),
+  module: z.string().default(""), // whose data it is, when Main showed it in a chat
 });
 export type StatsBlock = z.infer<typeof statsBlockSchema>;
 
@@ -99,6 +102,7 @@ export const detailsBlockSchema = z.object({
   title: z.string().default(""),
   items: z.array(figureSchema).min(1),
   text: z.string().default(""),
+  module: z.string().default(""), // whose data it is, when Main showed it in a chat
 });
 export type DetailsBlock = z.infer<typeof detailsBlockSchema>;
 
@@ -109,6 +113,7 @@ export const meterBlockSchema = z.object({
   value: cellSchema,
   max: cellSchema,
   text: z.string().default(""),
+  module: z.string().default(""), // whose data it is, when Main showed it in a chat
 });
 export type MeterBlock = z.infer<typeof meterBlockSchema>;
 

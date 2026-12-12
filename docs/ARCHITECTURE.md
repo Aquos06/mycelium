@@ -441,7 +441,7 @@ undeclared events today.
 The judgment. Everything that decides, nothing that stores.
 
 **v0** (`services/main/`): `sense.chat` → recall pack from memory + the thread from NATS KV → planner
-through the gateway with eleven tools (`remember`, `recall`, `correct`, `ask_module`, `show`, `ask`, `propose_module`,
+through the gateway with twelve tools (`remember`, `recall`, `correct`, `ask_module`, `show`, `open_module`, `ask`, `propose_module`,
 `change_module`, `delete_module`, `remind`, `cancel_reminder`) →
 `out.say`, or `out.ask` when the planner needs Hansen's choice → one `trace.plan` with the pack, the
 tool calls, usage and cost, linked by `cause`. `sense.feedback` answers continue the thread; votes are
@@ -528,6 +528,19 @@ several fit, the error lists each place and its fields). A name that says anothe
 view not listed) is never swapped for the one asked, and when Main chose, `show`'s result says what it drew on. Main formats every value once (money in `MAIN_CURRENCY`, dates in its
 zone) and sends each as data and as it reads; the web app places them, Telegram gets each block's monospace
 text as its own message after the reply, and `mctl chat` prints it.
+
+**A module's page beside the chat.** In the web app a module's page (its views of its data, kept fresh) can be
+docked next to the conversation, so Hansen looks at all of it while he keeps talking. Two ways in. The planner calls
+`open_module {module}` when he asks for the module itself ("open my expenses", its panel or dashboard): Main reads
+nothing, it names the module on the reply (`open` on `out.say`, or on `out.ask` when the turn ends in a card), and
+the app opens the panel once, when that reply answers a message sent from that page. A reply read back from the bus
+or an older talk (another tab, a reload, coming back to the chat) opens nothing, but keeps a button that does; no
+clock decides it. And every block `show` made
+carries the module whose data it is (`module`), so the block has an Open control of its own. The tool is refused
+outside the web channel, for a module that is not running and when the supervisor did not say what is running, and
+a turn that failed opens nothing. One question
+about a module's data is still `show` or `ask_module`. The panel is the app's own page, not the module's: a module
+still serves no port and no frontend of its own.
 
 **Growing a module.** When Hansen wants something ongoing that no module does ("track my expenses"),
 or logs something no module tracks ("spent 85 on breakfast": remembered first, since a proposal ends the
