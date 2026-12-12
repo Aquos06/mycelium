@@ -42,7 +42,11 @@ Do not create files outside this folder. Do not edit CONTRACT.md.
    - `views`: how Hansen sees the module's data, on its page in the web app and when Main shows it in the chat.
      Each names a request that **only reads** (never `add`, `delete`, ...: opening a page changes nothing), the
      `args` it sends (a `$` word is a date worked out when the view is shown: `$today`, `$yesterday`,
-     `$week_start`, `$month_start`, `$year_start`, `$7_days_ago`), and the block it makes: `show: table` (a list
+     `$week_start`, `$month_start`, `$year_start`, `$7_days_ago`; `$range_start` and `$range_end` are the ends of
+     the range Hansen picks on the page: this week, this month, this year, or all of it, when both are left out, so
+     the params that take them must be `optional`. Prefer them to a fixed date for totals and charts, with a title
+     that names no period: the page adds it. `range: week` is the one shown first, a month otherwise), and the block
+     it makes: `show: table` (a list
      of entries), `chart` (numbers by a name, `chart: line` or `area` over time), `stats` (a few headline numbers),
      `details` (one record) or `meter` (a number against a goal); `path` is where in the reply the data is, and
      `fields` which ones, in order (`{key: amount, format: money}` for money). Two to four views, the most useful
@@ -50,7 +54,7 @@ Do not create files outside this folder. Do not edit CONTRACT.md.
      ```yaml
      views:
        week: {title: This week, request: summary, args: {from: $week_start}, show: stats}
-       by_category: {title: By category, request: summary, args: {from: $month_start}, path: by_category, show: chart}
+       by_category: {title: By category, request: summary, args: {from: $range_start, to: $range_end}, path: by_category, show: chart}
        entries:
          title: Entries
          request: history

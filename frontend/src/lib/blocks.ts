@@ -100,3 +100,25 @@ export function spread(count: number, n: number): number[] {
 export function seriesColor(i: number, count: number): string {
   return count === 1 ? "var(--color-moss)" : `var(--color-series-${i + 1})`;
 }
+
+/** On a page wide enough for two columns, which blocks take the whole row: a table and stats always (they want
+ *  the width), and a chart, details or a meter left without a neighbour to share its row with. */
+export function fullRow(kinds: string[]): boolean[] {
+  const wide = (k: string) => k === "table" || k === "stats";
+  const out = kinds.map(wide);
+  let run: number[] = [];
+  const close = () => {
+    if (run.length % 2 === 1) out[run[run.length - 1]] = true;
+    run = [];
+  };
+  kinds.forEach((k, i) => (wide(k) ? close() : run.push(i)));
+  close();
+  return out;
+}
+
+/** The ranges the views on a page show (those over a range), each once; and the one they all show, or null when
+ *  each shows its own or none is over a range. */
+export function rangesShown<R extends string>(views: { range: R | null }[]): { shown: R[]; shared: R | null } {
+  const shown = [...new Set(views.flatMap((v) => (v.range ? [v.range] : [])))];
+  return { shown, shared: shown.length === 1 ? shown[0] : null };
+}

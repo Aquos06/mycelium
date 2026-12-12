@@ -66,6 +66,11 @@ export const logsReplySchema = replySchema.extend({
 });
 export type LogsReply = z.infer<typeof logsReplySchema>;
 
+/** What a view over a range shows (mycelium_sdk.views: Range): up to today, from the Monday, the 1st, January 1st,
+ *  or all of it. */
+export const viewRangeSchema = z.enum(["week", "month", "year", "all"]);
+export type ViewRange = z.infer<typeof viewRangeSchema>;
+
 /** One of a module's views: its block, or why it could not be shown. A block this app cannot read becomes that. */
 export const moduleViewSchema = z
   .object({
@@ -74,6 +79,7 @@ export const moduleViewSchema = z
     request: z.string().default(""),
     block: z.unknown().optional(),
     error: z.string().nullable().default(null),
+    range: viewRangeSchema.nullable().catch(null).default(null), // the range it was shown for; null: it has none
   })
   .transform(({ block, ...v }) => {
     if (block === null || block === undefined) return { ...v, block: null };

@@ -21,6 +21,7 @@ import type {
   ListReply,
   ModuleRow,
   ModuleViews,
+  ViewRange,
   Reply,
   Sent,
   StreamDelta,
@@ -288,20 +289,23 @@ export const MOCK_WATER_BLOCKS: Json[] = [
 ];
 
 /** A module's page (GET /modules/{name}/views): hello declares its views; the others are not running. */
-export function mockModuleViews(name: string): ModuleViews {
+export function mockModuleViews(name: string, range: ViewRange | null = null): ModuleViews {
   if (name !== "hello") return { name, running: false, declared: false, views: [] };
   const n = (v: number) => ({ v, s: v.toLocaleString("en-US") });
+  const over = range ?? "month"; // the view's own
+  const [words, sent, days] = { week: ["this week", 96, 5], month: ["this month", 386, 11], year: ["this year", 3870, 214], all: ["all time", 5204, 301] }[over] as [string, number, number];
   return {
     name,
     running: true,
     declared: true,
     views: [
-      { id: "today", title: "Messages", request: "stats", error: null, block: { kind: "stats", title: "Messages", stats: [{ label: "Today", value: n(14) }, { label: "In all", value: n(412) }], text: "", module: "" } },
+      { id: "today", title: "Messages", request: "stats", error: null, range: null, block: { kind: "stats", title: "Messages", stats: [{ label: "Today", value: n(14) }, { label: "In all", value: n(412) }], text: "", module: "" } },
       {
         id: "week",
         title: "Last 7 days",
         request: "stats",
         error: null,
+        range: null,
         block: {
           kind: "chart",
           chart: "line",
@@ -314,7 +318,15 @@ export function mockModuleViews(name: string): ModuleViews {
           module: "",
         },
       },
-      { id: "senders", title: "By channel", request: "senders", error: "hello.senders did not answer (TimeoutError)", block: null },
+      {
+        id: "sent",
+        title: `Sent · ${words}`,
+        request: "stats",
+        error: null,
+        range: over,
+        block: { kind: "stats", title: `Sent · ${words}`, stats: [{ label: "Messages", value: n(sent) }, { label: "Days with one", value: n(days) }], text: "", module: "" },
+      },
+      { id: "senders", title: "By channel", request: "senders", error: "hello.senders did not answer (TimeoutError)", range: null, block: null },
     ],
   };
 }

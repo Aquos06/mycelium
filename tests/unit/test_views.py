@@ -6,7 +6,7 @@ from datetime import date
 import pytest
 
 from mycelium_sdk import ManifestError, validate_manifest
-from mycelium_sdk.views import is_write, problem, problems, readable, resolve_args, views_of
+from mycelium_sdk.views import Range, is_write, problem, problems, readable, resolve_args, views_of
 
 TUESDAY = date(2026, 11, 3)
 
@@ -103,3 +103,56 @@ def test_a_page_calls_only_requests_that_need_nothing_and_only_read():
 
 def test_a_module_without_views_has_none_declared():
     assert views_of(manifest()) == {}
+
+
+# ---- a view over a range -------------------------------------------------------------------------------------
+
+RANGED = {
+    "title": "By category",
+    "request": "summary",
+    "args": {"from": "$range_start", "to": "$range_end"},
+    "path": "by_category",
+    "show": "chart",
+}
+
+
+@pytest.mark.parametrize(
+    "over, sent",
+    [
+        (Range.WEEK, {"from": "2026-11-02", "to": "2026-11-03"}),
+        (Range.MONTH, {"from": "2026-11-01", "to": "2026-11-03"}),
+        (Range.YEAR, {"from": "2026-01-01", "to": "2026-11-03"}),
+        (Range.ALL, {}),  # no ends: the request is asked for all of it
+    ],
+)
+def test_the_range_words_are_the_ends_of_the_range_shown(over, sent):
+    assert resolve_args(RANGED["args"], TUESDAY, over) == sent
+    assert resolve_args({"from": "$week_start", "n": 3}, TUESDAY, over) == {"from": "2026-11-02", "n": 3}  # fixed
+
+
+def test_a_view_over_a_range_shows_a_month_unless_it_says_and_its_title_says_which():
+    m = manifest({"by_category": RANGED, "year": {**RANGED, "range": "year", "title": ""}, "week": WEEK})
+    assert problems(m) == []
+    by_category, year, week = (m.views[v] for v in ("by_category", "year", "week"))
+    assert (by_category.ranged, by_category.range, week.ranged) == (True, Range.MONTH, False)
+    assert by_category.over().title == "By category · this month"
+    assert (by_category.over(Range.ALL).title, by_category.over(Range.ALL).range) == ("By category · all time", "all")
+    assert (year.over().title, year.over(Range.WEEK).title) == ("This year", "This week")
+    assert week.over(Range.YEAR) is week  # a view with fixed dates is itself, whatever the page is on
+    with pytest.raises(ManifestError, match="range"):
+        manifest({"by_category": {**RANGED, "range": "fortnight"}})
+
+
+def test_a_range_on_a_view_with_fixed_dates_is_reported():
+    assert problems(manifest({"week": {**WEEK, "range": "year"}})) == [
+        "view 'week': `range: year` does nothing without $range_start or $range_end in `args`: use them, or drop "
+        "`range`"
+    ]
+
+
+def test_an_argument_that_takes_a_range_word_must_be_optional():
+    m = manifest({"day": {"request": "history", "args": {"day": "$range_start"}, "show": "table"}})
+    assert problems(m) == [
+        "view 'day': day takes $range_start / $range_end, which are left out for all time: make it optional in "
+        "history's params"
+    ]
