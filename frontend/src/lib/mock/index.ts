@@ -296,7 +296,7 @@ export function mockModuleViews(name: string): ModuleViews {
     running: true,
     declared: true,
     views: [
-      { id: "today", title: "Messages", request: "stats", error: null, block: { kind: "stats", title: "Messages", stats: [{ label: "Today", value: n(14) }, { label: "In all", value: n(412) }], text: "" } },
+      { id: "today", title: "Messages", request: "stats", error: null, block: { kind: "stats", title: "Messages", stats: [{ label: "Today", value: n(14) }, { label: "In all", value: n(412) }], text: "", module: "" } },
       {
         id: "week",
         title: "Last 7 days",
@@ -311,6 +311,7 @@ export function mockModuleViews(name: string): ModuleViews {
           points: [9, 31, 12, 18, 25, 7, 14].map((c, i) => ({ x: day(`2026-11-0${i + 1}`), y: [n(c)] })),
           total: 7,
           text: "",
+          module: "",
         },
       },
       { id: "senders", title: "By channel", request: "senders", error: "hello.senders did not answer (TimeoutError)", block: null },
@@ -327,15 +328,18 @@ export function mockSendChat(text: string, thread: string): Sent {
     mockPropose(text, thread, cause);
     return { ok: true, id: cause, thread };
   }
-  const asksForModules = /running|alive|module/i.test(text);
+  const opens = /^\s*(open|pull up|bring up)\b.*\bhello\b/i.test(text) ? "hello" : null; // Main's `open_module`
+  const asksForModules = !opens && /running|alive|module/i.test(text);
   const shows = /\bspen[dt]|expense|money/i.test(text) ? "spending" : /\bwater\b/i.test(text) ? "water" : null;
-  const answer = shows === "spending"
-    ? "Food was most of it this week, mostly two dinners and groceries."
-    : shows === "water"
-      ? "500 ml to go today; Nov 5 was your low day."
-      : asksForModules
-        ? "Right now:\n- **hello** is running and counting messages\n- **budget** is still building\n- **garden** is paused"
-        : `Noted: “${text.slice(0, 80)}”. I remember it for you.`;
+  const answer = opens
+    ? "hello is open beside the chat."
+    : shows === "spending"
+      ? "Food was most of it this week, mostly two dinners and groceries."
+      : shows === "water"
+        ? "500 ml to go today; Nov 5 was your low day."
+        : asksForModules
+          ? "Right now:\n- **hello** is running and counting messages\n- **budget** is still building\n- **garden** is paused"
+          : `Noted: “${text.slice(0, 80)}”. I remember it for you.`;
   const request = id();
   const words = answer.split(" ");
   const pieces = [0, 1, 2, 3].map((i) => words.slice(Math.ceil((words.length * i) / 4), Math.ceil((words.length * (i + 1)) / 4)).join(" "));
@@ -359,7 +363,13 @@ export function mockSendChat(text: string, thread: string): Sent {
       thread,
       input: text,
       modules: shows ? [shows] : asksForModules ? ["hello"] : [],
-      tools: shows ? [{ name: "ask_module", ok: true }, { name: "show", ok: true }] : asksForModules ? [{ name: "sys.list", ok: true }] : [],
+      tools: opens
+        ? [{ name: "open_module", ok: true }]
+        : shows
+          ? [{ name: "ask_module", ok: true }, { name: "show", ok: true }]
+          : asksForModules
+            ? [{ name: "sys.list", ok: true }]
+            : [],
       cost_usd: 0.0018,
       rounds: 1,
       reply_id: reply.id,
@@ -367,7 +377,7 @@ export function mockSendChat(text: string, thread: string): Sent {
       latency_ms: STREAM_STEP_MS * 5,
     });
     const blocks = shows === "spending" ? MOCK_SPENDING_BLOCKS : shows === "water" ? MOCK_WATER_BLOCKS : [];
-    mockBus.publish("out.say", { ...reply, channel: "web", thread, text: answer, blocks });
+    mockBus.publish("out.say", { ...reply, channel: "web", thread, text: answer, blocks, open: opens ?? "" });
   }, STREAM_STEP_MS * 5);
   return { ok: true, id: cause, thread };
 }

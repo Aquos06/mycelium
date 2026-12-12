@@ -59,7 +59,7 @@ describe("the blocks' arithmetic", () => {
 describe("a reply's blocks", () => {
   it("are read one by one: a kind this app does not know is left out, never the reply", () => {
     const stats = { kind: "stats", stats: [{ label: "Total", value: { v: 3420, s: "NT$3,420" } }] };
-    expect(blocksSchema.parse([{ kind: "map", pins: [] }, stats, { kind: "table" }])).toEqual([{ ...stats, title: "", text: "" }]);
+    expect(blocksSchema.parse([{ kind: "map", pins: [] }, stats, { kind: "table" }])).toEqual([{ ...stats, title: "", text: "", module: "" }]);
     const say = saySchema.parse({ id: "a1", channel: "web", thread: "web", text: "hi" });
     expect(say.blocks).toEqual([]);
   });

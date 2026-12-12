@@ -27,7 +27,7 @@ function OneBlock({ block }: { block: Block }) {
     case "table": {
       const footer = block.total > block.rows.length ? `The first ${block.rows.length} of ${block.total}` : undefined;
       return (
-        <Frame kind="table" title={block.title} footer={footer}>
+        <Frame kind="table" title={block.title} module={block.module} footer={footer}>
           <TableBody label={block.title || "Table"} columns={block.columns} rows={block.rows} />
         </Frame>
       );

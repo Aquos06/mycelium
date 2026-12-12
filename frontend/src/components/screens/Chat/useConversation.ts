@@ -5,7 +5,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useBus, type StreamText } from "@/lib/bus";
-import { fromEvents, merge, pendingTurn, stored, threads, type ChatItem } from "@/lib/chat";
+import { fromEvents, here, merge, pendingTurn, stored, threads, type ChatItem } from "@/lib/chat";
 import { useMounted, useNow, useStored } from "@/lib/hooks";
 import { useFeedback, useSendChat } from "@/lib/queries";
 
@@ -50,6 +50,7 @@ export function useConversation(thread: string): Conversation {
 
   const say = async (text: string) => {
     const r = await send.mutateAsync({ text, thread });
+    here.sent(r.id); // a reply to it may open a module's page (lib/chat: opening)
     threads.touch(thread, text);
     setPending((p) => [...p, { kind: "user", id: r.id, ts: new Date().toISOString(), text, pending: true }]);
   };

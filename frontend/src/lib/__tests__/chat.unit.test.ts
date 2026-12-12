@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fromEvents, jobOf, merge, newer, order, pendingTurn, settle, updatedAt, waiting, type ChatItem, type ProgressItem } from "@/lib/chat";
+import { fromEvents, here, jobOf, merge, newer, opening, order, pendingTurn, settle, updatedAt, waiting, type ChatItem, type ProgressItem } from "@/lib/chat";
 import { hhmm } from "@/lib/format";
 import { buildRecordSchema, type BusEvent } from "@/lib/schemas";
 
@@ -130,5 +130,38 @@ describe("a conversation from the bus", () => {
     expect(settle(card, record({ status: "building", stage: "verify" }))).toBe(card); // still going: as it is
     const over = { ...card, state: "done" as const };
     expect(settle(over, record({ status: "failed" }))).toBe(over); // a card that has its end keeps it
+  });
+});
+
+describe("a reply that opens a module's page", () => {
+  const say = (id: string, ts: string, open?: string, cause: string | null = "u1") =>
+    ev("out.say", { ...env(id, ts, cause), channel: "web", thread: "web", text: "ok", ...(open ? { open } : {}) });
+  const mine = (id: string) => id === "u1";
+
+  it("keeps the module on the reply and on a card, and nothing on one that opened none", () => {
+    const card = ev("out.ask", { ...env("q1", "2026-10-26T14:00:40Z", "u1"), channel: "web", thread: "web", text: "Which?", choices: ["a", "b"], ref: "q1", open: "water" });
+    const items = fromEvents([say("a1", "2026-10-26T14:00:00Z", "spending"), say("a2", "2026-10-26T14:00:30Z"), card], "web");
+    expect(items.map((i) => (i.kind === "assistant" || i.kind === "ask" ? i.open : "?"))).toEqual(["spending", undefined, "water"]);
+    expect(opening(items, mine)).toEqual({ id: "q1", module: "water" });
+  });
+
+  it("opens for the last such reply, when it answers what this page sent", () => {
+    const items = fromEvents([say("a1", "2026-10-26T14:00:00Z", "spending"), say("a2", "2026-10-26T14:00:30Z", "water"), say("a3", "2026-10-26T14:00:40Z")], "web");
+    expect(opening(items, mine)).toEqual({ id: "a2", module: "water" });
+  });
+
+  it("opens nothing for a reply to what another page sent, one nobody asked for, or when no reply opened one", () => {
+    expect(opening(fromEvents([say("a1", "2026-10-26T14:00:00Z", "spending", "u9")], "web"), mine)).toBeNull();
+    expect(opening(fromEvents([say("a1", "2026-10-26T14:00:00Z", "spending", null)], "web"), mine)).toBeNull();
+    expect(opening(fromEvents([say("a2", "2026-10-26T14:00:30Z")], "web"), mine)).toBeNull();
+  });
+
+  it("knows only what this page sent", () => {
+    here.reset();
+    const items = fromEvents([say("a1", "2026-10-26T14:00:00Z", "spending")], "web");
+    expect(opening(items)).toBeNull();
+    here.sent("u1");
+    expect(opening(items)).toEqual({ id: "a1", module: "spending" });
+    here.reset();
   });
 });

@@ -71,9 +71,10 @@ class ShowArgs(BaseModel):
 
 class TurnData(BaseModel):
     """What this turn has gathered for `show`: each module reply by `module.action` (the latest), the blocks shown
-    so far, the views of the running modules, and how values are written."""
+    so far, the views of the running modules, and how values are written. And the module `open_module` opens."""
 
     replies: dict[str, dict[str, Any]] = Field(default_factory=dict)
     blocks: list[Block] = Field(default_factory=list)
     views: dict[str, dict[str, View]] = Field(default_factory=dict)  # module -> its views that can be shown
     formatter: Formatter = Field(default_factory=Formatter)
+    open: str = ""  # the module whose page `open_module` opens beside the chat with the reply

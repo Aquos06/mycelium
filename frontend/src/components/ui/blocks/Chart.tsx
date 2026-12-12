@@ -30,7 +30,7 @@ export function Chart({ block }: { block: ChartBlock }) {
     </button>
   );
   return (
-    <Frame kind="chart" title={block.title} actions={toggle} footer={footer}>
+    <Frame kind="chart" title={block.title} module={block.module} actions={toggle} footer={footer}>
       {block.series.length > 1 && !asTable && (
         <ul className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 px-4 pt-3 text-[12.5px] text-ink2" aria-label="Legend">
           {block.series.map((s, i) => (

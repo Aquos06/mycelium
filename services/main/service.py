@@ -1314,6 +1314,7 @@ class MainService:
                     choices=asked.choices,
                     ref=out.id,
                     blocks=blocks,
+                    open=turn.open,
                 ),
             )
             saved = f"{question}\n[choices: {' / '.join(asked.choices)}]"
@@ -1322,7 +1323,15 @@ class MainService:
             if error:
                 reply_text = _failed_reply(error, tool_log)
             await self.bus.publish(
-                "out.say", out.into(Say, channel=channel, thread=thread_id, text=reply_text, blocks=blocks)
+                "out.say",
+                out.into(
+                    Say,
+                    channel=channel,
+                    thread=thread_id,
+                    text=reply_text,
+                    blocks=blocks,
+                    open="" if error else turn.open,
+                ),
             )
             saved = reply_text
             output = SayOutput(say=reply_text)
@@ -1597,6 +1606,9 @@ def _done_reply(tools: list[ToolOutcome]) -> str:
             continue
         if line not in said:
             said.append(line)
+    opened = [o.result.get("opened") for o in tools if o.ok and o.name == "open_module"]
+    if opened:
+        said.append(f"Opened {opened[-1]} beside the chat.")  # the last one asked is the one that opens
     if any(o.ok and o.name == "show" for o in tools):
         said.append("Here it is:")  # the blocks go under the reply
     return " ".join(said) or EMPTY_REPLY

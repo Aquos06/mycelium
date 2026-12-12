@@ -5,17 +5,20 @@
 //
 // The state lives in useConversation; every piece on screen is its own component in this folder:
 // ChatHeader · Messages (UserBubble, TraceRow, AssistantMessage + Votes, AskCard, ProgressCard) · Thinking · Writing ·
-// Planning · EmptyThread, and the Composer from ui.
+// Planning · EmptyThread, and the Composer from ui. Beside them, ModulePanel: a module's page, opened by a reply
+// of Main's (`open_module`) or from a block it showed (lib/panel).
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef } from "react";
-import { threads } from "@/lib/chat";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { here, opening, threads } from "@/lib/chat";
 import { ROUTES } from "@/lib/nav";
+import { PanelContext, type Panel } from "@/lib/panel";
 import { Composer } from "@/components/ui/Composer";
 import { useThreads } from "@/components/ui/Sidebar";
 import { ChatHeader } from "./ChatHeader";
 import { EmptyThread } from "./EmptyThread";
 import { Messages } from "./Messages";
+import { ModulePanel } from "./ModulePanel";
 import { Planning } from "./Planning";
 import { Thinking } from "./Thinking";
 import { Writing } from "./Writing";
@@ -26,13 +29,20 @@ export function Chat({ thread }: { thread: string }) {
   const list = useThreads();
   const { items, pendingId, live, votes, say, vote, answer } = useConversation(thread);
   const scroller = useRef<HTMLDivElement>(null);
+  const [module, setModule] = useState<string | null>(null);
+  const panel = useMemo<Panel>(() => ({ module, open: setModule, close: () => setModule(null) }), [module]);
 
-  // a job's card grows in place (a round's line, its end) without adding an item: its seq and state count too
-  const cards = items.reduce((k, i) => (i.kind === "progress" ? `${k}|${i.seq}${i.state}` : k), "");
+  // a reply of Main's that opens a module's page does so once, when it answers what you sent from here; closing
+  // it then is yours
+  const opens = opening(items);
+  const [opened, setOpened] = useState(() => here.opened(thread));
+  if (opens && opens.id !== opened) {
+    setOpened(opens.id);
+    setModule(opens.module);
+  }
   useEffect(() => {
-    const el = scroller.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [items.length, cards, live?.text.length, live?.thinking.length]);
+    if (opened) here.keep(thread, opened);
+  }, [opened, thread]);
 
   const title = list.find((t) => t.id === thread)?.title ?? (thread === "web" ? "Here" : thread);
   const busy = pendingId !== null;
@@ -41,19 +51,24 @@ export function Chat({ thread }: { thread: string }) {
   const thought = live?.thinking.trim() ?? "";
 
   return (
-    <>
-      <ChatHeader title={title} onNew={() => router.push(ROUTES.chat(threads.fresh()))} />
-      <div className="min-h-0 flex-1 overflow-y-auto" ref={scroller}>
-        <div className="mx-auto flex max-w-[720px] flex-col gap-[22px] px-4 pt-6 pb-6 md:px-6 md:pt-9" aria-live="polite">
-          {items.length === 0 && <EmptyThread />}
-          <Messages items={items} votes={votes} onVote={vote} onAnswer={answer} />
-          {busy && thought && <Thinking key={live?.request} text={thought} writing={text !== ""} />}
-          {busy && (text ? <Writing text={text} /> : !thought && <Planning />)}
+    <PanelContext.Provider value={panel}>
+      <div className="flex min-h-0 flex-1">
+        <div className="flex min-w-0 flex-1 flex-col">
+          <ChatHeader title={title} onNew={() => router.push(ROUTES.chat(threads.fresh()))} />
+          <div className="min-h-0 flex-1 overflow-y-auto" ref={scroller}>
+            <div className="mx-auto flex max-w-[720px] flex-col gap-[22px] px-4 pt-6 pb-6 md:px-6 md:pt-9" aria-live="polite">
+              {items.length === 0 && <EmptyThread />}
+              <Messages items={items} votes={votes} onVote={vote} onAnswer={answer} />
+              {busy && thought && <Thinking key={live?.request} text={thought} writing={text !== ""} />}
+              {busy && (text ? <Writing text={text} /> : !thought && <Planning />)}
+            </div>
+          </div>
+          <div className="px-4 pb-[18px] md:px-6">
+            <Composer placeholder="Message mycelium, or log “coffee 85”" onSend={say} autoFocus className="mx-auto max-w-[720px]" />
+          </div>
         </div>
+        {module && <ModulePanel key={module} name={module} onClose={panel.close} />}
       </div>
-      <div className="px-4 pb-[18px] md:px-6">
-        <Composer placeholder="Message mycelium, or log “coffee 85”" onSend={say} autoFocus className="mx-auto max-w-[720px]" />
-      </div>
-    </>
+    </PanelContext.Provider>
   );
 }

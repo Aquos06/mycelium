@@ -10,7 +10,7 @@ import { Frame } from "./Frame";
 
 export function Stats({ block }: { block: StatsBlock }) {
   return (
-    <Frame kind="stats" title={block.title}>
+    <Frame kind="stats" title={block.title} module={block.module}>
       <div className="overflow-hidden">
         <dl className="m-0 -mr-px -mb-px flex flex-wrap">
           {block.stats.map((f, i) => (
@@ -27,7 +27,7 @@ export function Stats({ block }: { block: StatsBlock }) {
 
 export function Details({ block }: { block: DetailsBlock }) {
   return (
-    <Frame kind="details" title={block.title}>
+    <Frame kind="details" title={block.title} module={block.module}>
       <dl className="m-0 grid grid-cols-[minmax(0,max-content)_1fr] gap-x-6 gap-y-1.5 px-4 py-3 text-[13.5px]">
         {block.items.map((f, i) => (
           <div key={i} className="contents">
@@ -44,7 +44,7 @@ export function Meter({ block }: { block: MeterBlock }) {
   const [value, max] = [num(block.value) ?? 0, num(block.max) ?? 0];
   const pct = max > 0 ? Math.round((value / max) * 100) : 0;
   return (
-    <Frame kind="meter" title={block.title}>
+    <Frame kind="meter" title={block.title} module={block.module}>
       <div className="px-4 py-3">
         <div className="flex items-baseline justify-between gap-3 text-[13.5px]">
           <span className="font-medium text-ink">{block.label}</span>

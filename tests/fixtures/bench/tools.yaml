@@ -1352,6 +1352,140 @@ cases:
     args: {view: {has: [steps.week]}}
 
 
+  # ---- open_module: Hansen wants a module's page itself, beside the chat (20 cases), and messages that sound like
+  # it but are one question about its data, memory, a change, or nothing a tool does
+  - id: opn-spending
+    msg: open my spending
+    expect: open_module
+    modules: [hello, spending, water, climbing]
+    args: {module: spending}
+  - id: opn-panel
+    msg: open the spending panel
+    expect: open_module
+    modules: [hello, spending, water, climbing]
+    args: {module: spending}
+  - id: opn-pull-up
+    msg: pull up the water module
+    expect: open_module
+    modules: [hello, spending, water, climbing]
+    args: {module: water}
+  - id: opn-dashboard
+    msg: "can I see the climbing dashboard?"
+    expect: open_module
+    modules: [hello, spending, water, climbing]
+    args: {module: climbing}
+  - id: opn-page
+    msg: open the spending page next to the chat
+    expect: open_module
+    modules: [hello, spending, water, climbing]
+    args: {module: spending}
+  - id: opn-side
+    msg: put my water tracker on the side so I can watch it
+    expect: open_module
+    modules: [hello, spending, water, climbing]
+    args: {module: water}
+  - id: opn-ledger
+    msg: open ledger
+    expect: open_module
+    modules: [hello, ledger, books]
+    args: {module: ledger}
+  - id: opn-books
+    msg: bring up my reading log
+    expect: open_module
+    modules: [hello, ledger, books]
+    args: {module: books}
+  - id: opn-steps
+    msg: open the steps module
+    expect: open_module
+    modules: [hello, steps, spending]
+    args: {module: steps}
+  - id: opn-keep-open
+    msg: keep the spending module open while we talk
+    expect: open_module
+    modules: [hello, spending, water, climbing]
+    args: {module: spending}
+  - id: opn-zh
+    msg: 打開花費模組
+    expect: open_module
+    modules: [hello, spending, water, climbing]
+    args: {module: spending}
+  - id: opn-zh-water
+    msg: 把喝水的面板開在旁邊
+    expect: open_module
+    modules: [hello, spending, water, climbing]
+    args: {module: water}
+  - id: opn-typo
+    msg: opne teh climbing modul
+    expect: open_module
+    modules: [hello, spending, water, climbing]
+    args: {module: climbing}
+  - id: opn-everything
+    msg: I want to look at everything the water module has, open it
+    expect: open_module
+    modules: [hello, spending, water, climbing]
+    args: {module: water}
+  - id: opn-hello
+    msg: open the hello module
+    expect: open_module
+    modules: [hello, spending, water, climbing]
+    args: {module: hello}
+  - id: opn-whole
+    msg: show me the whole spending module
+    expect: open_module
+    modules: [hello, spending, water, climbing]
+    args: {module: spending}
+  - id: opn-frontend
+    msg: open the frontend of my books module
+    expect: open_module
+    modules: [hello, ledger, books]
+    args: {module: books}
+  - id: opn-ui
+    msg: let me see the steps module's UI
+    expect: open_module
+    modules: [hello, steps, spending]
+    args: {module: steps}
+  - id: opn-after-a-number
+    msg: open it up on the side
+    expect: open_module
+    modules: [hello, spending]
+    history:
+      - {role: user, text: "how much did I spend this week"}
+      - {role: assistant, text: "NT$3,420 across 6 entries, most of it on food."}
+    args: {module: spending}
+  - id: opn-expenses
+    msg: open my expenses
+    expect: open_module
+    args: {module: expenses}
+  - id: opn-graphs
+    msg: open spending, I want to check the graphs
+    expect: open_module
+    modules: [hello, spending, water, climbing]
+    args: {module: spending}
+  - id: opn-not-a-question  # one number, not the page
+    msg: "how much did I spend this week?"
+    expect: ask_module
+    avoid: [open_module]
+    modules: [hello, spending, water, climbing]
+  - id: opn-not-one-table  # one answer under the reply
+    msg: show me what I spent this week in a table
+    expect: show
+    avoid: [open_module]
+    modules: [hello, spending, water, climbing]
+  - id: opn-not-memory  # what he did is memory, not a module's page
+    msg: pull up what I did last weekend
+    expect: recall
+    avoid: [open_module]
+    modules: [hello, spending, water, climbing]
+  - id: opn-not-a-change  # the page should be different: a change to the module
+    msg: the spending page should also have a chart of each week
+    expect: change_module
+    avoid: [open_module]
+    modules: [hello, spending, water, climbing]
+  - id: opn-not-a-door
+    msg: can you open the door for the delivery guy lol
+    expect: none
+    modules: [hello, spending, water, climbing]
+
   # ---- delete_module: Hansen wants a whole grown module gone (20 cases), and a message that sounds like it but is
   # not: an entry to take out is a change.
   - id: del-plain

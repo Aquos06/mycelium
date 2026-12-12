@@ -125,6 +125,7 @@ class TableBlock(BaseModel):
     rows: list[list[Cell]]  # a cell per column
     total: int  # rows in the data; `rows` holds at most MAX_ROWS
     text: str = ""
+    module: str = ""  # whose data it is, when Main showed it in a chat: the block can open that module's page
 
 
 class ChartBlock(BaseModel):
@@ -136,6 +137,7 @@ class ChartBlock(BaseModel):
     points: list[Point]
     total: int  # points in the data; a bar chart keeps the largest MAX_BARS, a line the latest MAX_POINTS
     text: str = ""
+    module: str = ""  # whose data it is, when Main showed it in a chat: the block can open that module's page
 
 
 class StatsBlock(BaseModel):
@@ -143,6 +145,7 @@ class StatsBlock(BaseModel):
     title: str = ""
     stats: list[Figure] = Field(min_length=1, max_length=MAX_FIGURES)
     text: str = ""
+    module: str = ""  # whose data it is, when Main showed it in a chat: the block can open that module's page
 
 
 class DetailsBlock(BaseModel):
@@ -150,6 +153,7 @@ class DetailsBlock(BaseModel):
     title: str = ""
     items: list[Figure] = Field(min_length=1, max_length=MAX_DETAILS)
     text: str = ""
+    module: str = ""  # whose data it is, when Main showed it in a chat: the block can open that module's page
 
 
 class MeterBlock(BaseModel):
@@ -159,6 +163,7 @@ class MeterBlock(BaseModel):
     value: Cell
     max: Cell
     text: str = ""
+    module: str = ""  # whose data it is, when Main showed it in a chat: the block can open that module's page
 
 
 Block = Annotated[TableBlock | ChartBlock | StatsBlock | DetailsBlock | MeterBlock, Field(discriminator="kind")]

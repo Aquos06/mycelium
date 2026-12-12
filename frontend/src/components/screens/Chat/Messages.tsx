@@ -30,9 +30,9 @@ export function Messages({
           case "trace":
             return <TraceRow key={m.id} t={m.trace} />;
           case "assistant":
-            return <AssistantMessage key={m.id} text={m.text} blocks={m.blocks} vote={votes[m.id]} onVote={(v) => onVote(m.id, v)} />;
+            return <AssistantMessage key={m.id} text={m.text} blocks={m.blocks} open={m.open} vote={votes[m.id]} onVote={(v) => onVote(m.id, v)} />;
           case "ask":
-            return <AskCard key={m.id} text={m.text} blocks={m.blocks} answered={m.answered} choices={m.choices} onAnswer={(c) => onAnswer(m.ref, c)} />;
+            return <AskCard key={m.id} text={m.text} blocks={m.blocks} open={m.open} answered={m.answered} choices={m.choices} onAnswer={(c) => onAnswer(m.ref, c)} />;
           case "progress":
             return <ProgressCard key={m.id} item={m} />;
         }

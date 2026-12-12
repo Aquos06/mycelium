@@ -11,6 +11,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { Chat } from "@/components/screens/Chat";
+import { here } from "@/lib/chat";
 import { mockBuilds, mockBus } from "@/lib/mock";
 import { envelope, event, renderScreen } from "./support";
 
@@ -30,6 +31,7 @@ function aTurn() {
 describe("Chat", () => {
   beforeEach(() => {
     window.localStorage.clear();
+    here.reset();
   });
 
   it("renders a turn in order: you, the plan, the reply, then the question", () => {
@@ -196,5 +198,78 @@ describe("Chat", () => {
     expect(reply.querySelectorAll("figure")).toHaveLength(1); // a kind the app does not know is left out
     const ask = screen.getByRole("group", { name: "Delete the taxi?" });
     expect(within(ask).getByText("NT$3,420")).toBeInTheDocument();
+  });
+
+  const opensHello = () => [
+    event("sense.chat", { ...envelope("u1"), channel: "web", thread: "web", text: "open hello" }),
+    event("out.say", { ...envelope("a1", "u1"), channel: "web", thread: "web", text: "hello is open beside the chat.", open: "hello" }),
+  ];
+
+  it("opens a module's page beside the chat when Main's reply to you says so, and closes it on the cross or Esc", async () => {
+    here.sent("u1"); // sent from this page
+    renderScreen(<Chat thread="web" />, opensHello());
+    const panel = await screen.findByRole("complementary", { name: "hello module" });
+    expect(await within(panel).findByText("Last 7 days")).toBeInTheDocument(); // its views, as on its own page
+    expect(within(panel).getByRole("link", { name: "Go to the hello page" })).toHaveAttribute("href", "/modules/hello");
+    const again = screen.getByRole("button", { name: /^Open hello$/ });
+    expect(again).toHaveAttribute("aria-pressed", "true");
+
+    await userEvent.click(within(panel).getByRole("button", { name: "Close the panel" }));
+    expect(screen.queryByRole("complementary", { name: "hello module" })).not.toBeInTheDocument();
+    await userEvent.click(again); // the reply keeps a way back to it
+    expect(screen.getByRole("complementary", { name: "hello module" })).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("complementary", { name: "hello module" })).not.toBeInTheDocument();
+  });
+
+  it("a panel you closed stays closed when you leave the chat and come back", async () => {
+    here.sent("u1");
+    const first = renderScreen(<Chat thread="web" />, opensHello());
+    await userEvent.click(within(await screen.findByRole("complementary")).getByRole("button", { name: "Close the panel" }));
+    first.unmount();
+    renderScreen(<Chat thread="web" />, opensHello());
+    expect(screen.getByRole("button", { name: /^Open hello$/ })).toBeInTheDocument();
+    expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
+  });
+
+  it("opens nothing for a reply this page did not ask for (another tab, a reload, an older talk), but keeps its button", async () => {
+    renderScreen(<Chat thread="web" />, opensHello());
+    expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /^Open hello$/ }));
+    expect(screen.getByRole("complementary", { name: "hello module" })).toBeInTheDocument();
+  });
+
+  it("leaves an Esc that something else took: the panel stays", async () => {
+    here.sent("u1");
+    renderScreen(<Chat thread="web" />, opensHello());
+    await screen.findByRole("complementary", { name: "hello module" });
+    const taken = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    taken.preventDefault();
+    window.dispatchEvent(taken);
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, isComposing: true }));
+    expect(screen.getByRole("complementary", { name: "hello module" })).toBeInTheDocument();
+  });
+
+  it("a card that came after open_module opens the page too", async () => {
+    here.sent("u1");
+    renderScreen(<Chat thread="web" />, [
+      event("sense.chat", { ...envelope("u1"), channel: "web", thread: "web", text: "open hello and drop the old ones" }),
+      event("out.ask", { ...envelope("q1", "u1"), channel: "web", thread: "web", text: "Drop them?", choices: ["Yes", "No"], ref: "q1", open: "hello" }),
+    ]);
+    expect(await screen.findByRole("complementary", { name: "hello module" })).toBeInTheDocument();
+    expect(within(screen.getByRole("group", { name: "Drop them?" })).getByRole("button", { name: /^Open hello$/ })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("opens the module a block's data came from, from the block", async () => {
+    const stats = { kind: "stats", title: "Messages", stats: [{ label: "Today", value: { v: 14, s: "14" } }], module: "hello" };
+    const bare = { kind: "stats", title: "From nowhere", stats: [{ label: "Total", value: { v: 1, s: "1" } }] };
+    renderScreen(<Chat thread="web" />, [event("out.say", { ...envelope("a1"), channel: "web", thread: "web", text: "14 so far.", blocks: [stats, bare] })]);
+    expect(screen.queryByRole("complementary")).not.toBeInTheDocument(); // showing a block opens nothing by itself
+    const buttons = screen.getAllByRole("button", { name: "Open hello beside the chat" });
+    expect(buttons).toHaveLength(1); // a block that names no module has nothing to open
+    await userEvent.click(buttons[0]);
+    const panel = screen.getByRole("complementary", { name: "hello module" });
+    expect(await within(panel).findByText("Last 7 days")).toBeInTheDocument();
+    expect(within(panel).queryByRole("button", { name: /beside the chat/ })).not.toBeInTheDocument(); // not from inside it
   });
 });
