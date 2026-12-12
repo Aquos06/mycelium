@@ -236,6 +236,13 @@ VIEWS = {
     "week": {"title": "This week", "request": "summary", "args": {"from": "$week_start"}, "show": "stats"},
     "by_category": {"title": "By category", "request": "summary", "path": "by_category", "show": "chart"},
     "sneaky": {"request": "add", "show": "stats"},  # writes: never a view
+    "year": {
+        "title": "Totals",
+        "request": "summary",
+        "args": {"from": "$range_start"},
+        "show": "stats",
+        "range": "year",
+    },
 }
 MANIFEST = {  # as the supervisor serves it: validated (validate_manifest below)
     "name": "spending",
@@ -277,8 +284,8 @@ async def test_the_planner_sees_each_module_s_views_and_never_one_that_writes(vi
     await viewed.send("sense.chat", chat("hi").data)
     system = viewed.llm_requests[-1]["system"]
     assert (
-        "Views (`show` one by name): spending.week (This week, stats), spending.by_category (By category, chart)"
-        in system
+        "Views (`show` one by name): spending.week (This week, stats), spending.by_category (By category, chart), "
+        "spending.year (Totals · this year, stats)" in system
     )
     assert "spending.sneaky" not in system
 
@@ -292,11 +299,24 @@ async def test_show_by_view_asks_the_module_for_that_view_s_data(viewed):
     assert viewed.asked == [{"from": monday}]  # the view's $week_start, worked out today
 
 
+async def test_show_by_a_view_over_a_range_shows_the_view_s_own_range(viewed):
+    viewed.llm_script = [call("show", {"view": "spending.year"}), say("That is the year so far.")]
+    await viewed.send("sense.chat", chat("totals?").data)
+    out = viewed.bus.events("out.say")[-1][1]
+    assert [b["title"] for b in out["blocks"]] == ["Totals · this year"]
+    assert viewed.asked == [{"from": TODAY.replace(month=1, day=1).isoformat()}]
+    told = viewed.llm_requests[-1]["messages"][-1]["content"][0]["content"]
+    assert '"range": "this year: say that period, it is the one shown"' in told
+
+
 async def test_a_view_that_is_not_listed_is_refused_with_the_ones_that_are(viewed):
     viewed.llm_script = [call("show", {"view": "spending.sneaky"}), say("ok")]
     await viewed.send("sense.chat", chat("show it").data)
     result = viewed.llm_requests[-1]["messages"][-1]["content"][0]["content"]
-    assert "no view 'spending.sneaky'; the views under Modules: spending.week, spending.by_category" in result
+    assert (
+        "no view 'spending.sneaky'; the views under Modules: spending.week, spending.by_category, spending.year"
+        in result
+    )
     assert viewed.bus.events("out.say")[-1][1]["blocks"] == []
 
 

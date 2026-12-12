@@ -8,6 +8,7 @@ import {
   listReplySchema,
   logsReplySchema,
   moduleViewsSchema,
+  type ViewRange,
   removedSchema,
   type HealthReply,
   type Json,
@@ -63,10 +64,12 @@ export async function probe(subject: string, payload: Json = {}): Promise<boolea
   }
 }
 
-/** What a module's page shows of its data: each view, built by the gateway from what the module answers now. */
-export function fetchModuleViews(name: string): Promise<ModuleViews> {
-  return apiFetch<ModuleViews>(`${API}/modules/${encodeURIComponent(name)}/views`, {
+/** What a module's page shows of its data: each view, built by the gateway from what the module answers now. With
+ *  `range`, its views over a range show that one; without, each its own. */
+export function fetchModuleViews(name: string, range: ViewRange | null = null): Promise<ModuleViews> {
+  const query = range ? `?range=${range}` : "";
+  return apiFetch<ModuleViews>(`${API}/modules/${encodeURIComponent(name)}/views${query}`, {
     parse: { schema: moduleViewsSchema, what: `${name}'s views` },
-    mock: async () => (await import("@/lib/mock")).mockModuleViews(name),
+    mock: async () => (await import("@/lib/mock")).mockModuleViews(name, range),
   });
 }

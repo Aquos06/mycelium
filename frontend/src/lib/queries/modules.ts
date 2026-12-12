@@ -3,7 +3,7 @@
 // The modules the supervisor knows, kept fresh: refetched every 20 s and a moment after any sys.* event
 // (a deploy, a stop, a reconcile). The core services' state comes from a probe where one exists.
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
 import {
   askModule,
@@ -20,7 +20,7 @@ import {
 import { useBus } from "@/lib/bus";
 import { useNow } from "@/lib/clock";
 import { CORE } from "@/lib/core";
-import type { Json, ModuleHealth, ModuleRow } from "@/lib/schemas";
+import type { Json, ModuleHealth, ModuleRow, ViewRange } from "@/lib/schemas";
 import { queryKeys } from "./keys";
 
 export const MODULES_POLL_MS = 20_000;
@@ -178,14 +178,16 @@ export function useAskModule() {
 }
 
 /** What a module's page shows of its data, read again every minute and as soon as the module says something on
- *  the bus (an entry logged, a total changed): its own events are the sign its data moved. */
-export function useModuleViews(name: string) {
+ *  the bus (an entry logged, a total changed): its own events are the sign its data moved. `range`: what its views
+ *  over a range show (null: each its own). */
+export function useModuleViews(name: string, range: ViewRange | null = null) {
   const qc = useQueryClient();
   const { events } = useBus();
   const views = useQuery({
-    queryKey: queryKeys.moduleViews(name),
-    queryFn: () => fetchModuleViews(name),
+    queryKey: queryKeys.moduleViews(name, range),
+    queryFn: () => fetchModuleViews(name, range),
     refetchInterval: VIEWS_POLL_MS,
+    placeholderData: keepPreviousData, // another range: the page keeps what it shows until the new one is here
   });
   const latest = useMemo(() => {
     for (let i = events.length - 1; i >= 0; i--) if (events[i].subject.startsWith(`mod.${name}.`)) return events[i].seq;

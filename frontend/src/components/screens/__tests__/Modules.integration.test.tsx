@@ -57,6 +57,19 @@ describe("ModuleDetail", () => {
     expect(within(data).queryByText(/Made from its replies/)).not.toBeInTheDocument(); // hello declares its views
   });
 
+  it("a view over a range starts on its own, and the range you pick is asked of it", async () => {
+    renderScreen(<ModuleDetail name="hello" />, mockBus.all());
+    const data = await screen.findByRole("region", { name: "Data" });
+    expect(await within(data).findByText("Sent · this month")).toBeInTheDocument();
+    const range = within(data).getByRole("tablist", { name: "Range" });
+    expect(within(range).getByRole("tab", { name: "Month" })).toHaveAttribute("aria-selected", "true");
+    await userEvent.click(within(range).getByRole("tab", { name: "Year" }));
+    expect(await within(data).findByText("Sent · this year")).toBeInTheDocument();
+    expect(within(data).getByText("3,870")).toBeInTheDocument();
+    expect(within(range).getByRole("tab", { name: "Year" })).toHaveAttribute("aria-selected", "true");
+    expect(within(data).getByRole("img", { name: /Last 7 days: line chart by Day/ })).toBeInTheDocument(); // fixed dates: as it was
+  });
+
   it("a module that is not running has no one to ask for its data", async () => {
     renderScreen(<ModuleDetail name="garden" />, mockBus.all());
     const data = await screen.findByRole("region", { name: "Data" });

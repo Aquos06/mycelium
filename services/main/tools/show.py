@@ -137,9 +137,12 @@ async def _view(name: str, view: View, ctx: ToolContext) -> dict[str, Any]:
     turn = ctx.turn
     module = name.partition(".")[0]
     source = f"{module}.{view.request}"
+    today = turn.formatter.today
+    view = view.over()  # a view over a range: its own, said in its title
+    if view.ranged and today is None:
+        return {"ok": False, "error": f"the view {name} is over a range, and Main has no date to work it out from"}
     try:
-        today = turn.formatter.today
-        payload = resolve_args(view.args, today) if today else view.args
+        payload = resolve_args(view.args, today, view.range) if today else view.args
         reply = await ctx.bus.request(f"rpc.mod.{source}", payload, timeout=10.0)
     except Exception as e:
         return {"ok": False, "error": f"{source} did not answer: {type(e).__name__}: {e}"}
@@ -151,7 +154,10 @@ async def _view(name: str, view: View, ctx: ToolContext) -> dict[str, Any]:
     except BlockError as e:
         return {"ok": False, "error": f"the view {name} does not fit what {source} answered: {e}"}
     turn.blocks.append(_of(block, source))
-    return {"ok": True, "shown": summary(block)}
+    result: dict[str, Any] = {"ok": True, "shown": summary(block)}
+    if view.ranged:  # the planner must not call it another period than the one on screen
+        result["range"] = f"{view.range.words}: say that period, it is the one shown"
+    return result
 
 
 def _of(block: Block, source: str) -> Block:

@@ -222,6 +222,36 @@ def test_a_module_page_shows_each_declared_view_from_what_the_module_answers():
         assert asked[0][1]["from"].count("-") == 2  # $week_start, as a date
 
 
+def test_a_view_over_a_range_is_shown_for_the_range_the_page_asks_for():
+    views = {
+        "by_category": {
+            "title": "By category",
+            "request": "summary",
+            "args": {"from": "$range_start"},
+            "path": "by_category",
+            "show": "chart",
+            "range": "week",
+        },
+        "week": {"title": "This week", "request": "summary", "args": {"from": "$week_start"}, "show": "stats"},
+    }
+    with _client() as (client, gw, bus):
+        asked = _module(client, bus, {**SPENDING, "views": views})
+        own = client.get(f"{API}/modules/spending/views").json()["views"]
+        assert [(v["id"], v["range"], v["block"]["title"]) for v in own] == [
+            ("by_category", "week", "By category · this week"),
+            ("week", None, "This week"),  # fixed dates: no range
+        ]
+        assert [set(d) for _, d in asked] == [{"from"}]  # one ask: this week is both views' Monday
+        asked.clear()
+        everything = client.get(f"{API}/modules/spending/views", params={"range": "all"}).json()["views"]
+        assert [(v["range"], v["block"]["title"]) for v in everything] == [
+            ("all", "By category · all time"),
+            (None, "This week"),
+        ]
+        assert sorted(len(d) for _, d in asked) == [0, 1]  # all of it has no ends; the week keeps its Monday
+        assert client.get(f"{API}/modules/spending/views", params={"range": "decade"}).status_code == 422
+
+
 def test_a_module_without_views_is_shown_from_its_readable_requests():
     with _client() as (client, gw, bus):
         asked = _module(client, bus, SPENDING)

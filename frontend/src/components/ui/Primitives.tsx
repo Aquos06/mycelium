@@ -159,10 +159,10 @@ export function Mono({ children, className }: { children: ReactNode; className?:
   return <span className={cn("font-mono", className)}>{children}</span>;
 }
 
-/** A segmented control. */
-export function Seg<T extends string>({ value, options, onChange }: { value: T; options: { id: T; label: string }[]; onChange: (v: T) => void }) {
+/** A segmented control; `value` null: none of them is on. */
+export function Seg<T extends string>({ value, options, onChange, label }: { value: T | null; options: { id: T; label: string }[]; onChange: (v: T) => void; label?: string }) {
   return (
-    <div className="flex gap-0.5 rounded-lg bg-sunken p-0.5" role="tablist">
+    <div className="flex gap-0.5 rounded-lg bg-sunken p-0.5" role="tablist" aria-label={label}>
       {options.map((o) => (
         <button
           key={o.id}

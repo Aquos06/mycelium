@@ -48,7 +48,8 @@ def render_modules(modules: list[ModuleInfo]) -> str:
             returns = f" Returns {{{', '.join(f'{k}: {t}' for k, t in spec.returns.items())}}}." if spec.returns else ""
             lines.append(f"  - {r} {spec.signature()}: {spec.description.strip()}{returns}")
         if m.views:
-            views = ", ".join(f"{m.name}.{vid} ({v.title or vid}, {v.kind})" for vid, v in m.views.items())
+            # a view over a range is listed as `show` shows it: with the range in its title (By category · this month)
+            views = ", ".join(f"{m.name}.{vid} ({v.over().title or vid}, {v.kind})" for vid, v in m.views.items())
             lines.append(f"  Views (`show` one by name): {views}")
     if gone:
         names = ", ".join(f"{m.name} ({m.status})" for m in gone)

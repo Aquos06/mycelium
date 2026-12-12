@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from mycelium_sdk.blocks import Block
+from mycelium_sdk.views import Range
 
 from ..schemas import WebSchema
 
@@ -13,6 +14,7 @@ class ViewOut(WebSchema):
     request: str  # the module's request it read
     block: Block | None = None  # what it shows; None when it could not be shown (`error`)
     error: str | None = None  # why not: the request refused, timed out, or its reply does not fit the view
+    range: Range | None = None  # the range it was shown for, when it shows one ($range_start); None: it has none
 
 
 class ModuleViews(WebSchema):

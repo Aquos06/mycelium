@@ -22,6 +22,7 @@ from zoneinfo import ZoneInfo
 from mycelium_sdk import Bus, Envelope, Message
 from mycelium_sdk.blocks import Formatter
 from mycelium_sdk.subjects import EVENT_PREFIXES, STREAM_PREFIX
+from mycelium_sdk.views import Range
 
 from .chat.schemas import ChatIn, FeedbackIn, Sent
 from .events.schemas import BusEvent, StreamEvent
@@ -125,7 +126,7 @@ class WebGateway:
             raise ValueError(f"{subject} is not open to the web app")
         return await self.bus.request(subject, req.payload, timeout=req.timeout or self.rpc_timeout)
 
-    async def views(self, name: str) -> ModuleViews:
+    async def views(self, name: str, over: Range | None = None) -> ModuleViews:
         """A module's page: its views, each built from what the module answers now (modules/views.py)."""
         fmt = Formatter(currency=self.currency, zone=self.zone, today=datetime.now(self.zone).date())
-        return await module_views(self.bus, name, fmt, self.rpc_timeout)
+        return await module_views(self.bus, name, fmt, self.rpc_timeout, over)

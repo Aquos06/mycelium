@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nearest, nextSort, niceTicks, positions, seriesColor, sortRows, spread, tickLabel } from "@/lib/blocks";
+import { fullRow, nearest, rangesShown, nextSort, niceTicks, positions, seriesColor, sortRows, spread, tickLabel } from "@/lib/blocks";
 import { blocksSchema, moduleViewsSchema, saySchema, type Cell } from "@/lib/schemas";
 
 const n = (v: number | null): Cell => ({ v, s: v === null ? "—" : `NT$${v}` });
@@ -80,5 +80,30 @@ describe("a reply's blocks", () => {
       ["week", "stats", null],
       ["slow", null, "spending.history did not answer (TimeoutError)"],
     ]);
+  });
+});
+
+describe("a page of blocks, two to a row", () => {
+  it("gives a table and stats the whole row, and pairs the rest", () => {
+    expect(fullRow(["stats", "chart", "chart", "table"])).toEqual([true, false, false, true]);
+    expect(fullRow(["chart", "meter", "details", "chart"])).toEqual([false, false, false, false]);
+  });
+
+  it("gives the whole row to one left without a neighbour", () => {
+    expect(fullRow(["chart"])).toEqual([true]);
+    expect(fullRow(["stats", "chart", "table", "chart", "meter", "chart"])).toEqual([true, true, true, false, false, true]);
+    expect(fullRow([])).toEqual([]);
+  });
+});
+
+describe("the range a page's views show", () => {
+  it("is the one they all show, and none when each shows its own", () => {
+    expect(rangesShown([{ range: null }, { range: "month" }, { range: "month" }])).toEqual({ shown: ["month"], shared: "month" });
+    expect(rangesShown([{ range: "week" }, { range: "month" }])).toEqual({ shown: ["week", "month"], shared: null });
+  });
+
+  it("is nothing on a page with no view over a range", () => {
+    expect(rangesShown([{ range: null }])).toEqual({ shown: [], shared: null });
+    expect(rangesShown([])).toEqual({ shown: [], shared: null });
   });
 });
