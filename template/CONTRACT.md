@@ -47,7 +47,8 @@ Do not create files outside this folder. Do not edit CONTRACT.md.
      the params that take them must be `optional`. Prefer them to a fixed date for totals and charts, with a title
      that names no period: the page adds it. `range: week` is the one shown first, a month otherwise), and the block
      it makes: `show: table` (a list
-     of entries), `chart` (numbers by a name, `chart: line` or `area` over time), `stats` (a few headline numbers),
+     of entries), `chart` (numbers by a name; `chart: line` or `area` over time, `chart: share` for how one total splits into
+     its parts, `chart: stacked` for two to four numbers per name in one bar), `stats` (a few headline numbers),
      `details` (one record) or `meter` (a number against a goal); `path` is where in the reply the data is, and
      `fields` which ones, in order (`{key: amount, format: money}` for money). Two to four views, the most useful
      first:

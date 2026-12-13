@@ -279,3 +279,129 @@ def test_a_meter_without_fields_takes_the_one_number_beside_its_goal():
         build(show(kind="meter"), {"ok": True, "ml": 1, "cups": 2}, FMT)
     asked = build(show("water.today", kind="meter", goal=2500), WATER, FMT)  # a goal given wins over the data's
     assert (asked.value.v, asked.max.v) == (1500, 2500)
+
+
+# ---- a share and a stacked chart -------------------------------------------------------------------------------
+
+
+def test_a_share_is_one_whole_s_parts_the_largest_first():
+    block = build(show(kind="chart", chart="share", path="by_category"), SPENDING, FMT)
+    assert (block.chart, [s.key for s in block.series]) == ("share", ["value"])
+    assert [(p.x.s, p.y[0].v) for p in block.points] == [
+        ("food", 1820.0),
+        ("coffee", 740.0),
+        ("transport", 520.0),
+        ("other", 340.0),
+    ]
+    assert block.total == 4 and all(p.total is None for p in block.points)
+    assert "food" in block.text and "53%" in block.text  # 1820 of 3420
+
+
+def test_a_share_of_many_parts_keeps_the_largest_five_and_folds_the_rest():
+    reply = {"by_shop": {f"shop{i}": 100 - i * 10 for i in range(8)}}  # 100, 90, ... 30
+    block = build(show(kind="chart", chart="share", path="by_shop"), reply, FMT)
+    assert [p.x.s for p in block.points] == ["shop0", "shop1", "shop2", "shop3", "shop4", "Other"]
+    other = block.points[-1]
+    assert (other.other, other.x.v, other.y[0].v) == (True, None, 50.0 + 40.0 + 30.0)  # not a part of the data
+    assert not any(p.other for p in block.points[:-1])
+    assert block.total == 8 and "(the largest 5 of 8, the rest as Other)" in block.text
+    six = build(show(kind="chart", chart="share", path="by_shop"), {"by_shop": {f"s{i}": i + 1 for i in range(6)}}, FMT)
+    assert len(six.points) == 6 and all(p.x.v is not None for p in six.points)  # six fit: nothing folded
+
+
+@pytest.mark.parametrize(
+    "reply, fields, said",
+    [
+        ({"rows": [{"n": "a", "v": 5}, {"n": "b", "v": -2}]}, ["n", "v"], "amounts of zero or more"),
+        ({"rows": [{"n": "a", "v": 0}, {"n": "b", "v": 0}]}, ["n", "v"], "an amount above zero"),
+        ({"rows": [{"n": "a", "v": 5, "w": 2}]}, ["n", "v", "w"], "one number field"),
+    ],
+)
+def test_data_that_is_not_one_whole_is_no_share(reply, fields, said):
+    with pytest.raises(ShowError, match=said):
+        build(show(kind="chart", chart="share", path="rows", fields=fields), reply, FMT)
+
+
+BY_MONTH = {
+    "months": [
+        {"month": "Sep", "food": 900, "coffee": 300},
+        {"month": "Oct", "food": 1500, "coffee": 200},
+        {"month": "Nov", "food": 400, "coffee": 100, "transport": 50},
+    ]
+}
+
+
+def test_a_stacked_chart_sums_each_bar_and_ranks_by_the_sum():
+    block = build(show(kind="chart", chart="stacked", path="months", fields=["month", "food", "coffee"]), BY_MONTH, FMT)
+    assert [(p.x.s, [c.v for c in p.y], p.total.v) for p in block.points] == [
+        ("Oct", [1500.0, 200.0], 1700.0),
+        ("Sep", [900.0, 300.0], 1200.0),
+        ("Nov", [400.0, 100.0], 500.0),
+    ]
+    assert block.points[0].total.s == block.points[0].y[0].s.replace("1,500", "1,700")  # written as its series are
+    assert "= " in block.text
+
+
+def test_a_stacked_chart_of_one_number_is_a_bar():
+    with pytest.raises(ShowError, match="two to four number fields"):
+        build(show(kind="chart", chart="stacked", path="months", fields=["month", "food"]), BY_MONTH, FMT)
+
+
+def test_a_stacked_chart_with_no_fields_named_takes_the_data_s_numbers():
+    rows = {"months": [{"month": "Sep", "food": 900, "coffee": 300}, {"month": "Oct", "food": 1500, "coffee": 200}]}
+    block = build(show(kind="chart", chart="stacked", path="months"), rows, FMT)
+    assert ([s.key for s in block.series], [p.total.v for p in block.points]) == (["food", "coffee"], [1700.0, 1200.0])
+
+
+@pytest.mark.parametrize(
+    "rows, fields, said",
+    [
+        ([{"m": "Oct", "spent": 1500, "refunds": -400}], ["m", "spent", "refunds"], "amounts of zero or more"),
+        (
+            [{"m": "Oct", "amount": 1500, "share": 0.4}],
+            ["m", {"key": "amount", "format": "money"}, {"key": "share", "format": "percent"}],
+            "must be of one kind",
+        ),
+    ],
+)
+def test_numbers_that_do_not_add_up_to_one_bar_are_not_stacked(rows, fields, said):
+    with pytest.raises(ShowError, match=said):
+        build(show(kind="chart", chart="stacked", path="rows", fields=fields), {"rows": rows}, FMT)
+
+
+def test_a_sum_of_percents_is_not_scaled_twice():
+    pct = [{"key": "a", "format": "percent"}, {"key": "b", "format": "percent"}]
+    block = build(
+        show(kind="chart", chart="stacked", path="rows", fields=["n", *pct]),
+        {"rows": [{"n": "x", "a": 0.3, "b": 0.4}]},
+        FMT,
+    )
+    assert (block.points[0].total.v, block.points[0].total.s) == (70.0, "70%")  # 30% + 40%
+    # five parts of 20%, and a tail of three at 0.2% (0.002 as a ratio)
+    small = {"rows": [{"n": f"p{i}", "v": 20 if i < 5 else 0.002} for i in range(8)]}
+    share = build(
+        show(kind="chart", chart="share", path="rows", fields=["n", {"key": "v", "format": "percent"}]), small, FMT
+    )
+    assert share.points[-1].y[0].v == pytest.approx(0.6)  # 0.6%, not 60%
+
+
+def test_a_stacked_chart_s_text_draws_each_bar_by_its_sum():
+    rows = {"rows": [{"m": "Oct", "food": 200, "coffee": 1500}, {"m": "Sep", "food": 900, "coffee": 300}]}
+    text = build(show(kind="chart", chart="stacked", path="rows", fields=["m", "food", "coffee"]), rows, FMT).text
+    oct_line, sep_line = (line for line in text.splitlines() if line.startswith(("Oct", "Sep")))
+    assert oct_line.count("█") > sep_line.count("█")  # 1,700 against 1,200, though food alone is the other way
+
+
+def test_a_part_already_called_other_keeps_its_name_and_a_small_part_never_reads_as_nothing():
+    reply = {"by": {"Other": 500, **{f"s{i}": 100 - i for i in range(7)}}}
+    block = build(show(kind="chart", chart="share", path="by"), reply, FMT)
+    assert [(p.x.s, p.other) for p in block.points][0] == ("Other", False)
+    assert (block.points[-1].x.s, block.points[-1].other) == ("The rest", True)
+    assert "the rest as The rest" in block.text
+    tiny = build(show(kind="chart", chart="share", path="by"), {"by": {"food": 996, "gum": 4}}, FMT)
+    assert "<1%" in tiny.text and " 0%" not in tiny.text
+
+
+def test_bars_by_date_that_were_cut_say_the_latest_were_kept():
+    days = {"days": [{"day": f"2026-10-{d:02d}", "total": d} for d in range(1, 21)]}
+    assert "(the latest 12 of 20)" in build(show(kind="chart", chart="bar", path="days"), days, FMT).text
