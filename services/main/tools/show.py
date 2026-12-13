@@ -1,6 +1,7 @@
 """`show`: a module's data under the reply, as a table, a chart, stats, details or a meter (mycelium_sdk.blocks).
 
-By view (`spending.week`): Main asks the module for that view's data and builds the block the view describes. By
+By view (`spending.week`): Main asks the module for that view's data and builds the block the view describes; a
+view over a range is shown for the period the planner names (`range`), or its own. By
 source: it draws on what a module answered in this turn (ask_module keeps each reply on the turn). Either way every
 number on screen is the module's, never one the model wrote. The block goes out with the reply; the planner is told
 what it showed, so it says what it means instead of writing it out again.
@@ -18,7 +19,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from mycelium_sdk.blocks import Block, BlockError, BlockSpec, Formatter, build, places, summary
-from mycelium_sdk.views import View, resolve_args
+from mycelium_sdk.views import Range, View, resolve_args
 
 from ..blocks import MAX_BLOCKS, ShowArgs, TurnData
 from .base import Tool, ToolContext
@@ -31,7 +32,7 @@ async def show(args: ShowArgs, ctx: ToolContext) -> dict[str, Any]:
     view = args.view.strip()
     module, _, view_id = view.partition(".")
     if view and (listed := (turn.views.get(module) or {}).get(view_id)):
-        return await _view(view, listed, ctx)
+        return await _view(view, listed, args.range, ctx)
     given = args.source.strip().removeprefix("rpc.mod.")
     name = given or view
     source, error = _source(name, as_view=not given, turn=turn)
@@ -133,12 +134,13 @@ def fit(spec: BlockSpec, reply: Mapping[str, Any], fmt: Formatter, source: str) 
     raise BlockError(f"{error}. Where its data is, as `path`: {listed}" if listed else error)
 
 
-async def _view(name: str, view: View, ctx: ToolContext) -> dict[str, Any]:
+async def _view(name: str, view: View, chosen: Range | None, ctx: ToolContext) -> dict[str, Any]:
     turn = ctx.turn
     module = name.partition(".")[0]
     source = f"{module}.{view.request}"
     today = turn.formatter.today
-    view = view.over()  # a view over a range: its own, said in its title
+    fixed = chosen is not None and not view.ranged  # a period asked of a view that has only its own
+    view = view.over(chosen)  # a view over a range: the one asked for, or its own; said in its title
     if view.ranged and today is None:
         return {"ok": False, "error": f"the view {name} is over a range, and Main has no date to work it out from"}
     try:
@@ -157,6 +159,11 @@ async def _view(name: str, view: View, ctx: ToolContext) -> dict[str, Any]:
     result: dict[str, Any] = {"ok": True, "shown": summary(block)}
     if view.ranged:  # the planner must not call it another period than the one on screen
         result["range"] = f"{view.range.words}: say that period, it is the one shown"
+    elif fixed:  # nor say the period it asked for: this view shows only what its title says
+        result["range"] = (
+            f"not {chosen.words}: this view has one period only, the one its title says ({view.title or name}). "
+            "Say that; for another period, ask the module with ask_module and show its reply"
+        )
     return result
 
 

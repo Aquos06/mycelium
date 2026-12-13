@@ -408,8 +408,9 @@ the range the page is on (this week, this month, this year, up to today; for all
 params that take them must be optional, which the builder checks). Each such view starts on its own (`range: week`,
 a month when it says nothing), the module's page has one control for them all (`GET /modules/{name}/views?range=`),
 and the title says which range is shown ("By category · this year"). Main's `show` takes such a view at its own
-range: the prompt lists it with that range in its title, and `show`'s result names the period so the reply does
-not call it another. A `range` on a view with fixed dates is reported by the builder's check. On the page the views sit two to a row where there is room, a table and stats across the whole row.
+range, or at the one Hansen asked for (`range: year`): the prompt lists it with its own range in its title and
+marks it `any period`, and `show`'s result names the period shown so the reply does not call it another. A `range`
+asked of a view with fixed dates shows that view as it is, and the result says it is not the period asked for. A `range` on a view with fixed dates is reported by the builder's check. On the page the views sit two to a row where there is room, a table and stats across the whole row.
 
 A view is never a request that writes (`add`, `delete`, ...): opening a page changes nothing. The module's page in
 the web app shows its views, each built by the web gateway from what the module answers now; Main's prompt lists
