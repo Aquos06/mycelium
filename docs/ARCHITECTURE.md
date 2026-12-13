@@ -525,7 +525,9 @@ note, or with one of those, is told where its fact goes.
 **Showing a module's data.** When a module's answer is something to see rather than read (its entries, totals
 by category or by day, a few figures, one record, a number against a goal), the planner calls `show`, with a
 view the module declares (Main asks the module) or after `ask_module`: a **table** (sortable; a card per row in a narrow chat), a **chart** (bars ranked largest first,
-or a line or area over time, up to four series, each with its table view), **stats**, **details** or a
+or a line or area over time, up to four series; a share, one whole split into at most six parts with the tail as
+Other, drawn as one segmented bar and not a donut; or stacked bars, a row's series end to end with their sum; each
+with its table view), **stats**, **details** or a
 **meter**, sent with the reply as `blocks` on `out.say` / `out.ask` (`mycelium_sdk/blocks.py`). `show` names a
 view, or the request it called this turn and where in the reply the data is; Main builds the block from the module's own
 reply, so no number on screen was written by the model, and tells the planner what it showed so the reply says

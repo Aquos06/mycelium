@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fullRow, nearest, rangesShown, nextSort, niceTicks, positions, seriesColor, sortRows, spread, tickLabel } from "@/lib/blocks";
+import { fullRow, nearest, parts, rangesShown, nextSort, niceTicks, positions, seriesColor, sortRows, spread, tickLabel } from "@/lib/blocks";
 import { blocksSchema, moduleViewsSchema, saySchema, type Cell } from "@/lib/schemas";
 
 const n = (v: number | null): Cell => ({ v, s: v === null ? "—" : `NT$${v}` });
@@ -105,5 +105,26 @@ describe("the range a page's views show", () => {
   it("is nothing on a page with no view over a range", () => {
     expect(rangesShown([{ range: null }])).toEqual({ shown: [], shared: null });
     expect(rangesShown([])).toEqual({ shown: [], shared: null });
+  });
+});
+
+describe("a share's parts", () => {
+  const cell = (v: number) => ({ v, s: String(v) });
+  const part = (name: string | null, v: number, other = false) => ({ x: { v: name, s: name ?? "—" }, y: [cell(v)], other });
+
+  it("each has its slice of the whole and its colour by its place; Other is the neutral", () => {
+    const got = parts([part("a", 50), part("b", 49.6), part("tiny", 0.4), part("none", 0), part(null, 0, true)]);
+    expect(got.map((p) => p.percent)).toEqual(["50%", "50%", "<1%", "0%", "0%"]);
+    expect(got.map((p) => p.color)).toEqual(["var(--color-series-1)", "var(--color-series-2)", "var(--color-series-3)", "var(--color-series-4)", "var(--color-series-other)"]);
+    expect(got.map((p) => p.onDark)).toEqual([true, false, false, false, false]);
+  });
+
+  it("a part of the data with no name is still a part: only the folded tail is neutral", () => {
+    const got = parts([part(null, 60), part("food", 30), part(null, 10, true)]);
+    expect(got.map((p) => p.color)).toEqual(["var(--color-series-1)", "var(--color-series-2)", "var(--color-series-other)"]);
+  });
+
+  it("a whole of nothing has no shares", () => {
+    expect(parts([part("a", 0)]).map((p) => [p.share, p.percent])).toEqual([[0, "0%"]]);
   });
 });

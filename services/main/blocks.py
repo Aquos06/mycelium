@@ -53,7 +53,11 @@ class ShowArgs(BaseModel):
         ),
     )
     chart: ChartType = Field(
-        default=ChartType.BAR, description="chart only: bar for amounts by name, line or area for over time"
+        default=ChartType.BAR,
+        description=(
+            "chart only: bar for amounts by name · line or area for over time · share for how one total splits "
+            "into its parts · stacked for two to four numbers per name in one bar"
+        ),
     )
     goal: float | None = Field(default=None, description="meter only: the goal when the data has none (2000 for 2 l)")
 

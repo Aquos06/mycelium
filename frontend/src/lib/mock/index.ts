@@ -274,6 +274,43 @@ export const MOCK_SPENDING_BLOCKS: Json[] = [
   },
 ];
 
+/** How the spending splits: one whole's parts (the tail as Other), then the months with their categories stacked. */
+export const MOCK_SPLIT_BLOCKS: Json[] = [
+  {
+    kind: "chart",
+    chart: "share",
+    title: "Where it went",
+    x: col("category", "Category", "text"),
+    series: [col("total", "Total", "money", "NT$")],
+    points: [
+      ...[
+        ["food", 1820],
+        ["coffee", 740],
+        ["transport", 520],
+        ["books", 210],
+        ["gifts", 90],
+      ].map(([c, n]) => ({ x: txt(String(c)), y: [money(Number(n))] })),
+      { x: { v: null, s: "Other" }, y: [money(40)], other: true }, // the tail, folded: no part of the data
+    ],
+    total: 8,
+    text: "",
+  },
+  {
+    kind: "chart",
+    chart: "stacked",
+    title: "By month",
+    x: col("month", "Month", "text"),
+    series: [col("food", "Food", "money", "NT$"), col("coffee", "Coffee", "money", "NT$"), col("transport", "Transport", "money", "NT$")],
+    points: [
+      ["October", 5200, 1900, 1400],
+      ["September", 4300, 2100, 800],
+      ["November", 1820, 740, 520],
+    ].map(([m, f, c, t]) => ({ x: txt(String(m)), y: [money(Number(f)), money(Number(c)), money(Number(t))], total: money(Number(f) + Number(c) + Number(t)) })),
+    total: 3,
+    text: "",
+  },
+];
+
 export const MOCK_WATER_BLOCKS: Json[] = [
   { kind: "meter", title: "", label: "Water today", value: { v: 1500, s: "1,500 ml" }, max: { v: 2000, s: "2,000 ml" }, text: "" },
   {
@@ -312,7 +349,7 @@ export function mockModuleViews(name: string, range: ViewRange | null = null): M
           title: "Last 7 days",
           x: { key: "day", label: "Day", format: "date", prefix: "", suffix: "" },
           series: [{ key: "count", label: "Messages", format: "number", prefix: "", suffix: "" }],
-          points: [9, 31, 12, 18, 25, 7, 14].map((c, i) => ({ x: day(`2026-11-0${i + 1}`), y: [n(c)] })),
+          points: [9, 31, 12, 18, 25, 7, 14].map((c, i) => ({ x: day(`2026-11-0${i + 1}`), y: [n(c)], other: false })),
           total: 7,
           text: "",
           module: "",
@@ -342,11 +379,13 @@ export function mockSendChat(text: string, thread: string): Sent {
   }
   const opens = /^\s*(open|pull up|bring up)\b.*\bhello\b/i.test(text) ? "hello" : null; // Main's `open_module`
   const asksForModules = !opens && /running|alive|module/i.test(text);
-  const shows = /\bspen[dt]|expense|money/i.test(text) ? "spending" : /\bwater\b/i.test(text) ? "water" : null;
+  const shows = /\bsplit\b/i.test(text) ? "split" : /\bspen[dt]|expense|money/i.test(text) ? "spending" : /\bwater\b/i.test(text) ? "water" : null;
   const answer = opens
     ? "hello is open beside the chat."
-    : shows === "spending"
-      ? "Food was most of it this week, mostly two dinners and groceries."
+    : shows === "split"
+      ? "Food is a bit over half of it; October was the heavy month."
+      : shows === "spending"
+        ? "Food was most of it this week, mostly two dinners and groceries."
       : shows === "water"
         ? "500 ml to go today; Nov 5 was your low day."
         : asksForModules
@@ -388,7 +427,7 @@ export function mockSendChat(text: string, thread: string): Sent {
       error: null,
       latency_ms: STREAM_STEP_MS * 5,
     });
-    const blocks = shows === "spending" ? MOCK_SPENDING_BLOCKS : shows === "water" ? MOCK_WATER_BLOCKS : [];
+    const blocks = shows === "split" ? MOCK_SPLIT_BLOCKS : shows === "spending" ? MOCK_SPENDING_BLOCKS : shows === "water" ? MOCK_WATER_BLOCKS : [];
     mockBus.publish("out.say", { ...reply, channel: "web", thread, text: answer, blocks, open: opens ?? "" });
   }, STREAM_STEP_MS * 5);
   return { ok: true, id: cause, thread };

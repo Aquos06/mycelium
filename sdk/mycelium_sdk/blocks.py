@@ -8,6 +8,8 @@ every reader says the same. `text` is the block in plain monospace lines, for a 
 
     table    rows: a list of records, a map of name -> number (or -> record)
     chart    bar (amounts by a name, largest first; by a date, in order), line or area (over time); 1-4 series
+             share (one whole split into its parts, the largest first, the tail as Other; one series),
+             stacked (two to four numbers per name in one bar, the largest sum first)
     stats    a few headline numbers of one record
     details  one record, every field labelled
     meter    one number against a goal (a field of the record, or a goal given)
@@ -30,6 +32,9 @@ MAX_ROWS = 100  # a table's rows; `total` says how many the data had
 MAX_BARS = 12  # a bar chart's bars, largest first
 MAX_POINTS = 90  # a line's points, the latest kept
 MAX_SERIES = 4  # a chart's series: the colours that stay apart for everyone
+MAX_PARTS = 6  # a share's parts: more are the largest five and Other
+OTHER = "Other"
+THE_REST = "The rest"  # when a part of the data is itself called Other
 MAX_FIGURES = 6  # stats; details take MAX_DETAILS
 MAX_DETAILS = 12
 MAX_COLUMNS = 6  # a table's columns when `show` names none
@@ -67,6 +72,8 @@ class ChartType(StrEnum):
     BAR = "bar"
     LINE = "line"
     AREA = "area"
+    SHARE = "share"  # one whole, split into its parts
+    STACKED = "stacked"  # several numbers per name, in one bar
 
 
 class Format(StrEnum):
@@ -116,6 +123,8 @@ class Figure(BaseModel):
 class Point(BaseModel):
     x: Cell
     y: list[Cell]  # one per series
+    total: Cell | None = None  # a stacked bar's: the sum of its series, as it reads
+    other: bool = False  # a share's folded tail: no part of the data, whatever it is called
 
 
 class TableBlock(BaseModel):
@@ -211,7 +220,11 @@ class BlockSpec(BaseModel):
         ),
     )
     chart: ChartType = Field(
-        default=ChartType.BAR, description="chart only: bar for amounts by name, line or area for over time"
+        default=ChartType.BAR,
+        description=(
+            "chart only: bar for amounts by name · line or area for over time · share for how one total splits "
+            "into its parts · stacked for two to four numbers per name in one bar"
+        ),
     )
     goal: float | None = Field(default=None, description="meter only: the goal when the data has none (2000 for 2 l)")
 
@@ -546,7 +559,9 @@ def _chart(args: BlockSpec, data: Any, fmt: Formatter, title: str) -> ChartBlock
         labels = [k for k in keys if k not in numbers]
         if not numbers:
             raise BlockError("that data has no numbers to chart")
-        fields = [FieldArg(key=(labels or [names[0]])[0]), FieldArg(key=numbers[0])]
+        # a stacked chart is of several numbers: all the data has, up to the series a chart takes
+        taken = numbers[:MAX_SERIES] if args.chart == ChartType.STACKED else numbers[:1]
+        fields = [FieldArg(key=(labels or [names[0]])[0]), *(FieldArg(key=k) for k in taken)]
     if len(fields) < 2:
         raise BlockError("a chart needs a name or date field, then one to four number fields")
     if len(fields) > MAX_SERIES + 1:
@@ -564,15 +579,79 @@ def _chart(args: BlockSpec, data: Any, fmt: Formatter, title: str) -> ChartBlock
     total = len(points)
     if over_time:
         points.sort(key=lambda p: str(p.x.v))
-    if args.chart == ChartType.BAR:
-        if not over_time:  # ranked: the largest first
-            points.sort(key=lambda p: -(p.y[0].v if isinstance(p.y[0].v, float) else -math.inf))
-            points = points[:MAX_BARS]
-        else:
-            points = points[-MAX_BARS:]
-    else:
-        points = points[-MAX_POINTS:]
+    match args.chart:
+        case ChartType.SHARE:
+            points = _parts(points, series, fmt)
+        case ChartType.STACKED:
+            points = _stacks(points, series, fmt, {f.key: f.format for f in fields[1:]})
+            if not over_time:
+                points.sort(key=lambda p: -_sum(p))
+                points = points[:MAX_BARS]
+            else:
+                points = points[-MAX_BARS:]
+        case ChartType.BAR:
+            if not over_time:  # ranked: the largest first
+                points.sort(key=lambda p: -(p.y[0].v if isinstance(p.y[0].v, float) else -math.inf))
+                points = points[:MAX_BARS]
+            else:
+                points = points[-MAX_BARS:]
+        case _:
+            points = points[-MAX_POINTS:]
     return ChartBlock(chart=args.chart, title=title, x=x, series=series, points=points, total=total)
+
+
+def _amount(c: Cell) -> float:
+    return c.v if isinstance(c.v, float) else 0.0
+
+
+def _sum(p: Point) -> float:
+    return sum(_amount(c) for c in p.y)
+
+
+def _added(n: float, fmt: Formatter, kind: Format) -> Cell:
+    """A sum of values already read (a percent already in points), written as they are: never scaled again."""
+    if kind == Format.PERCENT:
+        return Cell(v=n, s=f"{_digits(n, 1)}%")
+    return fmt.cell(n, kind)
+
+
+def _stacks(points: list[Point], series: list[Column], fmt: Formatter, asked: dict[str, Format]) -> list[Point]:
+    """Each point with the sum of its series, written as the first one reads. BlockError when they do not add up
+    to one bar: a single series, numbers of different kinds, an amount below zero. Kinds differ when the fields
+    were given different formats (`asked`: money and a count), or a percent sits beside something else; a kind
+    only guessed from a field's name (`food` beside `coffee`) does not count."""
+    if len(series) < 2:
+        raise BlockError(
+            "a stacked chart needs two to four number fields: name them in `fields` after the name or date field "
+            "(one number per name is `bar`)"
+        )
+    said = {asked.get(s.key, Format.AUTO) for s in series} - {Format.AUTO}
+    percents = sum(s.format == Format.PERCENT for s in series)
+    if len(said) > 1 or 0 < percents < len(series):
+        told = ", ".join(f"{s.key} ({s.format.value})" for s in series)
+        raise BlockError(f"a stacked chart adds its numbers, so they must be of one kind; these are not: {told}")
+    if any(_amount(c) < 0 for p in points for c in p.y):
+        raise BlockError("a stacked chart needs amounts of zero or more; these go below zero: use `bar`")
+    return [p.model_copy(update={"total": _added(_sum(p), fmt, series[0].format)}) for p in points]
+
+
+def _parts(points: list[Point], series: list[Column], fmt: Formatter) -> list[Point]:
+    """A whole's parts, the largest first: at most MAX_PARTS, the tail folded into one more (`other`: it is no part
+    of the data; called Other, or The rest when a part already has that name). BlockError when the data is not one
+    whole: several series, an amount below zero, nothing above it."""
+    if len(series) != 1:
+        raise BlockError("a share splits one total: name one number field (several per name is `stacked`)")
+    if any(_amount(p.y[0]) < 0 for p in points):
+        raise BlockError("a share needs amounts of zero or more; these go below zero: use `bar`")
+    if not any(_amount(p.y[0]) > 0 for p in points):
+        raise BlockError("a share needs an amount above zero: these are all zero")
+    points = sorted(points, key=lambda p: -_amount(p.y[0]))
+    if len(points) <= MAX_PARTS:
+        return points
+    kept, tail = points[: MAX_PARTS - 1], points[MAX_PARTS - 1 :]
+    rest = _added(sum(_amount(p.y[0]) for p in tail), fmt, series[0].format)
+    name = THE_REST if any(p.x.s.strip().lower() == OTHER.lower() for p in kept) else OTHER
+    return [*kept, Point(x=Cell(v=None, s=name), y=[rest], other=True)]
 
 
 def _figures(args: BlockSpec, data: Any, fmt: Formatter, title: str, stats: bool) -> StatsBlock | DetailsBlock:
@@ -700,7 +779,7 @@ def text_of(block: TableBlock | ChartBlock | StatsBlock | DetailsBlock | MeterBl
             )
             if block.total > TEXT_ROWS:
                 lines.append(f"… {block.total - TEXT_ROWS} more")
-        case ChartBlock() if block.chart == ChartType.BAR:
+        case ChartBlock() if block.chart in (ChartType.BAR, ChartType.SHARE, ChartType.STACKED):
             lines = _bars(block)
         case ChartBlock():
             lines = _sparks(block)
@@ -736,19 +815,31 @@ def _pairs(pairs: list[tuple[str, str]]) -> list[str]:
 
 
 def _bars(block: ChartBlock) -> list[str]:
-    values = [p.y[0].v if isinstance(p.y[0].v, float) else 0.0 for p in block.points]
+    stacked, share = block.chart == ChartType.STACKED, block.chart == ChartType.SHARE
+    firsts = [p.y[0].v if isinstance(p.y[0].v, float) else 0.0 for p in block.points]
+    values = [_sum(p) for p in block.points] if stacked else firsts  # a stacked bar is as long as its sum
     top = max((abs(v) for v in values), default=0.0) or 1.0
+    whole = sum(values) if share else 0.0
     names = [cut(p.x.s, 14) for p in block.points]
     width = max((len(n) for n in names), default=0)
     lines = []
     for p, n, v in zip(block.points, names, values, strict=True):
         bar = "█" * max(1 if v else 0, round(abs(v) / top * BAR_WIDTH))
         rest = " · ".join(c.s for c in p.y[1:])
+        if whole:  # a part's share of the whole; one that is there never reads as nothing
+            pct = round(v / whole * 100)
+            rest = "<1%" if v > 0 and pct == 0 else f"{pct}%"
+        elif p.total is not None:
+            rest = f"{rest} = {p.total.s}"  # a stacked bar's sum
         lines.append(f"{n.ljust(width)}  {bar.ljust(BAR_WIDTH)}  {p.y[0].s}{f' · {rest}' if rest else ''}")
     if len(block.series) > 1:
         lines.append(" · ".join(s.label for s in block.series))
     if block.total > len(block.points):
-        lines.append(f"(the largest {len(block.points)} of {block.total})")
+        if share:
+            lines.append(f"(the largest {len(block.points) - 1} of {block.total}, the rest as {block.points[-1].x.s})")
+        else:  # by date the latest were kept, by name the largest
+            which = "latest" if block.x.format == Format.DATE else "largest"
+            lines.append(f"(the {which} {len(block.points)} of {block.total})")
     return lines
 
 

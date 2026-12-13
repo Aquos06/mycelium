@@ -128,4 +128,62 @@ describe("Blocks", () => {
     const { container } = render(<Blocks blocks={[]} />);
     expect(container).toBeEmptyDOMElement();
   });
+
+  it("a share is one bar split into its parts, with a legend of names and amounts and the shares on hover", async () => {
+    const share = {
+      kind: "chart",
+      chart: "share",
+      title: "Where it went",
+      x: col("category", "Category", "text"),
+      series: [col("total", "Total", "money", "NT$")],
+      points: [
+        { x: txt("food"), y: [money(600)] },
+        { x: txt("coffee"), y: [money(300)] },
+        { x: txt("gum"), y: [money(0)] },
+        { x: { v: null, s: "The rest" }, y: [money(100)], other: true },
+      ],
+      total: 9,
+    };
+    render(<Blocks blocks={blocks([share])} />);
+    const bar = screen.getByRole("img", { name: "Where it went by Category: food NT$600 (60%), coffee NT$300 (30%), gum NT$0 (0%), The rest NT$100 (10%)" });
+    expect([...bar.children].map((c) => c.getAttribute("title"))).toEqual(["food: NT$600 (60%)", "coffee: NT$300 (30%)", "The rest: NT$100 (10%)"]); // zero draws nothing
+    expect((bar.children[2] as HTMLElement).style.background).toContain("series-other"); // not a series' colour
+    const legend = screen.getByRole("list", { name: "Legend" });
+    expect(within(legend).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["foodNT$600", "coffeeNT$300", "gumNT$0", "The restNT$100"]);
+    expect(screen.getByText("The largest 3 of 9, the rest as The rest")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Table" })); // every value, for anyone the colours do not reach
+    expect(within(screen.getByRole("table")).getAllByRole("row")).toHaveLength(5);
+  });
+
+  it("stacked bars put a row's series end to end, with the row's sum at the tip", async () => {
+    const stacked = {
+      kind: "chart",
+      chart: "stacked",
+      title: "By month",
+      x: col("month", "Month", "text"),
+      series: [col("food", "Food", "money", "NT$"), col("coffee", "Coffee", "money", "NT$")],
+      points: [
+        { x: txt("October"), y: [money(1500), money(200)], total: money(1700) },
+        { x: txt("November"), y: [money(400), money(0)], total: money(400) },
+      ],
+      total: 2,
+    };
+    render(<Blocks blocks={blocks([stacked])} />);
+    const rows = within(screen.getByRole("list", { name: "By month" })).getAllByRole("listitem");
+    expect(rows.map((r) => r.textContent)).toEqual(["OctoberFood: NT$1,500, Coffee: NT$200; in all NT$1,700", "NovemberFood: NT$400, Coffee: NT$0; in all NT$400"]);
+    expect([...rows[0].querySelectorAll("[title]")].map((el) => el.getAttribute("title"))).toEqual(["October", "Food: NT$1,500", "Coffee: NT$200"]);
+    expect(rows[1].querySelectorAll("[title^='Coffee']")).toHaveLength(0); // a series at zero draws nothing
+    expect(within(screen.getByRole("list", { name: "Legend" })).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Food", "Coffee"]);
+    await userEvent.click(screen.getByRole("button", { name: "Table" })); // the sum at the tip is in the table too
+    const table = screen.getByRole("table");
+    expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Month", "Food", "Coffee", "Total"]);
+    expect(within(table).getByText("NT$1,700")).toBeInTheDocument();
+  });
+
+  it("bars by date that were cut say the latest were kept, by name the largest", () => {
+    const cut = (x: ReturnType<typeof col>) => ({ kind: "chart", chart: "bar", title: x.label, x, series: [col("total", "Total", "money", "NT$")], points: [{ x: txt("a"), y: [money(5)] }], total: 20 });
+    render(<Blocks blocks={blocks([cut(col("day", "Day", "date")), cut(col("shop", "Shop", "text"))])} />);
+    expect(screen.getByText("The latest 1 of 20")).toBeInTheDocument();
+    expect(screen.getByText("The largest 1 of 20")).toBeInTheDocument();
+  });
 });

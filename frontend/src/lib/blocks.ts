@@ -122,3 +122,45 @@ export function rangesShown<R extends string>(views: { range: R | null }[]): { s
   const shown = [...new Set(views.flatMap((v) => (v.range ? [v.range] : [])))];
   return { shown, shared: shown.length === 1 ? shown[0] : null };
 }
+
+export interface Part {
+  name: string;
+  amount: string; // as the module's value reads
+  value: number;
+  share: number; // 0..1 of the whole
+  percent: string; // "46%"; "<1%" for a part that is there but rounds to nothing
+  color: string;
+  onDark: boolean; // its fill takes white text; the others near-black
+}
+
+const PART_TEXT_WHITE = [true, false, false, false, false, true]; // by slot: blue and violet carry white
+// written out, not built from the index: the stylesheet keeps only the theme colours it finds named in the source
+const PART_COLORS = [
+  "var(--color-series-1)",
+  "var(--color-series-2)",
+  "var(--color-series-3)",
+  "var(--color-series-4)",
+  "var(--color-series-5)",
+  "var(--color-series-6)",
+];
+
+/** A share's parts as they are drawn: each with its slice of the whole, its colour by its place (the data's order,
+ *  largest first), and the neutral for the folded tail (`other`). */
+export function parts(points: { x: Cell; y: Cell[]; other?: boolean }[]): Part[] {
+  const values = points.map((p) => Math.max(0, num(p.y[0]) ?? 0));
+  const whole = values.reduce((a, b) => a + b, 0);
+  return points.map((p, i) => {
+    const share = whole > 0 ? values[i] / whole : 0;
+    const rounded = Math.round(share * 100);
+    const other = p.other === true; // said by the block, not guessed from a name: a part may have none
+    return {
+      name: p.x.s,
+      amount: p.y[0]?.s ?? "—",
+      value: values[i],
+      share,
+      percent: values[i] > 0 && rounded === 0 ? "<1%" : `${rounded}%`,
+      color: other ? "var(--color-series-other)" : PART_COLORS[i % 6],
+      onDark: !other && PART_TEXT_WHITE[i % 6],
+    };
+  });
+}
