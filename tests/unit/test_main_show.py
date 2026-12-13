@@ -285,7 +285,7 @@ async def test_the_planner_sees_each_module_s_views_and_never_one_that_writes(vi
     system = viewed.llm_requests[-1]["system"]
     assert (
         "Views (`show` one by name): spending.week (This week, stats), spending.by_category (By category, chart), "
-        "spending.year (Totals · this year, stats)" in system
+        "spending.year (Totals · this year, stats, any period)" in system
     )
     assert "spending.sneaky" not in system
 
@@ -307,6 +307,33 @@ async def test_show_by_a_view_over_a_range_shows_the_view_s_own_range(viewed):
     assert viewed.asked == [{"from": TODAY.replace(month=1, day=1).isoformat()}]
     told = viewed.llm_requests[-1]["messages"][-1]["content"][0]["content"]
     assert '"range": "this year: say that period, it is the one shown"' in told
+
+
+@pytest.mark.parametrize(
+    "asked, title, sent",
+    [
+        ("week", "Totals · this week", {"from": TODAY.fromordinal(TODAY.toordinal() - TODAY.weekday()).isoformat()}),
+        ("month", "Totals · this month", {"from": TODAY.replace(day=1).isoformat()}),
+        ("all", "Totals · all time", {}),
+    ],
+)
+async def test_show_by_a_view_over_a_range_shows_the_period_asked_for(viewed, asked, title, sent):
+    viewed.llm_script = [call("show", {"view": "spending.year", "range": asked}), say("There.")]
+    await viewed.send("sense.chat", chat("totals?").data)
+    out = viewed.bus.events("out.say")[-1][1]
+    assert [b["title"] for b in out["blocks"]] == [title]
+    assert viewed.asked == [sent]
+    told = viewed.llm_requests[-1]["messages"][-1]["content"][0]["content"]
+    assert f'"range": "{title.partition(" · ")[2]}: say that period' in told
+
+
+async def test_a_period_asked_of_a_view_with_one_period_shows_the_view_and_says_it_is_not_that_period(viewed):
+    viewed.llm_script = [call("show", {"view": "spending.week", "range": "year"}), say("That is this week.")]
+    await viewed.send("sense.chat", chat("this year?").data)
+    out = viewed.bus.events("out.say")[-1][1]
+    assert [b["title"] for b in out["blocks"]] == ["This week"]
+    told = viewed.llm_requests[-1]["messages"][-1]["content"][0]["content"]
+    assert "not this year: this view has one period only, the one its title says (This week)" in told
 
 
 async def test_a_view_that_is_not_listed_is_refused_with_the_ones_that_are(viewed):

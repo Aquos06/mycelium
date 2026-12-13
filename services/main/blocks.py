@@ -14,7 +14,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from mycelium_sdk.blocks import Block, BlockSpec, ChartType, FieldArg, Formatter, Kind
-from mycelium_sdk.views import View
+from mycelium_sdk.views import Range, View
 
 MAX_BLOCKS = 4  # under one reply
 
@@ -24,6 +24,13 @@ class ShowArgs(BaseModel):
         default="",
         max_length=90,
         description="a view listed under Modules, as `module.view` (spending.week): Main gets its data itself",
+    )
+    range: Range | None = Field(
+        default=None,
+        description=(
+            "with a view marked `any period`: the period Hansen asked for, when it is not the one in the view's "
+            "title: week, month, year (each up to today) or all"
+        ),
     )
     kind: Kind | None = Field(
         default=None,

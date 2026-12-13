@@ -157,6 +157,35 @@ modules:
       ml: 2150
       goal_ml: 2000
       by_day: [{day: "2026-11-02", ml: 1700}, {day: "2026-11-03", ml: 2150}]
+  spending-views:  # spending with views over a range: `show` can name one and the period Hansen asked for
+    <<: *spending
+    name: spending
+    views:
+      totals: {title: Totals, request: summary, args: {from: $range_start, to: $range_end}, show: stats, fields: [total, count]}
+      by_category: {title: By category, request: summary, args: {from: $range_start, to: $range_end}, path: by_category, show: chart, chart: share}
+      by_day: {title: Day by day, request: summary, args: {from: $range_start, to: $range_end}, path: by_day, show: chart, chart: line}
+      recent: {title: Last 7 days' entries, request: history, args: {from: $7_days_ago}, path: expenses, show: table}
+  spending-months:  # spending that answers each month with its categories: several numbers per name
+    <<: *spending
+    name: spending
+    requests:
+      months:
+        description: Each month's spending, split by category.
+        params: {from: optional date, to: optional date}
+        returns: {by_month: list}
+      summary:
+        description: Totals for a date range, by category and by day.
+        params: {from: optional date, to: optional date}
+        returns: {total: number, count: number, by_category: map, by_day: list}
+    reply:
+      total: 18080
+      count: 61
+      by_category: {food: 10320, coffee: 4740, transport: 2720, books: 300}
+      by_day: [{day: "2026-11-02", total: 820}]
+      by_month:
+        - {month: "September", food: 4300, coffee: 2100, transport: 800}
+        - {month: "October", food: 5200, coffee: 1900, transport: 1400}
+        - {month: "November", food: 820, coffee: 740, transport: 520}
   steps:  # declares its views: `show` can name one, and Main gets the data
     purpose: Counts Hansen's steps per day from his phone, against his daily goal.
     grown: true
@@ -1350,6 +1379,91 @@ cases:
     expect: show
     modules: [hello, steps, spending]
     args: {view: {has: [steps.week]}}
+  # a view over a range: `range` when Hansen asks for another period than the view's own (this month)
+  - id: range-category-year
+    msg: show my spending by category this year
+    expect: show
+    modules: [hello, spending-views, water]
+    args: {view: {has: [spending.by_category]}, range: year}
+  - id: range-totals-month
+    msg: how much have I spent this month? show me
+    expect: show
+    modules: [hello, spending-views, water]
+    args: {view: {has: [spending.totals]}, range: [month, ""]}
+  - id: range-totals-week
+    msg: my spending totals for this week
+    expect: show
+    modules: [hello, spending-views, water]
+    args: {view: {has: [spending.totals]}, range: week}
+  - id: range-category-all
+    msg: where has my money gone since I started tracking? chart it
+    expect: show
+    modules: [hello, spending-views, water]
+    args: {view: {has: [spending.by_category]}, range: all}
+  - id: range-days-year
+    msg: graph my spending day by day for the whole year so far
+    expect: show
+    modules: [hello, spending-views, water]
+    args: {view: {has: [spending.by_day]}, range: year}
+  - id: range-zh-year
+    msg: 今年到現在總共花了多少？給我看
+    expect: show
+    modules: [hello, spending-views, water]
+    args: {view: {has: [spending.totals]}, range: year}
+  - id: range-none-fixed
+    msg: show me the latest entries
+    expect: show
+    modules: [hello, spending-views, water]
+    args: {view: {has: [spending.recent]}, range: [""]}
+  - id: range-category-default
+    msg: show my spending by category
+    expect: show
+    modules: [hello, spending-views, water]
+    args: {view: {has: [spending.by_category]}, range: [month, ""]}
+  # the chart that fits: a share for how one total splits, stacked for several numbers per name, a bar when asked
+  # (the chart is what is checked: a `source` left out is filled in by Main)
+  - id: chart-share-asked
+    msg: what share of my spending this week is each category? show me
+    expect: show
+    also: [ask_module]
+    modules: [hello, spending, water, climbing]
+    args: {kind: chart, chart: share}
+  - id: chart-share-split
+    msg: how does this week's spending split across categories? a picture please
+    expect: show
+    also: [ask_module]
+    modules: [hello, spending, water, climbing]
+    args: {kind: chart, chart: share}
+  - id: chart-share-zh
+    msg: 這週各類別的花費各佔多少比例？畫給我看
+    expect: show
+    also: [ask_module]
+    modules: [hello, spending, water, climbing]
+    args: {kind: chart, chart: share}
+  - id: chart-stacked-months
+    msg: chart each month's spending with the categories stacked in one bar
+    expect: show
+    also: [ask_module]
+    modules: [hello, spending-months, water]
+    args: {kind: chart, chart: stacked}
+  - id: chart-stacked-compare
+    msg: compare my months, and show what each month's total was made of
+    expect: show
+    also: [ask_module]
+    modules: [hello, spending-months, water]
+    args: {kind: chart, chart: stacked}
+  - id: chart-bar-asked
+    msg: a bar chart of this week's spending by category
+    expect: show
+    also: [ask_module]
+    modules: [hello, spending, water, climbing]
+    args: {kind: chart, chart: bar}
+  - id: chart-line-days
+    msg: a line graph of what I spent each day this week
+    expect: show
+    also: [ask_module]
+    modules: [hello, spending, water, climbing]
+    args: {kind: chart, chart: [line, area]}
 
 
   # ---- open_module: Hansen wants a module's page itself, beside the chat (20 cases), and messages that sound like
