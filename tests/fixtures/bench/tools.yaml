@@ -1420,6 +1420,11 @@ cases:
     expect: show
     modules: [hello, spending-views, water]
     args: {view: {has: [spending.by_category]}, range: [month, ""]}
+  - id: range-totals-year-so-far
+    msg: total spent this year so far, show me
+    expect: show
+    modules: [hello, spending-views, water]
+    args: {view: {has: [spending.totals]}, range: year}
   # the chart that fits: a share for how one total splits, stacked for several numbers per name, a bar when asked
   # (the chart is what is checked: a `source` left out is filled in by Main)
   - id: chart-share-asked
@@ -1448,6 +1453,12 @@ cases:
     args: {kind: chart, chart: stacked}
   - id: chart-stacked-compare
     msg: compare my months, and show what each month's total was made of
+    expect: show
+    also: [ask_module]
+    modules: [hello, spending-months, water]
+    args: {kind: chart, chart: stacked}
+  - id: chart-stacked-breakdown
+    msg: one chart of my months, each broken down by category
     expect: show
     also: [ask_module]
     modules: [hello, spending-months, water]

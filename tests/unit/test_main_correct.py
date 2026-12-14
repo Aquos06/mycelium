@@ -173,6 +173,32 @@ async def test_a_fact_that_is_in_another_opened_note_is_pointed_to(world):
     assert not got["ok"] and "is in the note mei, not jason" in got["error"] and memory.sent == []
 
 
+async def test_words_that_fit_two_facts_change_neither_and_name_both(world):
+    memory, ctx = world
+    ctx.heard.named, ctx.heard.opened = {}, {"expense-log": "things", "ramen-place-xinyi": "places"}
+    ctx.heard.said = "the dinner was actually 600"
+    memory.notes["expense-log"] = [{"day": "2026-10-28", "text": "spent 112 on dinner and 25 on drinks"}]
+    memory.notes["ramen-place-xinyi"] = [{"day": "2026-10-14", "text": "dinner with [[mei]], 350 TWD"}]
+    args = {"note": "expense-log", "wrong": "spent 112 on dinner and 25 on drinks"}
+    got = await correct(ctx, **args, right="spent 600 on dinner and 25 on drinks")
+    assert not got["ok"] and "fits more than one fact" in got["error"] and memory.sent == []
+    assert got["could_be"] == [
+        "expense-log: 2026-10-28 spent 112 on dinner and 25 on drinks",
+        "ramen-place-xinyi: 2026-10-14 dinner with [[mei]], 350 TWD",
+    ]
+    # said so that only one fits (the drinks), or picked from the card (the whole line): it is changed
+    ctx.heard.said = "the dinner with drinks was actually 600"
+    assert (await correct(ctx, **args, right="spent 600 on dinner and 25 on drinks"))["ok"]
+
+
+async def test_an_answer_that_shares_no_word_with_the_fact_is_not_held_back(world):
+    memory, ctx = world
+    ctx.heard.opened = {"mei": "people"}
+    ctx.heard.said = "the second one, it was wrong"
+    memory.notes["mei"] = [*FACTS, {"day": "2026-10-20", "text": "dinner at her place"}]
+    assert (await correct(ctx, note="mei", wrong=DINNER, remove=True))["ok"]
+
+
 @pytest.mark.parametrize(
     "said",
     ["mei moved to tainan last week", "I switched my climbing days to tuesdays and fridays", "小美上週搬到台南了"],

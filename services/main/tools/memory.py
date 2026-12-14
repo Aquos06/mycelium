@@ -412,6 +412,36 @@ async def _elsewhere(args: CorrectArgs, ctx: ToolContext) -> str:
     return found[0] if len(found) == 1 else ""
 
 
+async def _alike(args: CorrectArgs, fact: dict[str, Any], facts: list[dict[str, Any]], ctx: ToolContext) -> list[str]:
+    """The other facts Hansen's words fit as well as the one the planner chose, as `note: day text`: "the dinner
+    was 600", with two dinners in what memory opened. What Hansen said of the fact is the words his message shares
+    with it (numbers aside: the new one is not in memory); a fact that has them all is as much the one he means.
+    None when the message shares no word with the fact (an answer to a question, "the second one")."""
+    said = _words(f"{ctx.heard.said} {ctx.heard.said_before}") - SMALL
+    keys = (said - _digits(said)) & _words(str(fact.get("text") or ""))
+    if not keys:
+        return []
+    found = [
+        f"{args.note}: {f.get('day')} {f.get('text')}"
+        for f in facts
+        if f is not fact and keys <= _words(str(f.get("text") or ""))
+    ]
+    for name in ctx.heard.opened:
+        if name == args.note:
+            continue
+        try:
+            note = await ctx.bus.request("rpc.memory.note", {"name": name}, timeout=5.0)
+        except Exception:
+            continue
+        if note.get("ok", True):
+            found += [
+                f"{name}: {f.get('day')} {f.get('text')}"
+                for f in note.get("facts") or []
+                if keys <= _words(str(f.get("text") or ""))
+            ]
+    return found[:LISTED]
+
+
 def _lines(facts: list[dict[str, Any]]) -> list[str]:
     return [f"{f.get('day')} {f.get('text')}" for f in facts[:LISTED]]
 
@@ -457,6 +487,15 @@ async def correct(args: CorrectArgs, ctx: ToolContext) -> dict[str, Any]:
                 "tell Hansen so and change nothing."
             ),
             "fact": f"{fact.get('day')} {fact.get('text')}",
+        }
+    if alike := await _alike(args, fact, facts, ctx):  # never a guess between two: the wrong one would be rewritten
+        return {
+            "ok": False,
+            "error": (
+                "nothing changed: what Hansen said fits more than one fact in memory, and Hansen did not say which. "
+                "Call `ask` with the facts under `could_be` as the choices, and change the one Hansen picks."
+            ),
+            "could_be": [f"{args.note}: {fact.get('day')} {fact.get('text')}", *alike],
         }
     if not args.remove:  # what the call changes: a `right` that says the same, or the day it is already under, is not
         same_text = not args.right or " ".join(args.right.split()) == " ".join(str(fact["text"]).split())
