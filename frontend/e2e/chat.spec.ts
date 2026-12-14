@@ -98,4 +98,17 @@ test.describe("chat", () => {
     await page.keyboard.press("Home");
     await expect(page.locator("[data-kind=chart-tip]")).toContainText("1,800 ml");
   });
+
+  test("Main opens a module's page beside the chat; it closes, and the reply's control brings it back", async ({ page }) => {
+    await page.goto("/chat/web");
+    await page.getByRole("textbox", { name: "Message" }).fill("open hello");
+    await page.keyboard.press("Enter");
+    const panel = page.getByLabel("hello module");
+    await expect(panel).toBeVisible({ timeout: 10_000 });
+    await expect(panel.getByRole("figure", { name: "Messages" })).toContainText("412");
+    await panel.getByRole("button", { name: "Close the panel" }).click();
+    await expect(panel).toHaveCount(0);
+    await page.getByRole("button", { name: "Open hello" }).last().click();
+    await expect(panel).toBeVisible();
+  });
 });
