@@ -1,7 +1,8 @@
 # CI: runs on every pull request, whatever its base (a PR stacked on another feature branch is checked
 # too), and is reused by cd.yml on every push to dev / stage / main.
 # lint -> unit (+ every module's own tests) -> integration (real NATS + Postgres) -> e2e (full compose stack);
-# frontend (typecheck, lint, vitest, build) runs alongside; frontend-e2e (Playwright) only on a PR into main
+# frontend (typecheck, lint, vitest, build) runs alongside; frontend-e2e (Playwright) on a PR into main and on any
+# PR that touches frontend/
 name: ci
 
 on:
@@ -61,10 +62,33 @@ jobs:
       - name: build (mock mode, no gateway)
         run: NEXT_PUBLIC_MOCK=1 pnpm build
 
-  # Playwright is the release gate: only on a pull request into main (day-to-day PRs go into dev).
+  # Which parts of the repo a pull request touches: the Playwright job runs for one that touches the web app.
+  changes:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      frontend: ${{ steps.diff.outputs.frontend }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if git diff --name-only "$BASE...$HEAD" | grep -q '^frontend/'; then
+            echo "frontend=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "frontend=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  # Playwright: on every pull request into main (the release gate), and on any pull request that touches the web
+  # app, so a page test that a change made stale fails with that change and not at the release.
   frontend-e2e:
-    if: github.base_ref == 'main'
-    needs: frontend
+    if: ${{ !cancelled() && needs.frontend.result == 'success' && (github.base_ref == 'main' || needs.changes.outputs.frontend == 'true') }}
+    needs: [frontend, changes]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:

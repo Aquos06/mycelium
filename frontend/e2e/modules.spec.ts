@@ -18,7 +18,11 @@ test.describe("modules", () => {
     await page.goto("/modules/hello");
     await expect(page.getByRole("heading", { level: 1, name: "hello" })).toBeVisible();
     const data = page.getByRole("region", { name: "Data" });
-    await expect(data.locator("[data-kind=block-stats]")).toContainText("412");
+    await expect(data.getByRole("figure", { name: "Messages" })).toContainText("412");
+    // a view over a range follows the page's control: its title says the range
+    await expect(data.getByRole("figure", { name: "Sent · this month" })).toBeVisible();
+    await data.getByRole("tablist", { name: "Range" }).getByRole("tab", { name: "Year" }).click();
+    await expect(data.getByRole("figure", { name: "Sent · this year" })).toBeVisible();
     await expect(data.getByRole("img", { name: /Last 7 days/ })).toBeVisible();
     await expect(page.getByLabel("Wiring")).toContainText("mod.hello.message.counted");
     await page.getByRole("button", { name: /Run/ }).click();
