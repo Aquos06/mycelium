@@ -1,0 +1,36 @@
+name: store
+version: 0.1.0
+purpose: One generic store for anything Hansen wants kept as rows (expenses, water, readings), in tables he names, with filters and totals.
+need: The growing benchmark's baseline (scripts/bench_grow_run.py), a fixed store every tool-calling agent could have, against modules grown for the job.
+requests:
+  save_row:
+    description: Keep one row in a table (the table is made when first used). Put the day it happened in fields.day.
+    params: {table: string, fields: object}
+    returns: {id: number, table: string}
+    writes: true
+  query_rows:
+    description: Rows of a table, filtered, with their count and, for a number field named in `sum`, its sum, largest and smallest. `where` keeps rows whose fields equal the given values; since/until are on fields.day, both included; `group_by` gives the count and sum per value of that field.
+    params: {table: string, where: optional object, since: optional date, until: optional date, sum: optional string, group_by: optional string, limit: optional number}
+    returns: {count: number, sum: optional number, largest: optional number, smallest: optional number, groups: optional list, rows: list}
+    writes: false
+  update_row:
+    description: Change fields of one row, by its id (from query_rows). Fields not named stay as they are.
+    params: {id: number, fields: object}
+    returns: {id: number, table: string, fields: object}
+    writes: true
+  delete_row:
+    description: Take one row out, by its id (from query_rows).
+    params: {id: number}
+    returns: {id: number, deleted: bool}
+    writes: true
+  tables:
+    description: The tables there are, with how many rows each holds and the fields its rows use.
+    params: {}
+    returns: {tables: list}
+    writes: false
+permissions:
+  network: false
+  actuation: false
+resources:
+  memory_mb: 128
+  cpus: 0.25
