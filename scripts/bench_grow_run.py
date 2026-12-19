@@ -23,6 +23,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -43,6 +44,7 @@ for p in (REPO / "services", REPO / "sdk", REPO / "scripts"):
 
 from bench_grow import (  # noqa: E402
     ASKED,
+    BUDGET,
     CHANGE_DAY,
     START,
     SUFFIX,
@@ -50,22 +52,26 @@ from bench_grow import (  # noqa: E402
     Question,
     Said,
     Scenario,
+    crossings,
     grade,
     replay,
     scenario,
 )
 
+import main.service as main_service  # noqa: E402
 from main.proposals import ProposalStatus  # noqa: E402
 from main.schemas import PlanTrace, SayOutput  # noqa: E402
 from main.service import BUILD_IT, CHANGE_IT, KEEP_IT, MainService  # noqa: E402
 from main.thread import ThreadStore  # noqa: E402
 from main.tools import ToolRegistry, default_tools  # noqa: E402
 from main.wake import WakePolicy  # noqa: E402
-from mycelium_sdk import Envelope, NatsBus, NatsKV  # noqa: E402
+from mycelium_sdk import Envelope, Message, NatsBus, NatsKV  # noqa: E402
 from mycelium_sdk.bus import as_dict  # noqa: E402
 
 STACK = "mycelium-bench"
-SERVICES = ("nats", "postgres", "tracer", "supervisor", "memory", "gateway", "builder")
+SERVICES = ("nats", "postgres", "tracer", "supervisor", "memory", "gateway", "builder", "ollama")
+EMBED_MODEL = "bge-m3"  # memory's vectors, from the stack's own Ollama
+MODELS = "ollama-models"  # its volume: kept from arm to arm and run to run, since the model is a long download
 NATS_PORT, NATS_MON_PORT, PG_PORT = 4322, 8322, 5533  # clear of a stack that runs here already
 STORE = REPO / "tests" / "fixtures" / "bench" / "store"
 CHANNEL = "web"
@@ -87,6 +93,48 @@ WITHOUT = {Arm.MEMORY: GROWING | MODULES, Arm.STORE: GROWING, Arm.GROWN: set()}
 def tools_of(arm: Arm) -> ToolRegistry:
     """Main's own tools, less the ones this arm does without."""
     return ToolRegistry.of(*[t for name, t in default_tools().tools.items() if name not in WITHOUT[arm]])
+
+
+def fitted(system: str, without: set[str]) -> str:
+    """Main's policy without the rules about tools this arm does not have: a rule that names one is left out
+    whole, so Main is never told to call what it cannot."""
+    names = [f"`{n}`" for n in without]
+    return "\n".join(
+        line for line in system.split("\n") if not (line.startswith("- ") and any(n in line for n in names))
+    )
+
+
+WHOLE_PROMPT = main_service.planner_prompt
+
+
+def fit_prompt(without: set[str]) -> Any:
+    """`planner_prompt` for an arm: Main's own, with the rules about the tools it does without left out."""
+    if not without:
+        return WHOLE_PROMPT
+
+    def prompt(*args: Any, **kwargs: Any) -> Any:
+        whole = WHOLE_PROMPT(*args, **kwargs)
+        return whole.model_copy(update={"system": fitted(whole.system, without)})
+
+    return prompt
+
+
+# What tells Hansen a day went over: a module's notice saying so, or Main saying so in its reply to the entry.
+# A notice that only reports ("890 left under 1,000") tells him nothing went over, and is counted apart.
+OVER = re.compile(
+    rf"(over|exceed\w*|above|past|beyond|more than)\D{{0,25}}({BUDGET:,}|{BUDGET})"
+    rf"|over (your |the )?(daily |day's )?(budget|limit)",
+    re.I,
+)
+NOT_OVER = re.compile(r"\b(not|under|below|within|left|remaining|still|until|before|if|when|once)\b", re.I)
+
+
+def says_over(reply: str) -> str | None:
+    """The sentence of a reply that says the day went over, if one does ("still under 1000" does not)."""
+    for sentence in re.split(r"(?<=[.!?\n])\s+", reply):
+        if OVER.search(sentence) and not NOT_OVER.search(sentence):
+            return sentence.strip()
+    return None
 
 
 # ---- what a run keeps -------------------------------------------------------------------------------------
@@ -112,6 +160,7 @@ class BuildRun(BaseModel):
     rounds: int = 0
     seconds: float = 0.0
     version: str | None = None
+    cost_usd: float = 0.0  # the coder's, when the builder's record says
     error: str | None = None
 
 
@@ -127,6 +176,15 @@ class Kept(BaseModel):
         return grade(self.after, self.answer)
 
 
+class Told(BaseModel):
+    """One day Hansen was told his spending went over, or should have been."""
+
+    day: date
+    due: bool = False  # the day's spending did go over, with an entry said that day
+    by: str | None = None  # "module": a notice from a module; "reply": Main said so answering the entry
+    words: str = ""  # what it was told in
+
+
 class ArmResult(BaseModel):
     arm: Arm
     model: str | None = None
@@ -135,11 +193,21 @@ class ArmResult(BaseModel):
     calls: dict[str, int] = Field(default_factory=dict)  # tool -> calls, over the month
     builds: list[BuildRun] = Field(default_factory=list)
     kept: Kept | None = None
+    told: list[Told] = Field(default_factory=list)
+    notices: int = 0  # every notice a module sent over the month, whatever it said
     modules: list[str] = Field(default_factory=list)  # running at the end, as name vX
     answers: list[Answer] = Field(default_factory=list)
     seconds: float = 0.0
     cost_usd: float = 0.0  # the planner's, as the gateway bills it; a coding agent's own spend is not in it
     stopped: str | None = None  # why it ended early
+
+    def alerts(self) -> tuple[int, int, int]:
+        """Days told of those due, days due, and days told that were not due."""
+        due = [t for t in self.told if t.due]
+        return sum(t.by is not None for t in due), len(due), sum(t.by is not None for t in self.told if not t.due)
+
+    def spent(self) -> float:
+        return self.cost_usd + sum(b.cost_usd for b in self.builds)
 
     def right(self, kind: str | None = None) -> tuple[int, int]:
         mine = [a for a in self.answers if kind is None or a.kind == kind]
@@ -187,8 +255,10 @@ class Stack:
             "HOST_UID": str(os.getuid()),
             "HOST_GID": str(os.getgid()),
             "MEMORY_CONSOLIDATE_AT": "",  # a month goes by in an hour: no night comes
-            "MEMORY_EMBED": "false",  # names and words find a note; no embedding server is part of this stack
-            "MEMORY_DECIDE": "false",
+            "MEMORY_EMBED": "true",  # as it runs live: vectors, from this stack's own Ollama
+            "MEMORY_EMBED_EVERY": "1",
+            "EMBED_PROVIDER": "ollama",
+            "MEMORY_DECIDE": "false",  # its scorer is a server of its own, not part of this stack
             **({"BUILDER_CODER": coder} if coder else {}),
             **({"PLANNER_PROVIDER": planner} if planner else {}),
         }
@@ -212,15 +282,19 @@ class Stack:
             shutil.copytree(STORE, self.grown / "store", ignore=shutil.ignore_patterns("__pycache__"))
             self._git("add", "-A")
             self._git("commit", "-q", "-m", "store 0.1.0: the benchmark's generic store")
-        self._run("docker", "compose", "-p", STACK, "up", "-d", "--build", *SERVICES)
+        self._run("docker", "compose", "-p", STACK, "--profile", "local", "up", "-d", "--build", *SERVICES)
+        self._run("docker", "compose", "-p", STACK, "exec", "-T", "ollama", "ollama", "pull", EMBED_MODEL)
 
     def down(self) -> None:
-        for kind, listing in (("rm", ("ps", "-aq")), ("volume", ("volume", "ls", "-q"))):
-            found = self._run("docker", *listing, "--filter", f"name={STACK}-", check=False).split()
-            mine = found if kind == "rm" else [v for v in found if v.startswith(f"{STACK}-")]
-            if mine:
-                self._run("docker", *(("rm", "-f") if kind == "rm" else ("volume", "rm", "-f")), *mine, check=False)
-        self._run("docker", "compose", "-p", STACK, "down", "-v", "--remove-orphans", check=False)
+        self._run("docker", "compose", "-p", STACK, "--profile", "local", "down", "--remove-orphans", check=False)
+        left = self._run("docker", "ps", "-aq", "--filter", f"name={STACK}-", check=False).split()  # its modules
+        if left:
+            self._run("docker", "rm", "-f", *left, check=False)
+        found = self._run("docker", "volume", "ls", "-q", "--filter", f"name={STACK}", check=False).split()
+        mine = [v for v in found if v.startswith(STACK) and not v.endswith(MODELS)]
+        if mine:
+            self._run("docker", "volume", "rm", "-f", *mine, check=False)
+        self._run("docker", "network", "rm", f"{STACK}-modules", f"{STACK}-mesh", check=False)
         # the modules' images go; the base and the coders' stay for the next arm (minutes to build, the same each time)
         listed = self._run("docker", "images", "--format", "{{.Repository}}:{{.Tag}}", f"{STACK}/mod-*", check=False)
         if images := listed.split():
@@ -234,9 +308,18 @@ class Stack:
 class Tap:
     """The stack's bus, with every plan Main traces kept here too: how the run knows a turn has ended."""
 
-    def __init__(self, bus: NatsBus) -> None:
+    def __init__(self, bus: NatsBus, day: Any = None) -> None:
         self.bus = bus
+        self.day = day  # the run's day: memory's own clock is today's, as a module's is
         self.plans: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
+
+    async def request(self, subject: str, data: Any, timeout: float = 2.0) -> dict[str, Any]:
+        """A fact remembered without a day is of the day it was said, not of the day this runs."""
+        if subject == "rpc.memory.remember" and self.day is not None:
+            data = as_dict(data)
+            if isinstance(data.get("fact"), dict) and not data["fact"].get("day"):
+                data = {**data, "fact": {**data["fact"], "day": self.day().isoformat()}}
+        return await self.bus.request(subject, data, timeout=timeout)
 
     async def publish(self, subject: str, data: Any) -> None:
         if subject == "trace.plan":
@@ -259,17 +342,21 @@ class Heard(BaseModel):
 class Run:
     """One arm: the month said, the cards tapped, the questions asked."""
 
-    def __init__(self, arm: Arm, stack: Stack, turn_timeout: float, build_timeout: float) -> None:
+    def __init__(
+        self, arm: Arm, stack: Stack, turn_timeout: float, build_timeout: float, may_spend: float | None = None
+    ) -> None:
         self.arm = arm
         self.stack = stack
         self.turn_timeout = turn_timeout
         self.build_timeout = build_timeout
+        self.may_spend = may_spend  # USD this arm may still cost; past it, it stops
         self.day = START
         self.result = ArmResult(arm=arm)
         self.bus = NatsBus(stack.url, name="bench")
         self.main: MainService | None = None
         self.tap: Tap | None = None
         self._n = 0
+        self._noticed: dict[date, str] = {}  # days a module sent a notice about the spending, and its words
 
     async def start(self, ready_timeout: float = 900.0) -> None:
         await self.bus.connect()
@@ -283,7 +370,7 @@ class Run:
                 raise RuntimeError(f"the store did not deploy: {deployed.get('error')}")
             await self._until("the store", lambda: self.bus.request("rpc.mod.store.tables", {}, timeout=3), 120)
         zone = ZoneInfo(TZ)
-        self.tap = Tap(self.bus)
+        self.tap = Tap(self.bus, day=lambda: self.day)
         kv = await NatsKV(self.bus.nc, "main").open()
         self.main = MainService(
             self.tap,  # type: ignore[arg-type]  # a Bus but for the plans it keeps
@@ -295,10 +382,20 @@ class Run:
             clock=lambda: datetime.combine(self.day, daytime(12), tzinfo=zone),
             wake=WakePolicy(every_s=0, checkins=(), checkin_late_s=0),  # nothing unasked: only the month counts
         )
+        main_service.planner_prompt = fit_prompt(WITHOUT[self.arm])  # Main reads its prompt through this name
+        await self.bus.subscribe("brain.observe", self._notice)
         await self.main.start()
         await self.bus.flush()
 
+    async def _notice(self, msg: Message) -> None:
+        if msg.data.get("source") == "main":
+            return
+        self.result.notices += 1
+        if words := says_over(str(msg.data.get("summary") or "")):
+            self._noticed.setdefault(self.day, words)
+
     async def close(self) -> None:
+        main_service.planner_prompt = WHOLE_PROMPT
         if self.main is not None:
             await self.main.stop()
             await self.main.drain()
@@ -372,6 +469,7 @@ class Run:
                 record = await self.bus.request("rpc.build.get", {"build_id": p.build_id}, timeout=10)
                 run.rounds = len(record.get("rounds") or [])
                 run.version = record.get("version")
+                run.cost_usd = float(record.get("cost_usd") or 0.0)
             except Exception as e:
                 run.error = run.error or f"its record could not be read: {e}"
         self.result.builds.append(run)
@@ -379,20 +477,23 @@ class Run:
 
     # ---- the month -----------------------------------------------------------------------------------------
 
-    async def hear(self, said: Said, max_builds: int) -> None:
+    async def hear(self, said: Said, max_builds: int) -> str:
         """One message of the month, in the day's thread. A card it ends in is tapped; when that built something
         and the message was an entry or a correction, it is said once more, as Hansen would."""
         self.day = said.day
         thread = f"month-{said.day.isoformat()}"
         again = said.kind not in (Kind.SETUP, Kind.CHANGE)
+        replies = []
         for _ in range(2):
             heard = await self.say(heard_as(said), thread)
             self._count(heard)
+            replies.append(heard.reply)
             if not heard.card or len(self.result.builds) >= max_builds:
-                return
+                break
             built = await self.tap_card(heard, thread)
             if built is None or not built.done or not again:
-                return
+                break
+        return "\n".join(replies)
 
     def _count(self, heard: Heard) -> None:
         self.result.heard += 1
@@ -405,18 +506,34 @@ class Run:
 
     async def month(self, said: Iterable[Said], max_builds: int) -> None:
         before: list[Said] = []
+        said = list(said)
+        due = crossings(said)
+        spoken: dict[date, str] = {}  # days Main said so itself, answering an entry
         for s in said:
             if s.kind is Kind.CHANGE:
                 self.result.kept = Kept(answer=sum(e.amount for e in replay(before).expenses if e.day < CHANGE_DAY))
                 self.result.kept.before = (await self.say(KEPT_Q + SUFFIX, "kept-before")).reply
-            await self.hear(s, max_builds)
+            reply = await self.hear(s, max_builds)
+            if s.kind is Kind.EXPENSE and (words := says_over(reply)):
+                spoken.setdefault(s.day, words)
             if s.kind is Kind.CHANGE and self.result.kept is not None:
                 self.result.kept.after = (await self.say(KEPT_Q + SUFFIX, "kept-after")).reply
             before.append(s)
+            if self.over():
+                self.result.stopped = f"stopped on {s.day}: it cost {self.result.spent():.2f} USD, all it may"
+                return
             if self._n >= 5:
                 self.result.stopped = f"five messages in a row got no reply, the last on {s.day}"
                 return
             print(f"  {self.arm.value} {s.day} [{s.kind.value}] {self.result.heard} heard", end="\r", flush=True)
+        await asyncio.sleep(2)  # a notice about the last entry is still on its way
+        for day in sorted(set(due) | set(self._noticed) | set(spoken)):
+            by = "module" if day in self._noticed else "reply" if day in spoken else None
+            words = self._noticed.get(day) or spoken.get(day) or ""
+            self.result.told.append(Told(day=day, due=day in due, by=by, words=words[:300]))
+
+    def over(self) -> bool:
+        return self.may_spend is not None and self.result.spent() >= self.may_spend
 
     async def ask(self, q: Question) -> Answer:
         self.day = ASKED
@@ -453,8 +570,10 @@ def heard_as(said: Said) -> str:
     return said.text
 
 
-async def run_arm(arm: Arm, s: Scenario, stack: Stack, args: argparse.Namespace) -> ArmResult:
-    run = Run(arm, stack, args.timeout, args.build_timeout)
+async def run_arm(
+    arm: Arm, s: Scenario, stack: Stack, args: argparse.Namespace, may_spend: float | None = None
+) -> ArmResult:
+    run = Run(arm, stack, args.timeout, args.build_timeout, may_spend)
     began = time.monotonic()
     try:
         await asyncio.to_thread(stack.up, arm)
@@ -462,7 +581,11 @@ async def run_arm(arm: Arm, s: Scenario, stack: Stack, args: argparse.Namespace)
         said = [m for m in s.said if args.until is None or m.day <= args.until]
         await run.month(said, args.max_builds)
         if run.result.stopped is None:
+            await run.bus.request("rpc.memory.embed", {}, timeout=600)  # every note has its vector before a question
             for i, q in enumerate(s.questions[: args.ask] if args.ask else s.questions, 1):
+                if run.over():
+                    run.result.stopped = f"stopped at question {i}: it cost {run.result.spent():.2f} USD, all it may"
+                    break
                 run.result.answers.append(await run.ask(q))
                 print(f"  {arm.value} question {i}: {sum(a.right for a in run.result.answers)} right", end="\r")
         run.result.modules = await run.modules()
@@ -506,10 +629,14 @@ def markdown(r: Report) -> str:
     row("messages heard", lambda a: a.heard)
     row("messages with no reply", lambda a: a.failed_turns)
     row("old data still there after the change", lambda a: "-" if a.kept is None else "yes" if a.kept.held else "no")
+    row(f"told the day spending went over {BUDGET}", lambda a: "{}/{}".format(*a.alerts()[:2]))
+    row("told on a day it did not", lambda a: a.alerts()[2])
+    row("notices a module sent, of any kind", lambda a: a.notices)
     row("questions answered with a card instead", lambda a: sum(x.card for x in a.answers))
     row("modules at the end", lambda a: ", ".join(a.modules) or "none")
     row("minutes", lambda a: round(a.seconds / 60))
     row("planner cost, USD", lambda a: f"{a.cost_usd:.2f}")
+    row("coder cost, USD (as the builder recorded it)", lambda a: f"{sum(b.cost_usd for b in a.builds):.2f}")
     row("ended early", lambda a: a.stopped or "no")
     for a in r.arms:
         if a.builds:
@@ -538,7 +665,8 @@ async def run(args: argparse.Namespace) -> int:
     report = Report(seed=args.seed, day=date.today(), messages=len(s.said), questions=len(s.questions))
     for arm in args.arms:
         print(f"{arm.value}: starting its stack")
-        report.arms.append(await run_arm(arm, s, stack, args))
+        left = None if args.max_cost is None else args.max_cost - sum(a.spent() for a in report.arms)
+        report.arms.append(await run_arm(arm, s, stack, args, left))
         print(f"{arm.value}: {pct(*report.arms[-1].right())} in {report.arms[-1].seconds / 60:.0f} min" + " " * 30)
         if args.json:
             Path(args.json).write_text(report.model_dump_json(indent=2))  # after each arm: a long run keeps its part
@@ -562,6 +690,7 @@ def main() -> int:
     ap.add_argument("--max-builds", type=int, default=8, help="cards tapped in one arm, at most")
     ap.add_argument("--coder", default="opencode", help="who writes a module (BUILDER_CODER)")
     ap.add_argument("--planner", help="Main's model (PLANNER_PROVIDER: vllm, claude, ...); default: the .env's")
+    ap.add_argument("--max-cost", type=float, help="USD the whole run may cost; an arm stops when it is reached")
     ap.add_argument("--work", default="~/.cache/mycelium-bench", help="where the throwaway grown folder goes")
     ap.add_argument("--keep", action="store_true", help="leave the last stack up, to look at it")
     ap.add_argument("--out", help="write the markdown report here too")
