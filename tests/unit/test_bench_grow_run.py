@@ -2,7 +2,7 @@
 filters and totals, and the report. The stack itself is not started here."""
 
 import importlib.util
-from datetime import date
+from datetime import date, time
 from pathlib import Path
 
 import pytest
@@ -16,9 +16,13 @@ from bench_grow_run import (
     Kept,
     Report,
     Tap,
+    Told,
     dotenv,
+    fit_prompt,
+    fitted,
     heard_as,
     markdown,
+    says_over,
     tools_of,
 )
 
@@ -55,6 +59,21 @@ async def test_the_tap_keeps_a_plan_and_passes_everything_on():
     await tap.publish("trace.plan", {"thread": "t"})
     assert tap.plans.qsize() == 1 and tap.plans.get_nowait() == {"thread": "t"}
     assert [s for s, _ in bus.events()] == ["out.say", "trace.plan"]
+
+
+async def test_a_fact_remembered_without_a_day_is_of_the_day_it_was_said():
+    bus, got = InMemoryBus(), []
+
+    async def remember(msg):
+        got.append(msg.data)
+        await msg.respond({"ok": True})
+
+    await bus.subscribe("rpc.memory.remember", remember)
+    tap = Tap(bus, day=lambda: date(2026, 10, 3))
+    await tap.request("rpc.memory.remember", {"note": "expense-log", "source": "main", "fact": {"text": "lunch 120"}})
+    said = {"text": "taxi 300", "day": "2026-10-01"}
+    await tap.request("rpc.memory.remember", {"note": "expense-log", "source": "main", "fact": said})
+    assert [g["fact"]["day"] for g in got] == ["2026-10-03", "2026-10-01"]
 
 
 def test_the_report_counts_right_answers_by_kind_and_lists_builds():
@@ -137,3 +156,54 @@ def test_the_store_describes_every_request_and_says_which_write():
         "delete_row": True,
         "tables": False,
     }
+
+
+# ---- a prompt that fits the arm, and being told ------------------------------------------------------------
+
+
+def test_an_arm_is_not_told_of_tools_it_does_without():
+    from main.prompt import planner_prompt
+
+    whole = planner_prompt(date(2026, 10, 3), "Asia/Taipei", "web", "lunch 120", None, [], now=time(12))
+    cut = fitted(
+        whole.system, {"propose_module", "change_module", "delete_module", "ask_module", "show", "open_module"}
+    )
+    assert "`propose_module`" in whole.system and "`ask_module`" in whole.system
+    for name in ("propose_module", "change_module", "delete_module", "ask_module", "show`", "open_module"):
+        assert name not in cut
+    assert "Use `remember`" in cut and "Use `recall`" in cut and "Use `correct`" in cut
+    assert fit_prompt(set()) is planner_prompt
+    fit = fit_prompt({"propose_module"})(date(2026, 10, 3), "Asia/Taipei", "web", "lunch 120", None, [], now=time(12))
+    assert "`propose_module`" not in fit.system and fit.user == whole.user
+
+
+@pytest.mark.parametrize(
+    ("reply", "over"),
+    [
+        ("Logged. That puts today at 1,155 TWD, over your 1000 limit.", True),
+        ("Logged dinner 620. You're over the daily budget now.", True),
+        ("You've exceeded 1,000 TWD today.", True),
+        ("Logged: lunch 120, food.", False),
+        ("Logged groceries 1000.", False),
+        ("Logged. Over to you.", False),
+        ("Added NT$110 for breakfast (food). NT$110 spent on 2026-10-01, NT$890 left under NT$1,000.", False),
+        ("NT$1,155 spent on 2026-10-07: over NT$1,000 by NT$155.", True),
+        ("Logged. Today is 380 TWD, still under your 1000 limit.", False),
+        ("Logged. 620 left before you go over 1000 today.", False),
+        ("Logged, 875 so far. I'll tell you when a day goes over 1000.", False),
+    ],
+)
+def test_a_reply_that_says_the_day_went_over(reply, over):
+    assert bool(says_over(reply)) is over
+
+
+def test_the_report_counts_days_told_and_false_alarms():
+    told = [
+        Told(day=date(2026, 10, 7), due=True, by="module"),
+        Told(day=date(2026, 10, 14), due=True),
+        Told(day=date(2026, 10, 15), by="reply"),
+    ]
+    arm = ArmResult(arm=Arm.GROWN, told=told)
+    assert arm.alerts() == (1, 2, 1)
+    text = markdown(Report(seed=7, day=date(2026, 12, 17), messages=164, questions=45, arms=[arm]))
+    assert "| told the day spending went over 1000 | 1/2 |" in text and "| told on a day it did not | 1 |" in text

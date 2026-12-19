@@ -2,7 +2,7 @@
 graded by the number it gives."""
 
 import pytest
-from bench_grow import CHANGE_DAY, Kind, Scenario, grade, numbers_in, replay, scenario
+from bench_grow import BUDGET, CHANGE_DAY, Kind, Scenario, crossings, grade, numbers_in, replay, scenario
 
 
 @pytest.fixture(scope="module")
@@ -86,3 +86,18 @@ def test_a_reply_is_right_when_it_says_the_number_and_not_many(reply, answer, ri
 
 def test_a_date_in_a_reply_is_not_one_of_its_numbers():
     assert numbers_in("Oct 5 and 10/07: 1,155.50 then 3") == [1155.5, 3.0]
+
+
+def test_no_two_messages_of_a_day_are_the_same(month):
+    said = [(s.day, s.text) for s in month.said]
+    assert len(said) == len(set(said))
+
+
+def test_a_day_is_due_a_notice_when_an_entry_said_that_day_takes_it_over(month):
+    due = crossings(month.said)
+    assert len(due) >= 3 and f"over {BUDGET} TWD" in month.said[0].text
+    for day, i in due.items():
+        took = month.said[i]
+        assert took.kind is Kind.EXPENSE and took.day == day
+        then = sum(e.amount for e in replay(month.said[: i + 1]).expenses if e.day == day)
+        assert then > BUDGET >= then - took.expense.amount

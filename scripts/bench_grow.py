@@ -30,6 +30,8 @@ DAYS = 30
 ASKED = START + timedelta(days=DAYS)  # the day the questions come: 2026-10-31
 CHANGE_DAY = START + timedelta(days=15)  # from here an expense says which card paid
 WATER_GOAL = 2000  # ml a day
+BUDGET = 1000  # TWD a day: over it, Hansen wants to be told at once
+DRANK_AT = ("08:00", "10:30", "13:00", "15:30", "18:00")  # a day's glasses: no two messages of a day are the same
 CARDS = ("cash", "visa", "easycard")
 # what is bought, by category: (what it is called, the least and the most it costs)
 THINGS: dict[str, list[tuple[str, int, int]]] = {
@@ -114,7 +116,8 @@ def build(seed: int = 7) -> Scenario:
             kind=Kind.SETUP,
             text=(
                 "I want to track my spending: each expense with its amount in TWD, a category (food, coffee, "
-                "transport, books, gifts) and what it was. And the water I drink, in ml, against 2000 ml a day."
+                "transport, books, gifts) and what it was. And the water I drink, in ml, against 2000 ml a day. "
+                f"And tell me right away when what I spent on one day goes over {BUDGET} TWD."
             ),
         )
     ]
@@ -140,10 +143,11 @@ def build(seed: int = 7) -> Scenario:
             expenses.append(e)
             # a copy: the entry as it was said; a correction later changes the one in `expenses`
             said.append(Said(day=day, kind=Kind.EXPENSE, text=_expense_text(e, rng), expense=e.model_copy()))
-        for _ in range(rng.choice((2, 3, 3, 4, 5))):
+        for at in DRANK_AT[: rng.choice((2, 3, 3, 4, 5))]:
             ml = rng.choice((250, 350, 500, 500, 600))
             water[day] = water.get(day, 0) + ml
-            said.append(Said(day=day, kind=Kind.WATER, text=rng.choice((f"drank {ml}ml", f"water {ml} ml")), ml=ml))
+            text = rng.choice((f"drank {ml}ml", f"water {ml} ml")) + f" at {at}"
+            said.append(Said(day=day, kind=Kind.WATER, text=text, ml=ml))
     said += _corrections(expenses, rng)
     said.sort(key=lambda s: s.day)  # stable: a day's messages stay in the order they were made
     truth = Truth(expenses=sorted(expenses, key=lambda e: (e.day, e.id)), water=water)
@@ -166,6 +170,20 @@ def replay(said: Iterable[Said]) -> Truth:
         else:  # an entry, or the entry as a correction leaves it
             ledger[e.id] = e.model_copy()
     return Truth(expenses=sorted(ledger.values(), key=lambda e: (e.day, e.id)), water=water)
+
+
+def crossings(said: Iterable[Said]) -> dict[date, int]:
+    """The days Hansen should be told on: a day whose spending went over BUDGET with an expense said that same day,
+    and which message of the month (its place in `said`) took it over. A correction later does not untell it."""
+    out: dict[date, int] = {}
+    heard: list[Said] = []
+    for i, s in enumerate(said):
+        heard.append(s)
+        if s.kind is not Kind.EXPENSE or s.day in out:
+            continue
+        if sum(e.amount for e in replay(heard).expenses if e.day == s.day) > BUDGET:
+            out[s.day] = i
+    return out
 
 
 def _corrections(expenses: list[Expense], rng: random.Random) -> list[Said]:
