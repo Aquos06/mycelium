@@ -4,6 +4,8 @@
     rpc.llm.embed      EmbedRequest      -> {"ok": true, **EmbedReply}
     rpc.llm.decide     DecideRequest     -> {"ok": true, **DecideReply}
     rpc.llm.usage      {}                -> {"ok": true, **UsageReply}
+    rpc.llm.config     {}                -> {"ok": true, **ConfigReply}
+    rpc.llm.keys.reload {}               -> {"ok": true, **ConfigReply}   read the keys file again
 
 Every call publishes an LlmTrace on trace.llm (metadata and cost, never the content: Main's
 trace.plan has the content). A slot with a shadow provider runs it after replying: the shadow call
@@ -27,6 +29,7 @@ from typing import Any
 from pydantic import BaseModel, ValidationError
 
 from mycelium_sdk import KV, Bus, Message, validation_message
+from mycelium_sdk.keys import KeyFile
 
 from .providers import ProviderError, build_provider
 from .providers.base import StreamSink
@@ -40,6 +43,7 @@ from .schemas import (
     EmbedReply,
     EmbedRequest,
     GatewayConfig,
+    KeySource,
     LlmTrace,
     ProviderConfig,
     ProviderInfo,
@@ -76,16 +80,17 @@ class GatewayService:
         providers: Mapping[tuple[str, str], Any] | None = None,
         env: Mapping[str, str] | None = None,
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
+        keys: KeyFile | None = None,
     ) -> None:
         self.bus = bus
         self.config = config
         self.kv = kv
         self.now = now
-        self.env = os.environ if env is None else env  # for key states, never read for the keys themselves
+        self.keys = keys  # keys set from the settings page; they win over the environment's
+        self._base_env: Mapping[str, str] = os.environ if env is None else env
+        self._given = set(providers or {})  # handed in (tests): never rebuilt
         self.providers: dict[tuple[str, str], Any] = dict(providers or {})
-        for slot_name, slot in config.slots.items():
-            for pname, pcfg in slot.providers.items():
-                self.providers.setdefault((slot_name, pname), build_provider(pname, pcfg, env, slot.task))
+        self._load_keys()
         self._tasks: set[asyncio.Task] = set()
         self._usage_lock = asyncio.Lock()  # the counter is read-modify-write; calls finish concurrently
 
@@ -96,6 +101,29 @@ class GatewayService:
         await self.bus.subscribe("rpc.llm.decide", self._wrap(self.decide), queue="gateway")
         await self.bus.subscribe("rpc.llm.usage", self._wrap(self.usage), queue="gateway")
         await self.bus.subscribe("rpc.llm.config", self._wrap(self.describe), queue="gateway")
+        await self.bus.subscribe("rpc.llm.keys.reload", self._wrap(self.reload))  # no queue: every gateway reads it
+
+    def _load_keys(self) -> None:
+        """The environment with the settings page's keys over it, and every provider built from that."""
+        before: Mapping[str, str] = getattr(self, "env", {})
+        self._stored = self.keys.read() if self.keys else {}
+        self.env: Mapping[str, str] = {**self._base_env, **self._stored}
+        for slot_name, slot in self.config.slots.items():
+            for pname, pcfg in slot.providers.items():
+                at = (slot_name, pname)
+                if at in self._given:
+                    continue
+                # only a provider whose own key changed is built again: the others keep their open connections
+                changed = bool(pcfg.key_env) and before.get(pcfg.key_env) != self.env.get(pcfg.key_env)
+                if at not in self.providers or changed:
+                    self.providers[at] = build_provider(pname, pcfg, self.env, slot.task)
+
+    def _key_source(self, p: ProviderConfig) -> KeySource | None:
+        if not p.key_env:  # a kind that needs none may still read one (a vLLM started with --api-key)
+            return None
+        if self._stored.get(p.key_env):
+            return KeySource.SETTINGS
+        return KeySource.ENV if self._base_env.get(p.key_env) else None
 
     # ---- dispatch ------------------------------------------------------------------------
 
@@ -185,6 +213,13 @@ class GatewayService:
         used = await self._usage(month)
         return UsageReply(**used.model_dump(), month=month, budget_usd_month=self.config.budget_usd_month)
 
+    async def reload(self, _data: dict[str, Any]) -> ConfigReply:
+        """The keys file changed (the web gateway wrote it): read it and rebuild the providers. The message
+        carries no key. A call already with its vendor finishes on the key it started with."""
+        self._load_keys()
+        log.info("keys reloaded: %s from the settings page", sorted(self._stored) or "none")
+        return await self.describe({})
+
     async def describe(self, _data: dict[str, Any]) -> ConfigReply:
         """The loaded providers.yaml for the settings page: which provider serves each slot, whether its key is set."""
         return ConfigReply(
@@ -201,6 +236,7 @@ class GatewayService:
                             endpoint=p.endpoint,
                             key_env=p.key_env,
                             key_state=p.key_state(self.env),
+                            key_source=self._key_source(p),
                             max_tokens=p.max_tokens,
                             price_in_per_m=p.price_in_per_m,
                             price_out_per_m=p.price_out_per_m,

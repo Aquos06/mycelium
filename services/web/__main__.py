@@ -10,6 +10,7 @@ import uvicorn
 from fastapi import FastAPI
 
 from mycelium_sdk import NatsBus
+from mycelium_sdk.keys import KeyFile
 
 from .api.server import create_app
 from .service import WebGateway
@@ -21,7 +22,14 @@ def app() -> FastAPI:
     s = WebSettings()
     logging.basicConfig(level=s.log_level)
     bus = NatsBus(s.nats_url, name="web")
-    gateway = WebGateway(bus, buffer=s.buffer, rpc_timeout=s.rpc_timeout, currency=s.currency.upper(), tz=s.tz)
+    gateway = WebGateway(
+        bus,
+        buffer=s.buffer,
+        rpc_timeout=s.rpc_timeout,
+        currency=s.currency.upper(),
+        tz=s.tz,
+        keys=KeyFile(s.keys_file) if s.keys_file else None,
+    )
     return create_app(gateway, s)
 
 

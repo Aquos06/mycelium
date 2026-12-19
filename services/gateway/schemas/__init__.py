@@ -13,7 +13,7 @@ trace.py        what goes on trace.llm and trace.llm.shadow
 from .completion import CompletionReply, CompletionRequest, CompletionResult, StreamDelta, ToolCall, Usage
 from .config import GatewayConfig, KeyState, ProviderConfig, SlotConfig, SlotTask
 from .decide import Candidate, DecideReply, DecideRequest, DecideResult, Score, ScoreSheet
-from .describe import ConfigReply, ProviderInfo, SlotInfo
+from .describe import ConfigReply, KeySource, ProviderInfo, SlotInfo
 from .embedding import EmbedReply, EmbedRequest, EmbedResult
 from .kinds import KINDS, KindInfo, Protocol, ProviderKind
 from .trace import LlmTrace, ShadowResult, ShadowSide, ShadowTrace
@@ -41,6 +41,7 @@ __all__ = [
     "EmbedRequest",
     "EmbedResult",
     "ConfigReply",
+    "KeySource",
     "ProviderInfo",
     "SlotInfo",
     "KINDS",

@@ -1056,7 +1056,10 @@ Rules:
   the traces show it agrees often enough, then flip `active`.
 - Local providers are themselves open software, wrapped the usual way (vLLM, Ollama, faster-whisper
   run as pinned containers next to the gateway).
-- Keys live only in the gateway's environment. No module and no generated code ever sees one.
+- Keys live only with the gateway: in its environment (`.env`), or in its keys file when one is typed on the
+  settings page (`PUT /api/v1/keys/{env}`; the web gateway writes the file on a volume the two share and tells
+  the gateway to read it again with an empty `rpc.llm.keys.reload`). A key from the page wins over `.env`. No key
+  is ever on the bus or in a reply, and no module and no generated code ever sees one.
 
 ---
 

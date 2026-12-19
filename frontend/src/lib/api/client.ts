@@ -127,7 +127,7 @@ function delay<T>(value: T, ms: number): Promise<T> {
 }
 
 export interface FetchOptions<T> {
-  method?: "GET" | "POST";
+  method?: "GET" | "POST" | "PUT" | "DELETE";
   body?: unknown;
   /** `what` names the subject in the error, so a schema cannot travel without one. */
   parse?: { schema: Parser<T>; what: string };

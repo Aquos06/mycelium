@@ -30,6 +30,10 @@ export type Envelope = z.infer<typeof envelopeSchema>;
 export const keyStateSchema = z.enum(["ok", "missing", "not-needed"]);
 export type KeyState = z.infer<typeof keyStateSchema>;
 
+/** Where the key in use came from: the stack's .env, or typed on the settings page (which wins). */
+export const keySourceSchema = z.enum(["env", "settings"]);
+export type KeySource = z.infer<typeof keySourceSchema>;
+
 /** A module's state in one word: the supervisor's registry and docker's view, read together (lib/status.ts). */
 export const statusKindSchema = z.enum(["running", "growing", "failed", "paused", "seed", "unknown"]);
 export type StatusKind = z.infer<typeof statusKindSchema>;

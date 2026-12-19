@@ -13,10 +13,17 @@ test.describe("settings", () => {
     await expect(page.getByLabel("Monthly budget")).toContainText("$4.37");
   });
 
-  test("keys says which are set, never a value", async ({ page }) => {
+  test("keys says which are set, never a value, and one can be set and removed here", async ({ page }) => {
     await page.goto("/settings/keys");
-    await expect(page.locator("[data-key=ANTHROPIC_API_KEY]")).toContainText("set");
-    await expect(page.locator("[data-key=OPENAI_API_KEY]")).toContainText("not set");
+    await expect(page.locator("[data-key=ANTHROPIC_API_KEY]")).toContainText("set in .env");
+    const openai = page.locator("[data-key=OPENAI_API_KEY]");
+    await expect(openai).toContainText("not set");
+    await openai.getByLabel("OPENAI_API_KEY key").fill("sk-test-123");
+    await openai.getByRole("button", { name: "Save" }).click();
+    await expect(openai).toContainText("set here");
+    await expect(openai.getByLabel("OPENAI_API_KEY key")).toHaveValue("");
+    await openai.getByRole("button", { name: "Remove OPENAI_API_KEY" }).click();
+    await expect(openai).toContainText("not set");
   });
 
   test("the tabs navigate and this app's tab reads the gateway", async ({ page }) => {

@@ -129,6 +129,7 @@ services:
       NATS_URL: nats://core:${NATS_CORE_PASSWORD:?set NATS_CORE_PASSWORD in .env}@nats:4222
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       GATEWAY_CONFIG: /srv/gateway/providers.yaml
+      GATEWAY_KEYS: /srv/keys/keys.json   # keys typed on the settings page; they win over the ones below
       # ${VAR:-default} placeholders in providers.yaml: which provider is active, where a LAN vLLM lives
       PLANNER_PROVIDER: ${PLANNER_PROVIDER:-}
       CONSOLIDATE_PROVIDER: ${CONSOLIDATE_PROVIDER:-}
@@ -151,6 +152,7 @@ services:
       XAI_API_KEY: ${XAI_API_KEY:-}
     volumes:
       - ./services/gateway/providers.yaml:/srv/gateway/providers.yaml:ro   # which provider serves each slot
+      - keys:/srv/keys:ro   # written by web, read here; nothing else mounts it
     networks: [mesh]
     depends_on:
       nats: { condition: service_healthy }
@@ -186,6 +188,9 @@ services:
       WEB_CORS_ORIGINS: ${WEB_CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}   # where the frontend is served from
       WEB_CURRENCY: ${MAIN_CURRENCY:-TWD}               # a module page's money, as Main writes it
       WEB_TZ: ${MAIN_TZ:-${MEMORY_TZ:-Asia/Taipei}}    # "today" for a view's dates, as Main's
+      WEB_KEYS_FILE: /srv/keys/keys.json               # a model key typed on the settings page goes here, never on the bus
+    volumes:
+      - keys:/srv/keys
     ports:
       - "127.0.0.1:${WEB_PORT:-8080}:8080"             # Caddy / Tailscale in front of it for anything beyond this machine
     networks: [mesh]
@@ -340,5 +345,6 @@ volumes:
   nats-data:
   pg-data:
   vault:
+  keys:
   ollama-models:
   hf-cache:

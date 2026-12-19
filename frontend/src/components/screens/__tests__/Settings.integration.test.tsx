@@ -11,7 +11,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { Settings } from "@/components/screens/Settings";
-import { mockBus, resetMockCoders } from "@/lib/mock";
+import { mockBus, resetMockCoders, resetMockKeys } from "@/lib/mock";
 import { renderScreen } from "./support";
 
 describe("Settings → Builder", () => {
@@ -47,5 +47,56 @@ describe("Settings → Builder", () => {
     const ours = coders.querySelector("[data-coder=mycelium]") as HTMLElement;
     expect(within(ours).queryByText("default")).not.toBeInTheDocument();
     expect(within(ours).getByRole("button", { name: "Use mycelium" })).toBeEnabled();
+  });
+});
+
+describe("Settings → API keys", () => {
+  afterEach(resetMockKeys);
+
+  const row = (env: string) => document.querySelector(`[data-key=${env}]`) as HTMLElement;
+
+  it("says where each key is set, and never shows one", async () => {
+    renderScreen(<Settings tab="keys" />, mockBus.all());
+    await screen.findByLabelText("OPENAI_API_KEY key");
+    expect(row("ANTHROPIC_API_KEY")).toHaveTextContent("set in .env");
+    expect(row("OPENAI_API_KEY")).toHaveTextContent("not set");
+    expect(screen.getByLabelText("ANTHROPIC_API_KEY key")).toHaveValue(""); // a set key is not sent back
+    expect(screen.getByLabelText("OPENAI_API_KEY key")).toHaveAttribute("type", "password");
+    expect(screen.queryByRole("button", { name: /^Remove/ })).not.toBeInTheDocument(); // none was set here
+  });
+
+  it("saving a key sets it, empties the field, and it can be removed again", async () => {
+    renderScreen(<Settings tab="keys" />, mockBus.all());
+    const field = await screen.findByLabelText("OPENAI_API_KEY key");
+    const save = within(row("OPENAI_API_KEY")).getByRole("button", { name: "Save" });
+    expect(save).toBeDisabled(); // nothing typed
+    await userEvent.type(field, "sk-test-123");
+    await userEvent.click(save);
+    expect(await within(row("OPENAI_API_KEY")).findByText("set here")).toBeInTheDocument();
+    expect(screen.getByLabelText("OPENAI_API_KEY key")).toHaveValue("");
+    expect(document.body).not.toHaveTextContent("sk-test-123");
+
+    await userEvent.click(screen.getByRole("button", { name: "Remove OPENAI_API_KEY" }));
+    expect(await within(row("OPENAI_API_KEY")).findByText("not set")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Remove OPENAI_API_KEY" })).not.toBeInTheDocument();
+  });
+
+  it("a key over the one in .env wins, and removing it gives .env back", async () => {
+    renderScreen(<Settings tab="keys" />, mockBus.all());
+    await userEvent.type(await screen.findByLabelText("ANTHROPIC_API_KEY key"), "sk-ant-new");
+    await userEvent.click(within(row("ANTHROPIC_API_KEY")).getByRole("button", { name: "Save" }));
+    expect(await within(row("ANTHROPIC_API_KEY")).findByText("set here")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Remove ANTHROPIC_API_KEY" }));
+    expect(await within(row("ANTHROPIC_API_KEY")).findByText("set in .env")).toBeInTheDocument();
+  });
+
+  it("a key the gateway refuses says why and keeps what was typed", async () => {
+    renderScreen(<Settings tab="keys" />, mockBus.all());
+    const field = await screen.findByLabelText("OPENAI_API_KEY key");
+    await userEvent.type(field, "two words");
+    await userEvent.click(within(row("OPENAI_API_KEY")).getByRole("button", { name: "Save" }));
+    expect(await within(row("OPENAI_API_KEY")).findByRole("alert")).toHaveTextContent("no API key has");
+    expect(row("OPENAI_API_KEY")).toHaveTextContent("not set");
+    expect(field).toHaveValue("two words");
   });
 });

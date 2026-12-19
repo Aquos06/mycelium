@@ -15,6 +15,7 @@ import type {
   BusEvent,
   CoderList,
   ConfigReply,
+  KeyStatus,
   EventsPage,
   Health,
   Json,
@@ -528,7 +529,7 @@ export function mockModules(): ModuleRow[] {
   ];
 }
 
-export function mockConfig(): ConfigReply {
+function seedConfig(): ConfigReply {
   return {
     ok: true,
     budget_usd_month: 20,
@@ -538,9 +539,9 @@ export function mockConfig(): ConfigReply {
         active: "claude",
         shadow: "vllm",
         providers: {
-          claude: { kind: "claude", model: "claude-sonnet-5-5", endpoint: null, key_env: "ANTHROPIC_API_KEY", key_state: "ok", max_tokens: 2048, price_in_per_m: 3, price_out_per_m: 15 },
-          vllm: { kind: "vllm", model: "/model", endpoint: "http://192.168.0.107:8000/v1", key_env: null, key_state: "not-needed", max_tokens: 2048, price_in_per_m: 0, price_out_per_m: 0 },
-          openai: { kind: "openai", model: "gpt-5-mini", endpoint: "https://api.openai.com/v1", key_env: "OPENAI_API_KEY", key_state: "missing", max_tokens: 2048, price_in_per_m: 0.25, price_out_per_m: 2 },
+          claude: { kind: "claude", model: "claude-sonnet-5-5", endpoint: null, key_env: "ANTHROPIC_API_KEY", key_state: "ok", key_source: "env", max_tokens: 2048, price_in_per_m: 3, price_out_per_m: 15 },
+          vllm: { kind: "vllm", model: "/model", endpoint: "http://192.168.0.107:8000/v1", key_env: null, key_state: "not-needed", key_source: null, max_tokens: 2048, price_in_per_m: 0, price_out_per_m: 0 },
+          openai: { kind: "openai", model: "gpt-5-mini", endpoint: "https://api.openai.com/v1", key_env: "OPENAI_API_KEY", key_state: "missing", key_source: null, max_tokens: 2048, price_in_per_m: 0.25, price_out_per_m: 2 },
         },
       },
       consolidate: {
@@ -548,7 +549,7 @@ export function mockConfig(): ConfigReply {
         active: "vllm",
         shadow: null,
         providers: {
-          vllm: { kind: "vllm", model: "/model", endpoint: "http://192.168.0.107:8000/v1", key_env: null, key_state: "not-needed", max_tokens: 4096, price_in_per_m: 0, price_out_per_m: 0 },
+          vllm: { kind: "vllm", model: "/model", endpoint: "http://192.168.0.107:8000/v1", key_env: null, key_state: "not-needed", key_source: null, max_tokens: 4096, price_in_per_m: 0, price_out_per_m: 0 },
         },
       },
       embed: {
@@ -556,11 +557,54 @@ export function mockConfig(): ConfigReply {
         active: "tei",
         shadow: null,
         providers: {
-          tei: { kind: "tei", model: "BAAI/bge-m3", endpoint: "http://192.168.0.107:8101/v1", key_env: null, key_state: "not-needed", max_tokens: 0, price_in_per_m: 0, price_out_per_m: 0 },
+          tei: { kind: "tei", model: "BAAI/bge-m3", endpoint: "http://192.168.0.107:8101/v1", key_env: null, key_state: "not-needed", key_source: null, max_tokens: 0, price_in_per_m: 0, price_out_per_m: 0 },
         },
       },
     },
   };
+}
+
+// Keys typed on the settings page: which env names, never a value (the mock keeps none).
+const mockKeys = new Set<string>();
+
+/** No key set from the settings page: tests that set one start from the same place. */
+export function resetMockKeys(): void {
+  mockKeys.clear();
+}
+
+export function mockConfig(): ConfigReply {
+  const config = seedConfig();
+  for (const slot of Object.values(config.slots)) {
+    for (const p of Object.values(slot.providers)) {
+      if (p.key_env && mockKeys.has(p.key_env)) Object.assign(p, { key_state: "ok", key_source: "settings" });
+    }
+  }
+  return config;
+}
+
+function mockKeyStatus(name: string): KeyStatus {
+  const p = Object.values(mockConfig().slots)
+    .flatMap((s) => Object.values(s.providers))
+    .find((x) => x.key_env === name);
+  if (!p) throw new ApiError(404, `no provider in providers.yaml reads ${name}`);
+  return { ok: true, env: name, state: p.key_state, source: p.key_source };
+}
+
+/** PUT /api/v1/keys/{env}, as the web gateway answers it. */
+export function mockSetKey(name: string, value: string): KeyStatus {
+  mockKeyStatus(name); // an unknown name is a 404 before anything is kept
+  const key = value.trim(); // the same refusals as mycelium_sdk.keys.clean_key
+  if (!key) throw new ApiError(422, "the key is empty");
+  if (key.length > 512) throw new ApiError(422, "the key is longer than 512 characters");
+  if (!/^[\x21-\x7e]+$/.test(key)) throw new ApiError(422, "the key has a space, a line break or a character no API key has");
+  mockKeys.add(name);
+  return mockKeyStatus(name);
+}
+
+/** DELETE /api/v1/keys/{env}. */
+export function mockRemoveKey(name: string): KeyStatus {
+  if (!mockKeys.delete(name)) throw new ApiError(404, `${name} was not set from the settings page`);
+  return mockKeyStatus(name);
 }
 
 export function mockUsage(): UsageReply {

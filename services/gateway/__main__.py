@@ -1,17 +1,18 @@
 """Entrypoint: python -m gateway. The environment is read and validated by GatewaySettings (settings.py).
 
 Model keys are the exception: providers.yaml names the env var per provider (`key_env`) and the
-gateway reads it when it builds that provider. This is the only place a model key lives.
+gateway reads it when it builds that provider. A key set from the settings page is in the keys file
+(mycelium_sdk.keys) and wins over the environment's. These are the only places a model key lives.
 """
 
 from __future__ import annotations
 
 import asyncio
 import logging
-import os
 import signal
 
 from mycelium_sdk import NatsBus, NatsKV
+from mycelium_sdk.keys import KeyFile
 
 from .schemas import GatewayConfig, KeyState
 from .service import GatewayService
@@ -27,12 +28,12 @@ async def main() -> None:
     bus = NatsBus(s.nats_url, name="gateway")
     await bus.connect()
     kv = await NatsKV(bus.nc, "gateway").open()
-    service = GatewayService(bus, config, kv)
+    service = GatewayService(bus, config, kv, keys=KeyFile(s.keys))
     await service.start()
     for slot_name, slot in config.slots.items():
-        providers = {n: f"{p.kind}/{p.model} key={p.key_state(os.environ)}" for n, p in slot.providers.items()}
+        providers = {n: f"{p.kind}/{p.model} key={p.key_state(service.env)}" for n, p in slot.providers.items()}
         log.info("slot %s: active=%s shadow=%s providers=%s", slot_name, slot.active, slot.shadow, providers)
-        if slot.providers[slot.active].key_state(os.environ) == KeyState.MISSING:
+        if slot.providers[slot.active].key_state(service.env) == KeyState.MISSING:
             log.warning(
                 "slot %s: active provider %r has no key; calls will fail until it is set", slot_name, slot.active
             )
