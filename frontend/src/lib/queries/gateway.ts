@@ -1,12 +1,14 @@
 "use client";
 
 // The model gateway: its slots and providers, and the month's spend. Both re-read once a minute, which
-// is as fast as providers.yaml or the budget can change (a restart). And the one thing here that writes:
-// a model key typed on the settings page.
+// is as fast as providers.yaml or the budget can change (a restart). A provider's model list is asked when
+// its picker opens. Two things here write: who answers a slot and on which model, and a model key typed on
+// the settings page.
 
-import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useMutation, useQueries, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
-import { describeError, fetchConfig, fetchUsage, removeKey, setKey } from "@/lib/api";
+import { describeError, fetchConfig, fetchModels, fetchUsage, removeKey, setGatewayConfig, setKey } from "@/lib/api";
+import type { ConfigChange } from "@/lib/schemas";
 import { queryKeys } from "./keys";
 
 export const GATEWAY_POLL_MS = 60_000;
@@ -20,6 +22,43 @@ export function useGatewayConfig() {
       return r;
     },
     refetchInterval: GATEWAY_POLL_MS,
+  });
+}
+
+/** What every provider of a slot serves, while the slot's dropdown is open: one list per provider, in the order
+ *  given, asked of the vendor now and good for five minutes. A provider that is not asked (no key) stays idle. */
+export function useSlotModels(slot: string, providers: { name: string; ask: boolean }[], open: boolean) {
+  return useQueries({
+    queries: providers.map((p) => ({
+      queryKey: queryKeys.models(slot, p.name),
+      queryFn: async () => {
+        const r = await fetchModels(slot, p.name);
+        if (!r.ok) throw new Error(r.error ?? "the gateway said no");
+        return r;
+      },
+      enabled: open && p.ask,
+      retry: false,
+      staleTime: 5 * 60_000,
+    })),
+  });
+}
+
+/** Change who answers a slot or on which model; the config is replaced by the gateway's answer. */
+export function useSetGatewayConfig() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (change: ConfigChange) => {
+      const r = await setGatewayConfig(change);
+      if (!r.ok) throw new Error(r.error ?? "the gateway said no");
+      return r;
+    },
+    // a poll already on its way could answer after this and put the old choice back: stop it first
+    onMutate: () => qc.cancelQueries({ queryKey: queryKeys.config() }),
+    onSuccess: (config) => qc.setQueryData(queryKeys.config(), config),
+    // a poll that started while this was on its way may land after it with the old choice: read once more
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: queryKeys.config() }); // not awaited: the buttons come back at once
+    },
   });
 }
 

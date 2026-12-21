@@ -1,8 +1,20 @@
-// What the model gateway says about itself: slots, providers and key states (rpc.llm.config), spend (rpc.llm.usage).
+// What the model gateway says about itself: slots, providers and key states (rpc.llm.config), spend (rpc.llm.usage),
+// what a provider's vendor serves (rpc.llm.models); and the one thing it takes: who answers a slot, on which
+// model (rpc.llm.config.set).
 
 import { API, apiFetch } from "./client";
 import { rpc } from "./rpc";
-import { configReplySchema, keyStatusSchema, usageReplySchema, type ConfigReply, type KeyStatus, type UsageReply } from "@/lib/schemas";
+import {
+  configReplySchema,
+  keyStatusSchema,
+  modelsReplySchema,
+  usageReplySchema,
+  type ConfigChange,
+  type ConfigReply,
+  type KeyStatus,
+  type ModelsReply,
+  type UsageReply,
+} from "@/lib/schemas";
 
 export function fetchConfig(): Promise<ConfigReply> {
   return rpc("rpc.llm.config", {}, 5, configReplySchema);
@@ -30,4 +42,14 @@ export function removeKey(env: string): Promise<KeyStatus> {
     parse: { schema: keyStatusSchema, what: "removing a key" },
     mock: async () => (await import("@/lib/mock")).mockRemoveKey(env),
   });
+}
+
+/** Every model the provider's vendor lists, asked now: the gateway makes one call to the vendor. */
+export function fetchModels(slot: string, provider: string): Promise<ModelsReply> {
+  return rpc("rpc.llm.models", { slot, provider }, 25, modelsReplySchema);
+}
+
+/** Make a provider the active one, or give one another model. The gateway keeps the choice across restarts. */
+export function setGatewayConfig(change: ConfigChange): Promise<ConfigReply> {
+  return rpc("rpc.llm.config.set", { ...change }, 10, configReplySchema);
 }

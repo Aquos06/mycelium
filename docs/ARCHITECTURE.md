@@ -966,8 +966,9 @@ is left out, never the reply. The app has Home (the live bus, what needs you, wh
 Chat (a thread with Main, its plan under each reply, `out.ask` as a card), Modules and a module page
 (its data as its views show it, refreshed every minute and when the module says something on the bus; manifest
 wiring, ask it directly, logs, pause and rebuild), Settings (slots and providers from
-`rpc.llm.config`, key states, the builder's coders and the default one, chosen there, and the environment,
-read-only), the Voice screen as a placeholder until a
+`rpc.llm.config`, with who answers a slot and on which of its vendor's models chosen there
+(`rpc.llm.models`, `rpc.llm.config.set`), key states, the builder's coders and the default one, chosen there,
+and the environment, read-only), the Voice screen as a placeholder until a
 `sense.voice` bridge exists, and Login. Tests: a unit test per helper and per gateway function, an
 integration test per endpoint and per screen, Playwright e2e at two viewports in mock mode, and a
 design-laws test that enforces the layout. Open: inbox of past asks, module panels from the manifest,
@@ -1044,7 +1045,7 @@ services/gateway/
                     openai_compat (the generic /v1/chat/completions client; converts the wire shape both
                     ways), openai, ollama, vllm (its quirks each); build_provider picks by kind
   service.py        the bus handlers: budget check -> call -> cost -> trace -> shadow
-  providers.yaml    the seed config; a settings page edits the same models later over rpc.llm.config.*
+  providers.yaml    the seed config; Settings lays its choices over it (rpc.llm.config.set, kept in KV)
 ```
 
 Rules:
@@ -1060,6 +1061,13 @@ Rules:
   settings page (`PUT /api/v1/keys/{env}`; the web gateway writes the file on a volume the two share and tells
   the gateway to read it again with an empty `rpc.llm.keys.reload`). A key from the page wins over `.env`. No key
   is ever on the bus or in a reply, and no module and no generated code ever sees one.
+- `providers.yaml` is the seed. Settings changes two things per slot over `rpc.llm.config.set`: which
+  provider is active, and which model a provider serves, picked from the vendor's own list
+  (`rpc.llm.models`: Anthropic's Models API, `GET /models` on every OpenAI-shaped server). The choice is
+  kept in the gateway's KV (`config/choices`) and laid over the seed at start; choosing the seed's value
+  again removes it. A chosen model's price comes from the vendor's list where it has one, else
+  `gateway/prices.py`; one nobody lists is counted at 0 and marked so in Settings. An embed slot takes no
+  choice: the index holds one model's vectors.
 
 ---
 

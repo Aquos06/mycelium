@@ -53,7 +53,7 @@ export const CORE: CoreService[] = [
     need: "Core service: keys never leave it.",
     listens: ["rpc.llm.*"],
     emits: ["trace.llm"],
-    answers: ["llm.complete", "llm.usage", "llm.config"],
+    answers: ["llm.complete", "llm.usage", "llm.config", "llm.config.set", "llm.models"],
     probe: "rpc.llm.usage",
   },
   {

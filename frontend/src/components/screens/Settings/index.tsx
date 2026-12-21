@@ -1,8 +1,8 @@
 "use client";
 
-// Settings: the model slots and their providers as the gateway loaded them, the keys' states, the builder's
-// coders, and the environment every service reads. The default coder is the one thing chosen here; the rest
-// is read-only, seeded by providers.yaml and .env.
+// Settings: the model slots and their providers as the gateway holds them, the keys' states, the builder's
+// coders, and the environment every service reads. Chosen here: who answers a model slot and on which model,
+// and the default coder. The rest is read-only, seeded by providers.yaml and .env.
 
 import Link from "next/link";
 import { ROUTES, type SettingsTab } from "@/lib/nav";

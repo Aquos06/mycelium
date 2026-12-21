@@ -18,8 +18,8 @@ planner:
   claude:
     kind: claude
     model: claude-sonnet-5-5
-    price_in_per_m: 3.0
-    price_out_per_m: 15.0
+    price_in_per_m: 2.0
+    price_out_per_m: 10.0
   openai:
     kind: openai            # OPENAI_API_KEY
     model: gpt-5-mini
@@ -40,8 +40,8 @@ consolidate:                # memory's nightly job: one structured call per day,
     kind: claude
     model: claude-haiku-5-5
     max_tokens: 4096
-    price_in_per_m: 1.0
-    price_out_per_m: 5.0
+    price_in_per_m: 0.1
+    price_out_per_m: 0.5
   ollama:
     kind: ollama
     model: qwen2.5:14b
@@ -67,8 +67,8 @@ coder:                      # the builder's own coder (BUILDER_CODER=mycelium): 
     kind: claude
     model: claude-sonnet-5-5
     max_tokens: 12288
-    price_in_per_m: 3.0
-    price_out_per_m: 15.0
+    price_in_per_m: 2.0
+    price_out_per_m: 10.0
   openai:
     kind: openai
     model: gpt-5-mini
@@ -116,6 +116,6 @@ decide:                     # memory's decide step (rpc.llm.decide): which candi
   claude:
     kind: claude
     model: claude-haiku-5-5
-    price_in_per_m: 1.0
-    price_out_per_m: 5.0
+    price_in_per_m: 0.1
+    price_out_per_m: 0.5
     floor: 0.5

@@ -1062,3 +1062,286 @@ async def test_claude_provider_streams_through_the_sdk_helper_when_given_a_sink(
     assert client.messages.kwargs is None  # create() was not used
     await p.complete(CompletionRequest(messages=[{"role": "user", "content": "x"}]))
     assert client.messages.kwargs is not None  # without a sink: create(), as before
+
+
+# ---- the vendor's model list, and a choice made in Settings ---------------------------------------------
+
+
+def test_openai_models_reads_what_each_vendor_adds_newest_first():
+    from gateway.providers.openai_compat import parse_openai_models
+
+    models = parse_openai_models(
+        {
+            "data": [
+                {"id": "old", "created": 1_700_000_000},
+                {
+                    "id": "anthropic/claude-opus-5-5",
+                    "created": 1_780_000_000,
+                    "name": "Claude Opus 5.5",
+                    "context_length": 1_000_000,
+                    "pricing": {"prompt": "0.000004", "completion": "0.00002"},
+                },
+                {"id": "/model", "max_model_len": 32768},
+                {"object": "model"},
+            ]
+        }
+    )
+    assert [m.id for m in models] == ["anthropic/claude-opus-5-5", "old", "/model"]
+    top = models[0]
+    assert top.name == "Claude Opus 5.5" and top.context == 1_000_000 and top.created.startswith("2026-")
+    assert top.price_in_per_m == 4.0 and top.price_out_per_m == 20.0
+    assert models[1].price_in_per_m is None and models[2].context == 32768 and models[2].created is None
+
+
+async def test_openai_compat_lists_models_with_its_key_and_claude_through_the_sdk():
+    seen = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["url"], seen["auth"] = str(request.url), request.headers.get("authorization")
+        return httpx.Response(200, json={"data": [{"id": "gpt-5-mini", "created": 2}, {"id": "gpt-5", "created": 3}]})
+
+    http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    p = OpenAIProvider("openai", "gpt-5-mini", endpoint="https://api.openai.com/v1", api_key="k", http=http)
+    assert [m.id for m in await p.models()] == ["gpt-5", "gpt-5-mini"]
+    assert seen == {"url": "https://api.openai.com/v1/models", "auth": "Bearer k"}
+    with pytest.raises(ProviderError, match="no API key"):
+        await OpenAIProvider("openai", "m", endpoint="https://x/v1", require_key=True, http=http).models()
+
+    class Models:
+        def list(self):
+            async def pages():
+                yield SimpleNamespace(
+                    id="claude-opus-5-5",
+                    display_name="Claude Opus 5.5",
+                    created_at=datetime(2026, 9, 1, tzinfo=UTC),
+                    max_input_tokens=1_000_000,
+                )
+                yield SimpleNamespace(id="claude-next-9", display_name="Claude Next", created_at=None)
+
+            return pages()
+
+    claude = ClaudeProvider("claude", "claude-sonnet-5-5", api_key="k", client=SimpleNamespace(models=Models()))
+    opus, unknown = await claude.models()
+    assert opus.name == "Claude Opus 5.5" and opus.context == 1_000_000 and opus.created.startswith("2026-09-01")
+    assert (opus.price_in_per_m, opus.price_out_per_m) == (4.0, 20.0)  # prices.py: the Models API lists none
+    assert unknown.price_in_per_m is None and unknown.context is None
+
+
+def test_known_price_takes_a_dated_id_to_its_family_and_never_guesses():
+    from gateway.prices import known_price
+
+    assert known_price("claude", "claude-haiku-4-5-20251001") == (1.0, 5.0)
+    assert known_price("claude", "claude-opus-5-5") == (4.0, 20.0) != known_price("claude", "claude-opus-5")
+    assert known_price("claude", "claude-opus-9") is None and known_price("openai", "claude-opus-5-5") is None
+    assert known_price("claude", "claude-opus-5-6") is None and known_price("claude", "claude-fable-5-3") is None
+
+
+class ListingProvider(ScriptedProvider):
+    def __init__(self, name, model, listed):
+        super().__init__(name, model, [])
+        self.listed = listed
+
+    async def models(self):
+        if isinstance(self.listed, Exception):
+            raise self.listed
+        return self.listed
+
+
+async def _choosing_service(kv=None, listed=None):
+    from gateway.schemas import ModelInfo
+
+    built = []
+
+    def build(name, cfg, env, task):
+        built.append((name, cfg.model))
+        return ListingProvider(name, cfg.model, [])
+
+    if listed is None:
+        listed = [ModelInfo(id="claude-opus-5-5", name="Claude Opus 5.5"), ModelInfo(id="claude-next-9")]
+    providers = {
+        ("planner", "claude"): ListingProvider("claude", "claude-sonnet-5-5", listed),
+        ("planner", "local"): ScriptedProvider("local", "qwen", []),
+    }
+    bus = InMemoryBus()
+    env = {"ANTHROPIC_API_KEY": "k"}
+    svc = GatewayService(bus, _config(), kv or InMemoryKV(), providers=providers, env=env, build=build)
+    await svc.start()
+    return svc, bus, built
+
+
+async def test_rpc_llm_models_asks_the_vendor_and_keeps_the_current_model_in_the_list():
+    svc, bus, _ = await _choosing_service()
+    reply = await bus.request("rpc.llm.models", {"slot": "planner", "provider": "claude"})
+    assert reply["ok"] and reply["listed"] and reply["current"] == "claude-sonnet-5-5"
+    assert [m["id"] for m in reply["models"]][:2] == ["claude-sonnet-5-5", "claude-opus-5-5"]  # current first: unlisted
+    bare = await bus.request("rpc.llm.models", {"slot": "planner", "provider": "local"})  # no list to ask
+    assert bare["ok"] and not bare["listed"] and [m["id"] for m in bare["models"]] == ["qwen"]
+    bad = await bus.request("rpc.llm.models", {"slot": "planner", "provider": "nope"})
+    assert not bad["ok"] and "no provider 'nope'" in bad["error"]
+
+    down, bus2, _ = await _choosing_service(listed=ProviderError("claude: AuthenticationError: bad key"))
+    failed = await bus2.request("rpc.llm.models", {"slot": "planner", "provider": "claude"})
+    assert not failed["ok"] and "bad key" in failed["error"]
+
+
+async def test_rpc_llm_config_set_changes_who_answers_and_on_which_model_and_survives_a_restart():
+    kv = InMemoryKV()
+    svc, bus, built = await _choosing_service(kv)
+    reply = await bus.request(
+        "rpc.llm.config.set", {"slot": "planner", "provider": "claude", "model": "claude-opus-5-5"}
+    )
+    claude = reply["slots"]["planner"]["providers"]["claude"]
+    assert reply["ok"] and claude["model"] == "claude-opus-5-5" and claude["seed_model"] == "claude-sonnet-5-5"
+    assert (claude["price_in_per_m"], claude["price_out_per_m"], claude["price_known"]) == (4.0, 20.0, True)
+    assert built == [("claude", "claude-opus-5-5")] and svc.providers[("planner", "claude")].model == "claude-opus-5-5"
+
+    reply = await bus.request("rpc.llm.config.set", {"slot": "planner", "active": "local"})
+    assert reply["slots"]["planner"]["active"] == "local" and reply["slots"]["planner"]["seed_active"] == "claude"
+    svc.providers[("planner", "local")].results = [_result()]
+    done = await bus.request("rpc.llm.complete", {"messages": [{"role": "user", "content": "hi"}]})
+    assert done["ok"] and done["provider"] == "local"
+
+    again, bus2, built2 = await _choosing_service(kv)  # a restart: the seed again, then what was chosen
+    planner = (await again.describe({})).slots["planner"]
+    assert planner.active == "local" and planner.providers["claude"].model == "claude-opus-5-5"
+    assert built2 == [("claude", "claude-opus-5-5")]
+
+    await bus2.request("rpc.llm.config.set", {"slot": "planner", "active": "claude"})  # back to the seed: nothing kept
+    await bus2.request("rpc.llm.config.set", {"slot": "planner", "provider": "claude", "model": "claude-sonnet-5-5"})
+    assert await kv.get("config/choices") == {"slots": {}}
+    assert (await again.describe({})).slots["planner"].providers["claude"].price_in_per_m == 3.0
+
+
+async def test_rpc_llm_config_set_says_when_a_price_is_not_known_and_refuses_what_cannot_be():
+    svc, bus, _ = await _choosing_service()
+    reply = await bus.request("rpc.llm.config.set", {"slot": "planner", "provider": "claude", "model": "claude-next-9"})
+    claude = reply["slots"]["planner"]["providers"]["claude"]
+    assert claude["price_known"] is False and claude["price_in_per_m"] == 0.0
+
+    for change, why in (
+        ({"slot": "planner"}, "nothing to change"),
+        ({"slot": "planner", "model": "x"}, "both"),
+        ({"slot": "nope", "active": "claude"}, "unknown slot"),
+        ({"slot": "planner", "active": "nope"}, "no provider 'nope'"),
+        ({"slot": "planner", "provider": "claude", "model": "whisper-1"}, "does not list"),
+    ):
+        bad = await bus.request("rpc.llm.config.set", change)
+        assert not bad["ok"] and why in bad["error"], bad
+
+    shadowed = GatewayService(InMemoryBus(), _config(shadow="local"), InMemoryKV(), providers=svc.providers, env={})
+    with pytest.raises(ValueError, match="shadows"):
+        await shadowed.set_config({"slot": "planner", "active": "local"})
+
+
+async def test_an_embed_slot_takes_no_choice():
+    cfg = GatewayConfig.model_validate(
+        {
+            "embed": {
+                "task": "embed",
+                "active": "tei",
+                "tei": {"kind": "tei", "model": "BAAI/bge-m3", "dimensions": 1024},
+            }
+        }
+    )
+    bus = InMemoryBus()
+    svc = GatewayService(bus, cfg, InMemoryKV(), env={})
+    await svc.start()
+    bad = await bus.request("rpc.llm.config.set", {"slot": "embed", "provider": "tei", "model": "other"})
+    assert not bad["ok"] and "one model" in bad["error"]
+    assert (await svc.describe({})).slots["embed"].locked
+    listed = await bus.request("rpc.llm.models", {"slot": "embed", "provider": "tei"})
+    assert listed["ok"] and not listed["listed"] and [m["id"] for m in listed["models"]] == ["BAAI/bge-m3"]
+
+
+def test_openai_models_takes_no_price_from_a_marker_and_no_date_from_nonsense():
+    from gateway.providers.openai_compat import parse_openai_models
+
+    ms, auto = parse_openai_models(
+        {
+            "data": [
+                {"id": "openrouter/auto", "created": 5, "pricing": {"prompt": "-1", "completion": "nan"}},
+                {"id": "ms", "created": 1_780_000_000_000_000},
+            ]
+        }
+    )
+    assert ms.id == "ms" and ms.created is None
+    assert auto.price_in_per_m is None and auto.price_out_per_m is None
+
+
+async def test_a_change_that_cannot_be_stored_changes_nothing():
+    class DownKV(InMemoryKV):
+        async def put(self, key, value):
+            raise RuntimeError("kv is down")
+
+    svc, bus, _ = await _choosing_service(DownKV())
+    bad = await bus.request("rpc.llm.config.set", {"slot": "planner", "provider": "claude", "model": "claude-opus-5-5"})
+    assert not bad["ok"] and "kv is down" in bad["error"]
+    bad = await bus.request("rpc.llm.config.set", {"slot": "planner", "active": "local"})
+    assert not bad["ok"]
+    planner = (await svc.describe({})).slots["planner"]
+    assert planner.active == "claude" and planner.providers["claude"].model == "claude-sonnet-5-5"
+    assert svc.providers[("planner", "claude")].model == "claude-sonnet-5-5" and not svc.choices.slots
+
+
+async def test_a_provider_without_its_key_is_not_made_active_and_a_stored_price_is_learned_later():
+    cfg = GatewayConfig.model_validate(
+        {
+            "planner": {
+                "active": "local",
+                "local": {"kind": "ollama", "model": "qwen"},
+                "claude": {"model": "claude-sonnet-5-5"},
+            }
+        }
+    )
+    kv = InMemoryKV()
+    await kv.put(
+        "config/choices",
+        {"slots": {"planner": {"active": "claude", "models": {"claude": {"model": "claude-opus-5-5"}}}}},
+    )
+    bus = InMemoryBus()
+    svc = GatewayService(bus, cfg, kv, env={}, build=lambda n, c, e, t: ScriptedProvider(n, c.model, []))
+    await svc.start()
+    planner = (await svc.describe({})).slots["planner"]
+    assert planner.active == "local"  # chosen once, but its key is gone: stay on what can answer
+    claude = planner.providers["claude"]
+    assert claude.model == "claude-opus-5-5" and claude.price_known and claude.price_in_per_m == 4.0
+    bad = await bus.request("rpc.llm.config.set", {"slot": "planner", "active": "claude"})
+    assert not bad["ok"] and "ANTHROPIC_API_KEY" in bad["error"]
+
+
+async def test_a_call_out_while_the_slot_is_switched_is_traced_under_who_answered_it():
+    svc, bus, _ = await _choosing_service()
+    gate = asyncio.Event()
+
+    class Slow(ScriptedProvider):
+        async def complete(self, req):
+            await gate.wait()
+            return _result()
+
+    svc.providers[("planner", "claude")] = Slow("claude", "claude-sonnet-5-5", [])
+    call = asyncio.create_task(bus.request("rpc.llm.complete", {"messages": [{"role": "user", "content": "hi"}]}))
+    await asyncio.sleep(0.01)
+    assert (await bus.request("rpc.llm.config.set", {"slot": "planner", "active": "local"}))["ok"]
+    gate.set()
+    assert (await call)["provider"] == "claude"
+    assert bus.events("trace.llm")[0][1]["provider"] == "claude"
+
+
+async def test_a_local_box_keeps_the_price_its_seed_gave_it_and_a_new_model_keeps_the_open_client():
+    cfg = GatewayConfig.model_validate(
+        {
+            "planner": {
+                "active": "gpu",
+                "gpu": {"kind": "vllm", "model": "a", "price_in_per_m": 1.0, "price_out_per_m": 2.0},
+            }
+        }
+    )
+    bus = InMemoryBus()
+    svc = GatewayService(bus, cfg, InMemoryKV(), env={})
+    await svc.start()
+    http = svc.providers[("planner", "gpu")]._http = object()
+    svc._listed[("planner", "gpu")] = {}
+    reply = await bus.request("rpc.llm.config.set", {"slot": "planner", "provider": "gpu", "model": "b"})
+    gpu = reply["slots"]["planner"]["providers"]["gpu"]
+    assert (gpu["model"], gpu["price_in_per_m"], gpu["price_out_per_m"], gpu["price_known"]) == ("b", 1.0, 2.0, True)
+    assert svc.providers[("planner", "gpu")].model == "b" and svc.providers[("planner", "gpu")]._http is http

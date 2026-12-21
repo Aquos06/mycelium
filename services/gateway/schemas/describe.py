@@ -26,12 +26,16 @@ class ProviderInfo(BaseModel):
     max_tokens: int
     price_in_per_m: float
     price_out_per_m: float
+    price_known: bool = True  # false: a model chosen in Settings whose price nobody listed; its spend counts as 0
+    seed_model: str = ""  # what providers.yaml says; differs from `model` after a choice in Settings
 
 
 class SlotInfo(BaseModel):
     task: str = "complete"
     active: str
     shadow: str | None = None
+    seed_active: str = ""  # what providers.yaml / <SLOT>_PROVIDER says
+    locked: str | None = None  # why this slot cannot be changed from Settings, when it cannot
     providers: dict[str, ProviderInfo] = Field(default_factory=dict)
 
 

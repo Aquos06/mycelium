@@ -102,6 +102,10 @@ class ToolDecideProvider:
         self.inner = inner
         self.model = model
 
+    async def models(self) -> list[Any]:
+        """The chat model's vendor list: a decide slot on a chat model can take any of them."""
+        return await self.inner.models()  # type: ignore[attr-defined]
+
     async def decide(self, req: DecideRequest) -> DecideResult:
         prompt = decide_prompt(req)
         call = CompletionRequest(

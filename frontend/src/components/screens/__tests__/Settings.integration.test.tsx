@@ -11,7 +11,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { Settings } from "@/components/screens/Settings";
-import { mockBus, resetMockCoders, resetMockKeys } from "@/lib/mock";
+import { mockBus, resetMockCoders, resetMockGateway, resetMockKeys } from "@/lib/mock";
 import { renderScreen } from "./support";
 
 describe("Settings → Builder", () => {
@@ -98,5 +98,62 @@ describe("Settings → API keys", () => {
     expect(await within(row("OPENAI_API_KEY")).findByRole("alert")).toHaveTextContent("no API key has");
     expect(row("OPENAI_API_KEY")).toHaveTextContent("not set");
     expect(field).toHaveValue("two words");
+  });
+});
+
+describe("Settings → Models", () => {
+  afterEach(resetMockGateway); // a test that chooses leaves the next one at the seed again
+
+  const open = async (slot: string) => {
+    await userEvent.click(await screen.findByRole("button", { name: `Model for ${slot}` }));
+    return screen.findByRole("dialog", { name: `Models for ${slot}` });
+  };
+
+  it("each slot's dropdown shows what answers now, and a fixed slot has none", async () => {
+    renderScreen(<Settings tab="models" />, mockBus.all());
+    const trigger = await screen.findByRole("button", { name: "Model for Planner" });
+    expect(trigger).toHaveTextContent("claude-sonnet-5-5");
+    expect(screen.getByRole("region", { name: "Planner" })).toHaveTextContent("ANTHROPIC_API_KEY set");
+    const embed = screen.getByRole("region", { name: "Embeddings" });
+    expect(within(embed).queryByRole("button")).not.toBeInTheDocument();
+    expect(embed).toHaveTextContent("BAAI/bge-m3");
+    expect(embed).toHaveTextContent("one model");
+  });
+
+  it("lists every provider's models, grouped, and says which cannot be picked", async () => {
+    renderScreen(<Settings tab="models" />, mockBus.all());
+    const list = await open("Planner");
+    const claude = within(list).getByRole("group", { name: "claude models" });
+    expect(await within(claude).findByText("7 models")).toBeInTheDocument();
+    expect(within(claude).getByRole("button", { name: "claude-sonnet-5-5 on claude" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(claude).getByRole("button", { name: "claude-opus-5-5 on claude" })).toHaveTextContent("1M context · $4 in · $20 out / M · 2026-09-02");
+    const openai = within(list).getByRole("group", { name: "openai models" });
+    expect(openai).toHaveTextContent("OPENAI_API_KEY missing");
+    expect(within(openai).getByRole("button", { name: "gpt-5-mini on openai" })).toBeDisabled();
+    const vllm = within(list).getByRole("group", { name: "vllm models" });
+    expect(vllm).toHaveTextContent("shadow");
+    expect(within(vllm).getByRole("button", { name: "/model on vllm" })).toBeDisabled();
+  });
+
+  it("a pick makes that provider answer on that model", async () => {
+    renderScreen(<Settings tab="models" />, mockBus.all());
+    const list = await open("Consolidation");
+    await userEvent.click(await within(list).findByRole("button", { name: "claude-opus-5-5 on claude" }));
+    const slot = screen.getByRole("region", { name: "Consolidation" });
+    expect(await within(slot).findByText(/seed claude-haiku-5-5/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Model for Consolidation" })).toHaveTextContent("claude-opus-5-5");
+    expect(slot).toHaveTextContent("$4 in · $20 out / M");
+    expect(slot).toHaveTextContent("The seed's provider is vllm.");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument(); // the dropdown closed
+  });
+
+  it("the filter narrows every group, and a model with no known price says so once picked", async () => {
+    renderScreen(<Settings tab="models" />, mockBus.all());
+    const list = await open("Planner");
+    await within(list).findByRole("button", { name: "claude-opus-5-5 on claude" });
+    await userEvent.type(within(list).getByRole("searchbox"), "preview");
+    expect(within(list).queryByRole("button", { name: "claude-opus-5-5 on claude" })).not.toBeInTheDocument();
+    await userEvent.click(within(list).getByRole("button", { name: "claude-preview-x on claude" }));
+    expect(await within(screen.getByRole("region", { name: "Planner" })).findByText("price not known · not counted")).toBeInTheDocument();
   });
 });

@@ -20,7 +20,7 @@ Requests (request/reply, NOT stored in the stream so JetStream never answers the
     rpc.mod.<module>.<action>   ask a module something
     rpc.memory.<action>         memory service: remember, lookup, recall, reindex; notes, note, summaries, summary
                                 (browsing); fix, forget, edit, merge, delete (by hand, each then says sys.memory.edited)
-    rpc.llm.<action>            model gateway: complete, usage
+    rpc.llm.<action>            model gateway: complete, embed, decide, usage, config, config.set, models
 """
 
 EVENT_PREFIXES = ("sense.", "brain.", "mod.", "sys.", "build.", "out.", "trace.")

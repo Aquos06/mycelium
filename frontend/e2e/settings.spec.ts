@@ -8,9 +8,20 @@ test.describe("settings", () => {
     await expect(page).toHaveURL(/\/settings\/models$/);
     const planner = page.getByRole("region", { name: "Planner" });
     await expect(planner.getByText("claude-sonnet-5-5")).toBeVisible();
-    await expect(planner.getByText("active", { exact: true })).toBeVisible();
-    await expect(planner.getByText("shadow", { exact: true })).toBeVisible();
+    await expect(planner).toContainText("vllm (/model) shadows claude");
     await expect(page.getByLabel("Monthly budget")).toContainText("$4.37");
+  });
+
+  test("models: one dropdown per slot lists every provider's models, and a pick switches both", async ({ page }) => {
+    await page.goto("/settings/models");
+    await page.getByRole("button", { name: "Model for Consolidation" }).click();
+    const list = page.getByRole("dialog", { name: "Models for Consolidation" });
+    await expect(list.getByRole("group", { name: "claude models" }).getByRole("button")).toHaveCount(7);
+    await list.getByRole("searchbox").fill("opus-5-5");
+    await list.getByRole("button", { name: "claude-opus-5-5 on claude" }).click();
+    const slot = page.getByRole("region", { name: "Consolidation" });
+    await expect(page.getByRole("button", { name: "Model for Consolidation" })).toContainText("claude-opus-5-5");
+    await expect(slot).toContainText("seed claude-haiku-5-5");
   });
 
   test("keys says which are set, never a value, and one can be set and removed here", async ({ page }) => {

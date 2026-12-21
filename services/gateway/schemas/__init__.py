@@ -7,6 +7,7 @@ decide.py       rpc.llm.decide: a question and candidates in, a score per candid
 completion.py   rpc.llm.complete: CompletionRequest in, CompletionResult from a provider, CompletionReply out
 usage.py        the monthly spend counter in KV and the rpc.llm.usage reply
 describe.py     rpc.llm.config: the loaded slots and providers with key states, for the settings page
+models.py       rpc.llm.models and rpc.llm.config.set: a vendor's model list, and the choices kept over the seed
 trace.py        what goes on trace.llm and trace.llm.shadow
 """
 
@@ -16,6 +17,7 @@ from .decide import Candidate, DecideReply, DecideRequest, DecideResult, Score, 
 from .describe import ConfigReply, KeySource, ProviderInfo, SlotInfo
 from .embedding import EmbedReply, EmbedRequest, EmbedResult
 from .kinds import KINDS, KindInfo, Protocol, ProviderKind
+from .models import Choices, ConfigChange, ModelChoice, ModelInfo, ModelsReply, ModelsRequest, SlotChoice
 from .trace import LlmTrace, ShadowResult, ShadowSide, ShadowTrace
 from .usage import UsageRecord, UsageReply
 
@@ -44,6 +46,13 @@ __all__ = [
     "KeySource",
     "ProviderInfo",
     "SlotInfo",
+    "Choices",
+    "ConfigChange",
+    "ModelChoice",
+    "ModelInfo",
+    "ModelsReply",
+    "ModelsRequest",
+    "SlotChoice",
     "KINDS",
     "KindInfo",
     "Protocol",
