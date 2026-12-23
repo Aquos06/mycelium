@@ -48,6 +48,19 @@ class SupervisorSettings(ServiceSettings):
         validation_alias="AGENTS_DIR",
         description="the coding agents: agents.yaml and an image folder per agent",
     )
+    keys: Path = Field(
+        default=Path("/srv/keys/keys.json"),
+        validation_alias="SUPERVISOR_KEYS",
+        description=(
+            "keys set from the settings page (mycelium_sdk.keys), read for the coding agents' model; "
+            "no file there is no keys, and the environment's are used"
+        ),
+    )
+    coder_slot: str = Field(
+        default="coder",
+        validation_alias="CODER_SLOT",
+        description="the gateway slot whose provider and model the coding agents run on (Settings → Models)",
+    )
     agent_timeout: float = Field(
         default=3600.0, gt=0, validation_alias="AGENT_TIMEOUT", description="seconds one agent run may take, at most"
     )

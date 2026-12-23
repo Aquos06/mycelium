@@ -146,10 +146,53 @@ class AgentRecipe(BaseModel):
     """One coding agent in agent_images/agents.yaml: how its container is set up (its image: agent_images/<name>/)."""
 
     description: str
+    label: str = ""  # its name in a sentence ("Claude Code"); the recipe's key when empty
+    # the wires it can talk to a model on (anthropic, openai). Its model is then the gateway's coder slot, the one
+    # Settings → Models chooses: MODEL_PROTOCOL, MODEL_NAME, MODEL_ENDPOINT and MODEL_KEY. Empty: it takes none.
+    speaks: list[str] = Field(default_factory=list)
+    kinds: list[str] = Field(
+        default_factory=list
+    )  # the only provider kinds it runs on (kinds.py); empty: any it speaks
+    not_kinds: list[str] = Field(default_factory=list)  # kinds it speaks the wire of and still fails on
+    claude_proxy: bool = True  # False: it cannot reach Claude through a proxy (the claude provider's `endpoint`)
     env: dict[str, str] = Field(default_factory=dict)  # the agent's variable -> the supervisor's variable
     needs: list[str] = Field(default_factory=list)  # supervisor variables that must be set for it to run
     memory_mb: int = Field(default=2048, ge=256, le=16384)
     cpus: float = Field(default=2.0, gt=0, le=16)
+
+
+class CoderProvider(BaseModel):
+    """One provider of the gateway's coder slot, as rpc.llm.config describes it. The key itself is never in it."""
+
+    kind: str
+    protocol: str  # anthropic | openai
+    model: str
+    endpoint: str | None = None
+    key_env: str | None = None
+    key_state: str = "not-needed"  # ok | missing | not-needed
+    extras: bool = False  # needs headers or request fields only the gateway sends
+
+
+class CoderSlot(BaseModel):
+    active: str
+    providers: dict[str, CoderProvider] = Field(default_factory=dict)
+
+
+class GatewaySlots(BaseModel):
+    """rpc.llm.config, as far as the supervisor reads it."""
+
+    slots: dict[str, CoderSlot] = Field(default_factory=dict)
+
+
+class AgentModel(BaseModel):
+    """The model one agent run talks to: the coder slot's active provider, with its key from the supervisor's own
+    environment or the keys file. Built for one run and never sent anywhere."""
+
+    provider: str
+    protocol: str
+    model: str
+    endpoint: str | None = None
+    key: str | None = None
 
 
 class AgentInfo(BaseModel):

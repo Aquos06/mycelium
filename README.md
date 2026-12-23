@@ -83,8 +83,9 @@ Any other vendor is a `kind` (`openai`, `openrouter`, `groq`, `deepseek`, `mistr
 or `openai_compat` with an `endpoint`) plus its key in `.env`.
 
 Grow a module from a spec. Our coder uses the gateway's `coder` slot (`CODER_PROVIDER`, vLLM by default,
-which needs `--max-model-len 32768`); a coding agent can write it instead (`opencode`, `codex`, `aider` on
-`AGENT_ENDPOINT`, `claude_code` with `ANTHROPIC_API_KEY`). The build verifies, commits into `grown/` and
+which needs `--max-model-len 32768`); a coding agent can write it instead (`opencode`, `codex`, `aider`,
+`claude_code`), on that same slot: the model chosen in Settings → Models is the model of whichever coder
+writes. The build verifies, commits into `grown/` and
 deploys on its own:
 
 ```bash

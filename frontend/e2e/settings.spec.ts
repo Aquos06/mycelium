@@ -8,15 +8,33 @@ test.describe("settings", () => {
     await expect(page).toHaveURL(/\/settings\/models$/);
     const planner = page.getByRole("region", { name: "Planner" });
     await expect(planner.getByText("claude-sonnet-5-5")).toBeVisible();
-    await expect(planner.getByText("active", { exact: true })).toBeVisible();
-    await expect(planner.getByText("shadow", { exact: true })).toBeVisible();
+    await expect(planner).toContainText("vllm (/model) shadows claude");
     await expect(page.getByLabel("Monthly budget")).toContainText("$4.37");
   });
 
-  test("keys says which are set, never a value", async ({ page }) => {
+  test("models: one dropdown per slot lists every provider's models, and a pick switches both", async ({ page }) => {
+    await page.goto("/settings/models");
+    await page.getByRole("button", { name: "Model for Consolidation" }).click();
+    const list = page.getByRole("dialog", { name: "Models for Consolidation" });
+    await expect(list.getByRole("group", { name: "claude models" }).getByRole("button")).toHaveCount(7);
+    await list.getByRole("searchbox").fill("opus-5-5");
+    await list.getByRole("button", { name: "claude-opus-5-5 on claude" }).click();
+    const slot = page.getByRole("region", { name: "Consolidation" });
+    await expect(page.getByRole("button", { name: "Model for Consolidation" })).toContainText("claude-opus-5-5");
+    await expect(slot).toContainText("seed claude-haiku-5-5");
+  });
+
+  test("keys says which are set, never a value, and one can be set and removed here", async ({ page }) => {
     await page.goto("/settings/keys");
-    await expect(page.locator("[data-key=ANTHROPIC_API_KEY]")).toContainText("set");
-    await expect(page.locator("[data-key=OPENAI_API_KEY]")).toContainText("not set");
+    await expect(page.locator("[data-key=ANTHROPIC_API_KEY]")).toContainText("set in .env");
+    const openai = page.locator("[data-key=OPENAI_API_KEY]");
+    await expect(openai).toContainText("not set");
+    await openai.getByLabel("OPENAI_API_KEY key").fill("sk-test-123");
+    await openai.getByRole("button", { name: "Save" }).click();
+    await expect(openai).toContainText("set here");
+    await expect(openai.getByLabel("OPENAI_API_KEY key")).toHaveValue("");
+    await openai.getByRole("button", { name: "Remove OPENAI_API_KEY" }).click();
+    await expect(openai).toContainText("not set");
   });
 
   test("the tabs navigate and this app's tab reads the gateway", async ({ page }) => {
@@ -32,7 +50,7 @@ test.describe("settings", () => {
     await page.goto("/settings/builder");
     const coders = page.getByRole("region", { name: "Coders" });
     await expect(coders.locator("[data-coder=mycelium]")).toContainText("default");
-    await expect(coders.locator("[data-coder=claude_code]")).toContainText("set ANTHROPIC_API_KEY for the supervisor");
+    await expect(coders.locator("[data-coder=claude_code]")).toContainText("Claude Code runs on Claude only");
     await coders.getByRole("button", { name: "Use aider" }).click();
     await expect(coders.locator("[data-coder=aider]")).toContainText("default");
     await expect(coders.locator("[data-coder=mycelium]").getByRole("button", { name: "Use mycelium" })).toBeVisible();

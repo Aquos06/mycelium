@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..schemas import CompletionRequest, CompletionResult, ToolCall, Usage
+from ..prices import known_price
+from ..schemas import CompletionRequest, CompletionResult, ModelInfo, ProviderKind, ToolCall, Usage
 from .base import ProviderError, StreamSink
 
 
@@ -59,6 +60,28 @@ class ClaudeProvider:
                 kwargs["base_url"] = self.base_url
             self._client = AsyncAnthropic(**kwargs)
         return self._client
+
+    async def models(self) -> list[ModelInfo]:
+        """Every model this key can call (GET /v1/models, the SDK pages through it), newest first as listed."""
+        client = self._get_client()
+        out: list[ModelInfo] = []
+        try:
+            async for m in client.models.list():
+                created = getattr(m, "created_at", None)
+                price = known_price(ProviderKind.CLAUDE, m.id)
+                out.append(
+                    ModelInfo(
+                        id=m.id,
+                        name=getattr(m, "display_name", None),
+                        created=created.isoformat() if hasattr(created, "isoformat") else created,
+                        context=getattr(m, "max_input_tokens", None),
+                        price_in_per_m=price[0] if price else None,
+                        price_out_per_m=price[1] if price else None,
+                    )
+                )
+        except Exception as e:
+            raise ProviderError(f"{self.name}: {type(e).__name__}: {e}") from e
+        return out
 
     async def complete(self, req: CompletionRequest, sink: StreamSink | None = None) -> CompletionResult:
         client = self._get_client()

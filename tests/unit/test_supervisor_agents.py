@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 from mycelium_sdk import InMemoryBus
+from mycelium_sdk.keys import KeyFile
 from supervisor.agents import SKIPPED_MAX, TOTAL_MAX, load_recipes, pack, redact, secrets, unpack
 from supervisor.docker_ops import AgentResult
 from supervisor.registry import MemoryRegistry
@@ -71,16 +72,48 @@ class AgentDocker(FakeDocker):
 
 
 ENV = {
-    "AGENT_ENDPOINT": "http://192.168.0.107:8000/v1",
-    "AGENT_MODEL": "/model",
     "ANTHROPIC_API_KEY": KEY,
     "MODULE_TZ": "Asia/Taipei",
     "NATS_URL": "nats://nats:4222",
     "DATABASE_URL": "postgresql://mycelium:secret@postgres/mycelium",
 }
 
+VLLM = {"kind": "vllm", "protocol": "openai", "model": "/model", "endpoint": "http://192.168.0.107:8000/v1"}
+CLAUDE = {
+    "kind": "claude",
+    "protocol": "anthropic",
+    "model": "claude-sonnet-5-5",
+    "key_env": "ANTHROPIC_API_KEY",
+    "key_state": "ok",
+}
 
-def make(tmp_path, env=None, docker=None, timeout=3600.0):
+
+def coder_slot(active="vllm", **providers):
+    """rpc.llm.config as the gateway answers it, as far as the supervisor reads it."""
+    return {
+        "ok": True,
+        "slots": {"coder": {"active": active, "providers": {"vllm": VLLM, "claude": CLAUDE, **providers}}},
+    }
+
+
+class GatewayBus(InMemoryBus):
+    """A bus with a gateway on it: `gateway` is what rpc.llm.config answers now (None: nothing answers)."""
+
+    def __init__(self, gateway: dict | None) -> None:
+        super().__init__()
+        self.gateway = gateway
+
+    async def request(self, subject, data, timeout=2.0):
+        if subject != "rpc.llm.config":
+            return await super().request(subject, data, timeout)
+        if self.gateway is None:
+            raise TimeoutError("no responders for rpc.llm.config")
+        return self.gateway
+
+
+def make(tmp_path, env=None, docker=None, timeout=3600.0, gateway=..., keys=None):
+    """A supervisor with a staged `notes`, and a gateway whose coder slot is on vLLM unless `gateway` says
+    otherwise (None: no gateway answers)."""
     grown = tmp_path / "grown"
     (grown / ".git").mkdir(parents=True)
     staged = grown / ".staging" / "notes"
@@ -92,7 +125,7 @@ def make(tmp_path, env=None, docker=None, timeout=3600.0):
     (tmp_path / "modules").mkdir()
     docker = docker or AgentDocker()
     sup = Supervisor(
-        bus=InMemoryBus(),
+        bus=GatewayBus(coder_slot() if gateway is ... else gateway),
         docker=docker,
         registry=MemoryRegistry(),
         modules_dir=tmp_path / "modules",
@@ -102,6 +135,7 @@ def make(tmp_path, env=None, docker=None, timeout=3600.0):
         agents_dir=AGENTS_DIR,
         agent_timeout=timeout,
         env=ENV if env is None else env,
+        keys=keys,
     )
     return sup, docker
 
@@ -122,7 +156,7 @@ def opencode_config(tmp_path: Path, **env: str) -> dict:
     (bin_dir / "opencode").write_text("#!/bin/sh\nexit 0\n")
     (bin_dir / "opencode").chmod(0o755)
     home = tmp_path / "home"
-    base = {"PATH": f"{bin_dir}:/usr/bin:/bin", "HOME": str(home), "MODEL_NAME": "/model"}
+    base = {"PATH": f"{bin_dir}:/usr/bin:/bin", "HOME": str(home), "MODEL_NAME": "/model", "MODEL_PROTOCOL": "openai"}
     base["PATH"] += ":" + str(Path(sys.executable).parent)  # python3 for the window lookup
     done = subprocess.run(
         ["sh", str(AGENTS_DIR / "opencode" / "run.sh")], env={**base, **env}, capture_output=True, text=True, timeout=30
@@ -145,13 +179,69 @@ def test_opencode_window_and_output_can_be_set(tmp_path):
     assert cfg["provider"]["local"]["models"]["/model"]["limit"] == {"context": 131072, "output": 16000}
 
 
+def test_opencode_on_claude_uses_its_own_anthropic_provider(tmp_path):
+    cfg = opencode_config(tmp_path, MODEL_PROTOCOL="anthropic", MODEL_NAME="claude-sonnet-5-5", MODEL_KEY=KEY)
+    assert cfg["model"] == "anthropic/claude-sonnet-5-5"
+    assert cfg["provider"] == {"anthropic": {"options": {"apiKey": KEY}, "models": {"claude-sonnet-5-5": {}}}}
+    assert cfg["permission"]["external_directory"] == "allow"
+
+
+@pytest.mark.parametrize(
+    "agent, env, expected",
+    [
+        (
+            "claude_code",
+            {"MODEL_PROTOCOL": "anthropic", "MODEL_NAME": "claude-opus-5-5", "MODEL_KEY": KEY},
+            ["--model claude-opus-5-5", f"key={KEY}"],
+        ),
+        (
+            "aider",
+            {"MODEL_PROTOCOL": "anthropic", "MODEL_NAME": "claude-opus-5-5", "MODEL_KEY": KEY},
+            ["--model anthropic/claude-opus-5-5", f"--anthropic-api-key {KEY}"],
+        ),
+        (
+            "aider",
+            {"MODEL_PROTOCOL": "openai", "MODEL_NAME": "/model", "MODEL_ENDPOINT": "http://10.0.0.2:8000/v1"},
+            ["--model openai//model", "--openai-api-base http://10.0.0.2:8000/v1", "--openai-api-key none"],
+        ),
+    ],
+)
+def test_a_start_script_runs_its_agent_on_the_model_it_was_given(tmp_path, agent, env, expected):
+    """Each start script with a stand-in for its CLI on PATH, which prints what it was started with."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    cli = bin_dir / {"claude_code": "claude"}.get(agent, agent)
+    cli.write_text('#!/bin/sh\necho "$@" "key=${ANTHROPIC_API_KEY:-}"\n')
+    cli.chmod(0o755)
+    (tmp_path / "PROMPT.md").write_text("the task")
+    script = (AGENTS_DIR / agent / "run.sh").read_text().replace("/work/PROMPT.md", str(tmp_path / "PROMPT.md"))
+    done = subprocess.run(
+        ["sh", "-c", script],
+        env={"PATH": f"{bin_dir}:/usr/bin:/bin", "HOME": str(tmp_path), "MODULE_NAME": "notes", **env},
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert done.returncode == 0, done.stderr
+    for part in expected:
+        assert part in done.stdout
+
+
 async def test_an_agent_works_on_a_copy_with_only_its_own_variables(tmp_path):
-    sup, docker = make(tmp_path)
+    sup, docker = make(tmp_path, gateway=coder_slot("claude"))
     out = await sup.agent({"agent": "claude_code", "name": "notes", "prompt": "write the module", "timeout": 600})
 
     run = docker.agent_runs[0]
     assert docker.built_from == [AGENTS_DIR / "claude_code"]
-    assert run["env"] == {"ANTHROPIC_API_KEY": KEY, "MODULE_NAME": "notes", "TZ": "Asia/Taipei", "HOME": "/home/module"}
+    assert run["env"] == {
+        "MODEL_PROTOCOL": "anthropic",
+        "MODEL_NAME": "claude-sonnet-5-5",
+        "MODEL_KEY": KEY,
+        "MODULE_NAME": "notes",
+        "TZ": "Asia/Taipei",
+        "HOME": "/home/module",
+    }
     assert run["timeout"] == 600 and run["memory_mb"] == 2048
     with tarfile.open(fileobj=io.BytesIO(run["work"])) as tar:
         names = {m.name: m for m in tar.getmembers()}
@@ -174,17 +264,38 @@ async def test_an_agent_on_your_own_model_gets_the_address_and_never_the_rest(tm
     await sup.agent({"agent": "opencode", "name": "notes", "prompt": "go"})
     env = docker.agent_runs[0]["env"]
     assert env["MODEL_ENDPOINT"] == "http://192.168.0.107:8000/v1" and env["MODEL_NAME"] == "/model"
-    assert "MODEL_KEY" not in env  # AGENT_KEY unset: left out
+    assert env["MODEL_PROTOCOL"] == "openai"
+    assert "MODEL_KEY" not in env  # a local model with no key: left out
     assert not {"ANTHROPIC_API_KEY", "NATS_URL", "DATABASE_URL"} & set(env)
     assert docker.agent_runs[0]["timeout"] == 3600  # no timeout asked: the supervisor's ceiling
+
+
+async def test_the_model_chosen_in_settings_is_the_next_runs_model(tmp_path):
+    """The point of it: the coder slot is asked before every run, so a change in Settings → Models is the
+    agent's model at once, with no restart and no variable of the supervisor's own."""
+    sup, docker = make(tmp_path)
+    await sup.agent({"agent": "opencode", "name": "notes", "prompt": "go"})
+    sup.bus.gateway = coder_slot("claude", claude={**CLAUDE, "model": "claude-opus-5-5"})
+    await sup.agent({"agent": "opencode", "name": "notes", "prompt": "go"})
+    first, second = (r["env"] for r in docker.agent_runs)
+    assert (first["MODEL_PROTOCOL"], first["MODEL_NAME"]) == ("openai", "/model")
+    assert (second["MODEL_PROTOCOL"], second["MODEL_NAME"]) == ("anthropic", "claude-opus-5-5")
+    assert second["MODEL_KEY"] == KEY and "MODEL_ENDPOINT" not in second
+
+
+async def test_a_key_typed_on_the_settings_page_wins_over_the_environments(tmp_path):
+    keys = KeyFile(tmp_path / "keys.json")
+    keys.set("ANTHROPIC_API_KEY", "sk-ant-typed-on-the-page")
+    sup, docker = make(tmp_path, gateway=coder_slot("claude"), keys=keys)
+    out = await sup.agent({"agent": "claude_code", "name": "notes", "prompt": "go"})
+    assert docker.agent_runs[0]["env"]["MODEL_KEY"] == "sk-ant-typed-on-the-page"
+    assert "sk-ant-typed-on-the-page" not in out.model_dump_json()
 
 
 @pytest.mark.parametrize(
     "data, env, error",
     [
         ({"agent": "goose", "name": "notes", "prompt": "go"}, ENV, "no agent 'goose'"),
-        ({"agent": "opencode", "name": "notes", "prompt": "go"}, {}, "set AGENT_ENDPOINT, AGENT_MODEL"),
-        ({"agent": "claude_code", "name": "notes", "prompt": "go"}, {"AGENT_MODEL": "m"}, "set ANTHROPIC_API_KEY"),
         ({"agent": "opencode", "name": "notes", "prompt": " "}, ENV, "prompt is required"),
         ({"agent": "opencode", "name": "other", "prompt": "go"}, ENV, "nothing staged for other"),
         ({"agent": "opencode", "name": "../x", "prompt": "go"}, ENV, "invalid module name"),
@@ -205,14 +316,92 @@ async def test_timeouts_are_kept_within_bounds(tmp_path):
     assert docker.calls.count("agent-image:opencode") == 1  # built once per start, not every round
 
 
-async def test_list_agents_says_what_each_still_needs(tmp_path):
-    sup, _ = make(tmp_path, env={"ANTHROPIC_API_KEY": KEY})
+OLLAMA = {"kind": "ollama", "protocol": "openai", "model": "qwen2.5-coder:14b", "endpoint": "http://ollama:11434/v1"}
+NO_KEY = {**CLAUDE, "key_state": "missing"}
+PROXIED = {**CLAUDE, "endpoint": "http://10.0.0.5:4000"}
+OPENAI = {
+    "kind": "openai",
+    "protocol": "openai",
+    "model": "gpt-5-mini",
+    "endpoint": "https://api.openai.com/v1",
+    "key_env": "OPENAI_API_KEY",
+    "key_state": "ok",
+}
+GROQ = {**OPENAI, "kind": "groq", "endpoint": "https://api.groq.com/openai/v1"}
+LOOP = {**VLLM, "endpoint": "http://127.0.0.1:8000/v1"}
+HEADERS = {**VLLM, "extras": True}
+KEYS = {**ENV, "OPENAI_API_KEY": "sk-openai-0123456789"}
+
+
+@pytest.mark.parametrize(
+    "agent, gateway, env, error",
+    [
+        (
+            "claude_code",
+            coder_slot("vllm"),
+            ENV,
+            "Claude Code runs on Claude only, and the coder model is vllm (/model)",
+        ),
+        ("codex", coder_slot("claude"), ENV, "Codex runs on an OpenAI-compatible model only"),
+        ("codex", coder_slot("groq", groq=GROQ), KEYS, "Codex does not run on groq providers (only on openai, vllm"),
+        ("opencode", coder_slot("openai", openai=OPENAI), KEYS, "OpenCode does not run on openai providers, and"),
+        ("opencode", coder_slot("claude", claude=PROXIED), ENV, "OpenCode cannot reach Claude through the proxy at"),
+        ("aider", coder_slot("vllm", vllm=HEADERS), ENV, "needs extra headers or request fields"),
+        ("opencode", coder_slot("claude", claude=NO_KEY), {}, "no ANTHROPIC_API_KEY for the coder model claude"),
+        ("opencode", coder_slot("claude"), {}, "no ANTHROPIC_API_KEY for the coder model claude"),  # ours has none
+        ("opencode", coder_slot("ollama", ollama=OLLAMA), ENV, "http://ollama:11434/v1, which an agent's container"),
+        ("opencode", coder_slot("ollama", ollama=OLLAMA), ENV, "set AGENT_ENDPOINT_OLLAMA to that server's address"),
+        ("opencode", coder_slot("vllm", vllm=LOOP), ENV, "http://127.0.0.1:8000/v1, which an agent's container"),
+        ("opencode", None, ENV, "the gateway is not answering"),
+        ("opencode", {"ok": False, "error": "starting"}, ENV, "the gateway did not say what the coder model is"),
+        ("opencode", {"ok": True, "slots": {}}, ENV, "the gateway has no 'coder' slot"),
+    ],
+)
+async def test_an_agent_that_cannot_use_the_coder_model_does_not_run_and_says_why(tmp_path, agent, gateway, env, error):
+    sup, docker = make(tmp_path, env=env, gateway=gateway)
+    with pytest.raises(ValueError, match=f"{agent} cannot run: .*" + error.replace("(", r"\(").replace(")", r"\)")):
+        await sup.agent({"agent": agent, "name": "notes", "prompt": "go"})
+    assert docker.agent_runs == []
+    listed = {a.name: a for a in (await sup.list_agents({})).agents}[agent]
+    assert not listed.ready and error in listed.reason
+
+
+@pytest.mark.parametrize(
+    "agent, gateway, env, endpoint",
+    [
+        # a compose name the gateway keeps: the agent goes to the same server by the address it is given
+        (
+            "opencode",
+            coder_slot("ollama", ollama=OLLAMA),
+            {**ENV, "AGENT_ENDPOINT_OLLAMA": "http://10.0.0.9:11434/v1"},
+            "http://10.0.0.9:11434/v1",
+        ),
+        # a LAN name with no dot is the host's DNS's to resolve, not ours to refuse
+        ("aider", coder_slot("vllm", vllm={**VLLM, "endpoint": "http://gpubox:8000/v1"}), ENV, "http://gpubox:8000/v1"),
+        ("claude_code", coder_slot("claude", claude=PROXIED), ENV, "http://10.0.0.5:4000"),
+        ("codex", coder_slot("openai", openai=OPENAI), KEYS, "https://api.openai.com/v1"),
+    ],
+)
+async def test_where_an_agent_reaches_the_coder_model(tmp_path, agent, gateway, env, endpoint):
+    sup, docker = make(tmp_path, env=env, gateway=gateway)
+    await sup.agent({"agent": agent, "name": "notes", "prompt": "go"})
+    run = docker.agent_runs[0]["env"]
+    assert run["MODEL_ENDPOINT"] == endpoint
+    assert run["MODEL_NAME"] == gateway["slots"]["coder"]["providers"][gateway["slots"]["coder"]["active"]]["model"]
+
+
+async def test_list_agents_says_which_model_each_would_run_on(tmp_path):
+    sup, _ = make(tmp_path)
+    agents = {a.name: a for a in (await sup.list_agents({})).agents}
+    assert agents["opencode"].ready and agents["opencode"].description.endswith(", now vllm (/model)")
+    assert agents["codex"].ready and agents["aider"].ready
+    assert not agents["claude_code"].ready and "change it in Settings → Models" in agents["claude_code"].reason
+
+    sup.bus.gateway = coder_slot("claude")
     agents = {a.name: a for a in (await sup.list_agents({})).agents}
     assert agents["claude_code"].ready and agents["claude_code"].reason is None
-    assert (
-        not agents["opencode"].ready
-        and agents["opencode"].reason == "set AGENT_ENDPOINT, AGENT_MODEL for the supervisor"
-    )
+    assert agents["claude_code"].description.endswith(", now claude (claude-sonnet-5-5)")
+    assert agents["opencode"].ready and not agents["codex"].ready
 
 
 async def test_the_rpc_answers_on_the_bus(tmp_path):

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Annotated, Any
 
 from pydantic import Field, field_validator
@@ -39,6 +40,12 @@ class WebSettings(ServiceSettings):
     rpc_timeout: float = Field(
         default=10.0, gt=0, validation_alias="WEB_RPC_TIMEOUT", description="seconds a /rpc call waits by default"
     )
+    keys_file: Path | None = Field(
+        default=None,
+        validation_alias="WEB_KEYS_FILE",
+        description="where a model key typed on the settings page is written (the model gateway's GATEWAY_KEYS, "
+        "on a volume the two share); unset: keys are set in .env only",
+    )
     # NoDecode: pydantic-settings would otherwise JSON-decode the env value (and refuse "a,b"); the validator splits it
     cors_origins: Annotated[list[str], NoDecode] = Field(
         default=DEV_ORIGINS,
@@ -51,7 +58,7 @@ class WebSettings(ServiceSettings):
     def _tz(cls, v: str) -> str:
         return timezone(v)
 
-    @field_validator("token", mode="before")
+    @field_validator("token", "keys_file", mode="before")
     @classmethod
     def _empty_means_open(cls, v: Any) -> Any:
         return None if isinstance(v, str) and not v.strip() else v

@@ -6,6 +6,9 @@ on channel "web": chat into sense.chat, an answer or a vote into sense.feedback.
 request/reply to any rpc.* subject and returns the responder's own reply; views() is a module's page (its views,
 built from what it answers now). Live stream.* frames (a reply
 as the model writes it) are fanned out the same way but never kept.
+
+set_key() / remove_key() are the one thing that does not go on the bus: a model key typed on the settings
+page is written to the keys file (mycelium_sdk.keys) and the model gateway is only told to read it again.
 """
 
 from __future__ import annotations
@@ -21,11 +24,13 @@ from zoneinfo import ZoneInfo
 
 from mycelium_sdk import Bus, Envelope, Message
 from mycelium_sdk.blocks import Formatter
+from mycelium_sdk.keys import KeyFile
 from mycelium_sdk.subjects import EVENT_PREFIXES, STREAM_PREFIX
 from mycelium_sdk.views import Range
 
 from .chat.schemas import ChatIn, FeedbackIn, Sent
 from .events.schemas import BusEvent, StreamEvent
+from .keys.schemas import KeyStatus
 from .modules.schemas import ModuleViews
 from .modules.views import module_views
 from .rpc.schemas import RpcIn
@@ -43,11 +48,27 @@ CLIENT_QUEUE = 1000  # frames a slow socket may fall behind before it is dropped
 Outgoing = BusEvent | StreamEvent
 
 
+class KeysOff(RuntimeError):
+    """This gateway has no keys file (WEB_KEYS_FILE): keys are set in .env only."""
+
+
+class UnknownKey(LookupError):
+    """Not a key any provider in providers.yaml reads, or not one that was set here."""
+
+
 class WebGateway:
     def __init__(
-        self, bus: Bus, *, buffer: int = 300, rpc_timeout: float = 10.0, currency: str = "TWD", tz: str = "UTC"
+        self,
+        bus: Bus,
+        *,
+        buffer: int = 300,
+        rpc_timeout: float = 10.0,
+        currency: str = "TWD",
+        tz: str = "UTC",
+        keys: KeyFile | None = None,
     ) -> None:
         self.bus = bus
+        self.keys = keys  # the file the model gateway reads its settings-page keys from; None: not offered
         self.rpc_timeout = rpc_timeout
         self.currency = currency  # money in a module page's blocks, as Main writes it (MAIN_CURRENCY)
         self.zone = ZoneInfo(tz)
@@ -125,6 +146,60 @@ class WebGateway:
         if subject in NOT_FORWARDED:
             raise ValueError(f"{subject} is not open to the web app")
         return await self.bus.request(subject, req.payload, timeout=req.timeout or self.rpc_timeout)
+
+    # ---- model keys: browser -> file, never the bus -----------------------------------------
+
+    async def set_key(self, name: str, value: str) -> KeyStatus:
+        """Store one model key and have the gateway use it. Only a name some provider reads is accepted, so
+        this cannot be used to put anything else in the gateway's environment."""
+        keys = self._key_file()
+        if name not in self._key_names(await self._llm("rpc.llm.config")):
+            raise UnknownKey(f"no provider in providers.yaml reads {name}")
+        before = keys.load()
+        keys.set(name, value)  # ValueError on a value that cannot be a key
+        return self._key_status(name, await self._reloaded(keys, before))
+
+    async def remove_key(self, name: str) -> KeyStatus:
+        """Forget a key set here. The environment's own (.env), if there is one, is used again."""
+        keys = self._key_file()
+        before = keys.load()
+        if not keys.remove(name):
+            raise UnknownKey(f"{name} was not set from the settings page")
+        return self._key_status(name, await self._reloaded(keys, before))
+
+    async def _reloaded(self, keys: KeyFile, before: dict[str, str]) -> dict[str, Any]:
+        """Have the model gateway read the file. If it does not answer, the file goes back to what it held, so
+        the refusal the page shows is true: nothing changed, and the same thing can be tried again."""
+        try:
+            return await self._llm("rpc.llm.keys.reload")
+        except TimeoutError:
+            keys.write(before)
+            raise
+
+    def _key_file(self) -> KeyFile:
+        if self.keys is None:
+            raise KeysOff("this gateway has no keys file (WEB_KEYS_FILE); set the key in .env and restart the gateway")
+        return self.keys
+
+    async def _llm(self, subject: str) -> dict[str, Any]:
+        reply = await self.bus.request(subject, {}, timeout=self.rpc_timeout)
+        if not reply.get("ok"):
+            raise TimeoutError(str(reply.get("error") or f"{subject} said no"))  # the router's 504: the gateway cannot
+        return reply
+
+    @staticmethod
+    def _providers(config: dict[str, Any]) -> Iterable[dict[str, Any]]:
+        for slot in (config.get("slots") or {}).values():
+            yield from (slot.get("providers") or {}).values()
+
+    def _key_names(self, config: dict[str, Any]) -> set[str]:
+        return {p["key_env"] for p in self._providers(config) if p.get("key_env")}
+
+    def _key_status(self, name: str, config: dict[str, Any]) -> KeyStatus:
+        for p in self._providers(config):
+            if p.get("key_env") == name:
+                return KeyStatus(env=name, state=str(p.get("key_state") or "missing"), source=p.get("key_source"))
+        return KeyStatus(env=name, state="missing")
 
     async def views(self, name: str, over: Range | None = None) -> ModuleViews:
         """A module's page: its views, each built from what the module answers now (modules/views.py)."""

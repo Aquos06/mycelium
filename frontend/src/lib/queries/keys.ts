@@ -17,6 +17,7 @@ export const queryKeys = {
   core: () => ["core-probes"] as const,
   config: () => ["gateway-config"] as const,
   usage: () => ["gateway-usage"] as const,
+  models: (slot: string, provider: string) => ["gateway-models", slot, provider] as const,
   coders: () => ["builder-coders"] as const,
   build: (id: string) => ["builder-build", id] as const,
   memoryNotes: () => ["memory-notes"] as const,

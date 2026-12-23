@@ -15,10 +15,12 @@ without quirks (groq, deepseek, mistral, ...) use this class directly with their
 from __future__ import annotations
 
 import json
+import math
 from collections.abc import AsyncIterator, Mapping
+from datetime import UTC, datetime
 from typing import Any
 
-from ..schemas import CompletionRequest, CompletionResult, ToolCall, Usage
+from ..schemas import CompletionRequest, CompletionResult, ModelInfo, ToolCall, Usage
 from .base import ProviderError, StreamSink
 
 _FINISH = {"stop": "end_turn", "tool_calls": "tool_use", "length": "max_tokens"}
@@ -171,6 +173,53 @@ async def collect_sse(lines: AsyncIterator[str], sink: StreamSink) -> dict[str, 
     }
 
 
+def _per_million(per_token: Any) -> float | None:
+    """USD per token -> per million. None for no price and for a marker that is not one (OpenRouter lists
+    "-1" on its routers, whose price depends on where the call lands)."""
+    try:
+        price = float(per_token) * 1_000_000
+    except (TypeError, ValueError):
+        return None
+    return round(price, 6) if math.isfinite(price) and price >= 0 else None
+
+
+def _created(seconds: int) -> str | None:
+    try:
+        return datetime.fromtimestamp(seconds, UTC).isoformat() if seconds > 0 else None
+    except (ValueError, OverflowError, OSError):  # milliseconds, or nonsense: the model is still a model
+        return None
+
+
+def parse_openai_models(data: Mapping[str, Any]) -> list[ModelInfo]:
+    """GET /models as every OpenAI-shaped server answers it: {data: [{id, created?}]}, newest first.
+
+    The extras are read where a vendor gives them: OpenRouter's `name`, `context_length` and `pricing`
+    (USD per token, as strings), vLLM's `max_model_len`.
+    """
+    out: list[tuple[int, ModelInfo]] = []
+    for m in data.get("data") or []:
+        if not isinstance(m, Mapping) or not m.get("id"):
+            continue
+        created = m.get("created") if isinstance(m.get("created"), int) else 0
+        pricing = m.get("pricing") if isinstance(m.get("pricing"), Mapping) else {}
+        context = m.get("context_length") or m.get("max_model_len")
+        out.append(
+            (
+                created,
+                ModelInfo(
+                    id=str(m["id"]),
+                    name=m.get("name") if isinstance(m.get("name"), str) else None,
+                    created=_created(created),
+                    context=context if isinstance(context, int) else None,
+                    price_in_per_m=_per_million(pricing.get("prompt")),
+                    price_out_per_m=_per_million(pricing.get("completion")),
+                ),
+            )
+        )
+    out.sort(key=lambda pair: (-pair[0], pair[1].id))
+    return [info for _, info in out]
+
+
 class OpenAICompatProvider:
     max_tokens_field = "max_tokens"  # OpenAI itself moved on to max_completion_tokens (openai.py)
 
@@ -219,6 +268,23 @@ class OpenAICompatProvider:
             body["temperature"] = req.temperature
         body.update(self.extra_body)
         return body
+
+    async def models(self) -> list[ModelInfo]:
+        """Every model the server lists (GET {endpoint}/models): chat models and whatever else it serves."""
+        if self.require_key and not self.api_key:
+            raise ProviderError(f"provider {self.name!r} has no API key")
+        headers = dict(self.headers)
+        if self.api_key:
+            headers["Authorization"] = f"Bearer {self.api_key}"
+        try:
+            r = await self._get_http().get(f"{self.endpoint}/models", headers=headers, timeout=15.0)
+            r.raise_for_status()
+            data = r.json()
+        except Exception as e:
+            raise ProviderError(f"{self.name}: {type(e).__name__}: {e}") from e
+        if not isinstance(data, Mapping):
+            raise ProviderError(f"{self.name}: unexpected /models response")
+        return parse_openai_models(data)
 
     async def complete(self, req: CompletionRequest, sink: StreamSink | None = None) -> CompletionResult:
         if self.require_key and not self.api_key:

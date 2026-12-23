@@ -125,9 +125,9 @@ async def test_an_agent_that_failed_and_changed_nothing_stops_the_build(tmp_path
 
 
 async def test_an_agent_that_cannot_run_stops_the_build(tmp_path):
-    error = "opencode cannot run: set AGENT_ENDPOINT, AGENT_MODEL for the supervisor"
+    error = "opencode cannot run: the gateway is not answering, so the coder model is not known"
     bus, sup, staged = await setup(tmp_path, reply={"ok": False, "error": error})
-    with pytest.raises(CoderUnavailable, match="set AGENT_ENDPOINT"):
+    with pytest.raises(CoderUnavailable, match="the gateway is not answering"):
         await AgentCoder(bus, "opencode").write(ctx(staged))
     with pytest.raises(CoderUnavailable, match="did not answer rpc.sys.agent"):
         await AgentCoder(InMemoryBus(), "opencode", timeout=0.1, image_build=0.1).write(ctx(staged))
@@ -137,7 +137,7 @@ async def test_an_agent_that_cannot_run_stops_the_build(tmp_path):
     "agents, name, reason",
     [
         ([{"name": "opencode", "ready": True}], "opencode", None),
-        ([{"name": "opencode", "ready": False, "reason": "set AGENT_ENDPOINT"}], "opencode", "set AGENT_ENDPOINT"),
+        ([{"name": "opencode", "ready": False, "reason": "no OPENAI_API_KEY"}], "opencode", "no OPENAI_API_KEY"),
         ([], "goose", "the supervisor has no agent 'goose'"),
     ],
 )

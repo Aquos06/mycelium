@@ -15,6 +15,9 @@ import type {
   BusEvent,
   CoderList,
   ConfigReply,
+  KeyStatus,
+  ModelInfo,
+  ModelsReply,
   EventsPage,
   Health,
   Json,
@@ -528,7 +531,23 @@ export function mockModules(): ModuleRow[] {
   ];
 }
 
-export function mockConfig(): ConfigReply {
+// The gateway's config as a local stack would load it. Settings writes to it (rpc.llm.config.set), so it is
+// state: built lazily, put back by resetMockGateway.
+function seedConfig(): ConfigReply {
+  const p = (kind: string, model: string, key: [string | null, "ok" | "missing" | "not-needed"], max: number, price: [number, number] = [0, 0], endpoint: string | null = null) => ({
+    kind,
+    model,
+    endpoint,
+    key_env: key[0],
+    key_state: key[1],
+    key_source: key[1] === "ok" ? ("env" as const) : null,
+    max_tokens: max,
+    price_in_per_m: price[0],
+    price_out_per_m: price[1],
+    price_known: true,
+    seed_model: model,
+  });
+  const vllm = (max: number) => p("vllm", "/model", [null, "not-needed"], max, [0, 0], "http://192.168.0.107:8000/v1");
   return {
     ok: true,
     budget_usd_month: 20,
@@ -537,30 +556,137 @@ export function mockConfig(): ConfigReply {
         task: "complete",
         active: "claude",
         shadow: "vllm",
+        seed_active: "claude",
+        locked: null,
         providers: {
-          claude: { kind: "claude", model: "claude-sonnet-5-5", endpoint: null, key_env: "ANTHROPIC_API_KEY", key_state: "ok", max_tokens: 2048, price_in_per_m: 3, price_out_per_m: 15 },
-          vllm: { kind: "vllm", model: "/model", endpoint: "http://192.168.0.107:8000/v1", key_env: null, key_state: "not-needed", max_tokens: 2048, price_in_per_m: 0, price_out_per_m: 0 },
-          openai: { kind: "openai", model: "gpt-5-mini", endpoint: "https://api.openai.com/v1", key_env: "OPENAI_API_KEY", key_state: "missing", max_tokens: 2048, price_in_per_m: 0.25, price_out_per_m: 2 },
+          claude: p("claude", "claude-sonnet-5-5", ["ANTHROPIC_API_KEY", "ok"], 2048, [2, 10]),
+          vllm: vllm(2048),
+          openai: p("openai", "gpt-5-mini", ["OPENAI_API_KEY", "missing"], 2048, [0.25, 2], "https://api.openai.com/v1"),
         },
       },
       consolidate: {
         task: "complete",
         active: "vllm",
         shadow: null,
-        providers: {
-          vllm: { kind: "vllm", model: "/model", endpoint: "http://192.168.0.107:8000/v1", key_env: null, key_state: "not-needed", max_tokens: 4096, price_in_per_m: 0, price_out_per_m: 0 },
-        },
+        seed_active: "vllm",
+        locked: null,
+        providers: { vllm: vllm(4096), claude: p("claude", "claude-haiku-5-5", ["ANTHROPIC_API_KEY", "ok"], 4096, [0.1, 0.5]) },
       },
       embed: {
         task: "embed",
         active: "tei",
         shadow: null,
-        providers: {
-          tei: { kind: "tei", model: "BAAI/bge-m3", endpoint: "http://192.168.0.107:8101/v1", key_env: null, key_state: "not-needed", max_tokens: 0, price_in_per_m: 0, price_out_per_m: 0 },
-        },
+        seed_active: "tei",
+        locked: "memory's vectors all come from one model, so this slot is not changed here: set EMBED_PROVIDER or providers.yaml and restart",
+        providers: { tei: p("tei", "BAAI/bge-m3", [null, "not-needed"], 0, [0, 0], "http://192.168.0.107:8101/v1") },
       },
     },
   };
+}
+
+// Keys typed on the settings page: which env names, never a value (the mock keeps none).
+const mockKeys = new Set<string>();
+
+/** No key set from the settings page: tests that set one start from the same place. */
+export function resetMockKeys(): void {
+  mockKeys.clear();
+}
+
+let mockGateway: ConfigReply | null = null;
+
+function gatewayState(): ConfigReply {
+  return (mockGateway ??= seedConfig());
+}
+
+/** What rpc.llm.config answers: the choices made so far, with the keys set on the settings page over them. */
+export function mockConfig(): ConfigReply {
+  const config = structuredClone(gatewayState());
+  for (const slot of Object.values(config.slots)) {
+    for (const p of Object.values(slot.providers)) {
+      if (p.key_env && mockKeys.has(p.key_env)) Object.assign(p, { key_state: "ok", key_source: "settings" });
+    }
+  }
+  return config;
+}
+
+export function resetMockGateway(): void {
+  mockGateway = null;
+}
+
+// What each vendor would list. The last Claude one has no known price, like a model newer than the gateway's table.
+const MOCK_MODELS: Record<string, ModelInfo[]> = {
+  claude: [
+    { id: "claude-fable-5-2", name: "Claude Fable 5.2", created: "2026-10-14T00:00:00Z", context: 1_000_000, price_in_per_m: 8, price_out_per_m: 40 },
+    { id: "claude-opus-5-5", name: "Claude Opus 5.5", created: "2026-09-02T00:00:00Z", context: 1_000_000, price_in_per_m: 4, price_out_per_m: 20 },
+    { id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5", created: "2026-09-02T00:00:00Z", context: 1_000_000, price_in_per_m: 2, price_out_per_m: 10 },
+    { id: "claude-haiku-5-5", name: "Claude Haiku 5.5", created: "2026-09-02T00:00:00Z", context: 1_000_000, price_in_per_m: 0.1, price_out_per_m: 0.5 },
+    { id: "claude-opus-5", name: "Claude Opus 5", created: "2026-05-20T00:00:00Z", context: 1_000_000, price_in_per_m: 5, price_out_per_m: 25 },
+    { id: "claude-sonnet-5", name: "Claude Sonnet 5", created: "2026-05-20T00:00:00Z", context: 1_000_000, price_in_per_m: 2, price_out_per_m: 10 },
+    { id: "claude-preview-x", name: "Claude Preview", created: null, context: null, price_in_per_m: null, price_out_per_m: null },
+  ],
+  vllm: [{ id: "/model", name: null, created: null, context: 32768, price_in_per_m: 0, price_out_per_m: 0 }],
+};
+
+function mockModels(payload: Json): Reply {
+  const slot = mockConfig().slots[String(payload.slot)];
+  const provider = slot?.providers[String(payload.provider)];
+  if (!slot || !provider) return { ok: false, error: `slot '${String(payload.slot)}' has no provider '${String(payload.provider)}'` };
+  if (provider.key_state === "missing") return { ok: false, error: `provider '${String(payload.provider)}' has no API key` };
+  const listed = slot.task === "embed" ? undefined : MOCK_MODELS[provider.kind];
+  const reply: ModelsReply = {
+    ok: true,
+    slot: String(payload.slot),
+    provider: String(payload.provider),
+    current: provider.model,
+    models: listed ?? [{ id: provider.model, name: null, created: null, context: null, price_in_per_m: null, price_out_per_m: null }],
+    listed: listed !== undefined,
+  };
+  return reply;
+}
+
+function mockSetConfig(payload: Json): Reply {
+  const slot = gatewayState().slots[String(payload.slot)];
+  if (!slot) return { ok: false, error: `unknown slot '${String(payload.slot)}'` };
+  if (slot.locked) return { ok: false, error: slot.locked };
+  const active = typeof payload.active === "string" ? payload.active : null;
+  const name = typeof payload.provider === "string" ? payload.provider : null;
+  for (const n of [active, name]) if (n !== null && !slot.providers[n]) return { ok: false, error: `slot '${String(payload.slot)}' has no provider '${n}'` };
+  if (active !== null && active === slot.shadow) return { ok: false, error: `'${active}' shadows this slot; a provider cannot be both` };
+  if (name !== null && typeof payload.model === "string") {
+    const p = slot.providers[name];
+    const listed = MOCK_MODELS[p.kind]?.find((m) => m.id === payload.model);
+    p.model = payload.model;
+    p.price_known = listed?.price_in_per_m != null;
+    p.price_in_per_m = listed?.price_in_per_m ?? 0;
+    p.price_out_per_m = listed?.price_out_per_m ?? 0;
+  }
+  if (active !== null) slot.active = active;
+  return mockConfig();
+}
+
+function mockKeyStatus(name: string): KeyStatus {
+  const p = Object.values(mockConfig().slots)
+    .flatMap((s) => Object.values(s.providers))
+    .find((x) => x.key_env === name);
+  if (!p) throw new ApiError(404, `no provider in providers.yaml reads ${name}`);
+  return { ok: true, env: name, state: p.key_state, source: p.key_source };
+}
+
+/** PUT /api/v1/keys/{env}, as the web gateway answers it. */
+export function mockSetKey(name: string, value: string): KeyStatus {
+  mockKeyStatus(name); // an unknown name is a 404 before anything is kept
+  const key = value.trim(); // the same refusals as mycelium_sdk.keys.clean_key
+  if (!key) throw new ApiError(422, "the key is empty");
+  if (key.length > 512) throw new ApiError(422, "the key is longer than 512 characters");
+  if (!/^[\x21-\x7e]+$/.test(key)) throw new ApiError(422, "the key has a space, a line break or a character no API key has");
+  mockKeys.add(name);
+  return mockKeyStatus(name);
+}
+
+/** DELETE /api/v1/keys/{env}. */
+export function mockRemoveKey(name: string): KeyStatus {
+  if (!mockKeys.delete(name)) throw new ApiError(404, `${name} was not set from the settings page`);
+  return mockKeyStatus(name);
 }
 
 export function mockUsage(): UsageReply {
@@ -570,14 +696,14 @@ export function mockUsage(): UsageReply {
 // The builder's coders as a local stack without a GPU box would list them; the default is chosen here.
 const MOCK_CODERS = [
   { name: "mycelium", description: "Ours: writes the module file by file through the gateway's coder slot, on whichever model it has", ready: true, reason: null },
-  { name: "opencode", description: "OpenCode on your own model (AGENT_ENDPOINT, AGENT_MODEL)", ready: true, reason: null },
-  { name: "codex", description: "OpenAI's Codex CLI on your own model (AGENT_ENDPOINT, AGENT_MODEL)", ready: true, reason: null },
-  { name: "aider", description: "Aider on your own model (AGENT_ENDPOINT, AGENT_MODEL)", ready: true, reason: null },
+  { name: "opencode", description: "OpenCode in a container of its own, on the coder model (Settings → Models), now vllm (/model)", ready: true, reason: null },
+  { name: "codex", description: "OpenAI's Codex CLI in a container of its own, on the coder model when it has the Responses API, now vllm (/model)", ready: true, reason: null },
+  { name: "aider", description: "Aider in a container of its own, on the coder model (Settings → Models), now vllm (/model)", ready: true, reason: null },
   {
     name: "claude_code",
-    description: "Claude Code on Anthropic's API (ANTHROPIC_API_KEY; CLAUDE_CODE_MODEL picks the model)",
+    description: "Claude Code in a container of its own, on the coder model when that is Claude",
     ready: false,
-    reason: "set ANTHROPIC_API_KEY for the supervisor",
+    reason: "Claude Code runs on Claude only, and the coder model is vllm (/model): change it in Settings → Models",
   },
 ];
 let mockDefaultCoder = "mycelium";
@@ -610,6 +736,10 @@ export function mockRpc(subject: string, payload: Json): Reply {
     }
     case subject === "rpc.llm.config":
       return mockConfig();
+    case subject === "rpc.llm.config.set":
+      return mockSetConfig(payload);
+    case subject === "rpc.llm.models":
+      return mockModels(payload);
     case subject === "rpc.llm.usage":
       return mockUsage();
     case subject === "rpc.build.coders":
