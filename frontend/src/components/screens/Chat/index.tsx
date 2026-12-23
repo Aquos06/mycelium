@@ -80,9 +80,16 @@ export function Chat({ thread }: { thread: string }) {
     const box = scroller.current;
     if (box && follow.current) box.scrollTop = box.scrollHeight;
   }, [items.length, text, thought]);
-  const send = (message: string) => {
-    follow.current = true;
-    return say(message);
+  // Sending takes you to the end at once, wherever you were reading, and again when the message is in the thread:
+  // it is added only after the gateway took it, and a scroll in between must not leave you above it.
+  const send = async (message: string) => {
+    const toEnd = () => {
+      follow.current = true;
+      if (scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight;
+    };
+    toEnd();
+    await say(message);
+    toEnd(); // the effect above then follows the new message, and the reply after it
   };
 
   return (
