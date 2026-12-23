@@ -283,6 +283,8 @@ class GatewayService:
                     providers={
                         pname: ProviderInfo(
                             kind=p.kind,
+                            protocol=p.protocol,
+                            extras=bool(p.headers or p.extra_body),
                             model=p.model,
                             endpoint=p.endpoint,
                             key_env=p.key_env,

@@ -33,7 +33,7 @@ export const SLOT_WORDS: Record<string, [string, string]> = {
   consolidate: ["Consolidation", "Memory's nightly job: one structured call per day, so a cheap model."],
   embed: ["Embeddings", "Turns notes and summaries into vectors for memory's fuzzy recall."],
   decide: ["Rerank", "Scores recall candidates in the decide step."],
-  coder: ["Coder", "The builder's own coder writes modules through this slot, when it is the one chosen in Settings → Builder."],
+  coder: ["Coder", "Whoever writes a module runs on this: our own coder, or the coding agent chosen in Settings → Builder."],
 };
 
 export interface EnvRow {
@@ -47,13 +47,11 @@ export interface EnvRow {
 export const ENV: Partial<Record<SettingsTab, { title: string; desc: string; rows: EnvRow[] }>> = {
   builder: {
     title: "Set at start",
-    desc: "Read when they start: the builder (its coder, its agents, the limits), the supervisor (the agents' model) and the gateway (our coder's model).",
+    desc: "Read when they start: the builder (its coder, its agents, the limits) and the gateway (the coder model, until one is chosen in Models).",
     rows: [
       { label: "First default", desc: "The coder until one is chosen above.", env: "BUILDER_CODER" },
       { label: "Coding agents", desc: "Which agents the builder offers.", env: "BUILDER_AGENTS" },
-      { label: "Our coder's model", desc: "Which provider the gateway's coder slot uses (Models). Read by the gateway.", env: "CODER_PROVIDER" },
-      { label: "Agents' model", desc: "An OpenAI-compatible address the agents' containers reach: the GPU box by IP, not a compose name.", env: "AGENT_ENDPOINT" },
-      { label: "Agents' model name", desc: "The model the agents ask for there.", env: "AGENT_MODEL" },
+      { label: "Coder model", desc: "Which provider the coder slot starts on, for our coder and the agents alike; a choice in Models replaces it. Read by the gateway.", env: "CODER_PROVIDER" },
       { label: "Rounds", desc: "Coder, checks and the sealed tests, at most this many times.", env: "BUILD_MAX_ROUNDS", unit: "rounds" },
       { label: "Whole build", desc: "A build that takes longer fails where it was.", env: "BUILD_TIMEOUT", unit: "sec" },
     ],

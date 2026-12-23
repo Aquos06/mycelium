@@ -1,6 +1,29 @@
 #!/bin/sh
-# OpenCode, one non-interactive run on an OpenAI-compatible endpoint (your vLLM or Ollama).
+# OpenCode, one non-interactive run on the coder model: Claude (MODEL_PROTOCOL=anthropic) or an OpenAI-compatible
+# endpoint (your vLLM or Ollama, OpenAI, OpenRouter...).
 set -eu
+mkdir -p "$HOME/.config/opencode"
+# A permission it would ask for is refused in `run`, and the run ends there: the container is the sandbox, so
+# paths outside the module (the SDK, /tmp) are allowed.
+common='"permission": {"edit": "allow", "bash": "allow", "external_directory": "allow", "webfetch": "deny"},
+  "autoupdate": false,
+  "share": "disabled"'
+if [ "${MODEL_PROTOCOL:-openai}" = anthropic ]; then
+  # OpenCode's own anthropic provider: it knows Claude's windows. The model is named here too, so one newer than
+  # OpenCode's list still runs.
+  options="\"apiKey\": \"$MODEL_KEY\""
+  [ -z "${MODEL_ENDPOINT:-}" ] || options="$options, \"baseURL\": \"$MODEL_ENDPOINT\""
+  echo "opencode: anthropic/$MODEL_NAME" >&2
+  cat > "$HOME/.config/opencode/opencode.json" <<JSON
+{
+  "\$schema": "https://opencode.ai/config.json",
+  "provider": {"anthropic": {"options": {$options}, "models": {"$MODEL_NAME": {}}}},
+  "model": "anthropic/$MODEL_NAME",
+  $common
+}
+JSON
+  exec opencode run --model "anthropic/$MODEL_NAME" "$(cat /work/PROMPT.md)"
+fi
 # The model's window and how much of it one answer may take. Without a limit OpenCode asks for 32000 output
 # tokens, which a 32k model refuses outright ("maximum input length of 768 tokens"). MODEL_CONTEXT, else what the
 # server says (vLLM's /v1/models has max_model_len), else 32768; MODEL_MAX_OUTPUT, else a quarter of it.
@@ -17,7 +40,6 @@ except Exception:
 ')}"
 output="${MODEL_MAX_OUTPUT:-$((context / 4))}"
 echo "opencode: $MODEL_NAME, context $context, output $output" >&2
-mkdir -p "$HOME/.config/opencode"
 cat > "$HOME/.config/opencode/opencode.json" <<JSON
 {
   "\$schema": "https://opencode.ai/config.json",
@@ -30,11 +52,7 @@ cat > "$HOME/.config/opencode/opencode.json" <<JSON
     }
   },
   "model": "local/$MODEL_NAME",
-  "permission": {"edit": "allow", "bash": "allow", "external_directory": "allow", "webfetch": "deny"},
-  "autoupdate": false,
-  "share": "disabled"
+  $common
 }
 JSON
-# A permission it would ask for is refused in `run`, and the run ends there: the container is the sandbox, so
-# paths outside the module (the SDK, /tmp) are allowed.
 exec opencode run --model "local/$MODEL_NAME" "$(cat /work/PROMPT.md)"

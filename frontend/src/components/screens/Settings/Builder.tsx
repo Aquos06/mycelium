@@ -19,7 +19,7 @@ export function Builder() {
     <>
       <Heading
         title="Builder"
-        lead="Who writes a module when a build names none. Ours writes it file by file through the gateway's coder slot; a coding agent works in a container of its own. Every coder's module is judged the same way: the checks, then its tests in the sealed box."
+        lead="Who writes a module when a build names none. Ours writes it file by file; a coding agent works in a container of its own. Either way the model is the Coder slot in Models: change it there and the next build, whoever writes it, runs on it. Every coder's module is judged the same way: the checks, then its tests in the sealed box."
       />
       {error && <ErrorLine>{error}</ErrorLine>}
       {choose.error && <ErrorLine>{builderError(choose.error)}</ErrorLine>}

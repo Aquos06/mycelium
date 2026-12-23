@@ -34,7 +34,7 @@ describe("Settings → Builder", () => {
     expect(within(ours).queryByRole("button", { name: /Use/ })).not.toBeInTheDocument(); // already the default
     const claude = coders.querySelector("[data-coder=claude_code]") as HTMLElement;
     expect(claude).toHaveTextContent("Not ready");
-    expect(claude).toHaveTextContent("set ANTHROPIC_API_KEY for the supervisor");
+    expect(claude).toHaveTextContent("Claude Code runs on Claude only");
     expect(screen.getByText("BUILDER_AGENTS")).toBeInTheDocument(); // the variables, never their values
   });
 

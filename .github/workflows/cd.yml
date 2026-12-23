@@ -87,13 +87,11 @@ jobs:
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
       APPROVED_ACTUATORS: ${{ vars.APPROVED_ACTUATORS }}
-      # who grows modules and on which model (the builder's coder slot; the coding agents)
+      # who grows modules and on which model (the gateway's coder slot: ours and the coding agents alike)
       BUILDER_CODER: ${{ vars.BUILDER_CODER }}
       CODER_PROVIDER: ${{ vars.CODER_PROVIDER }}
       VLLM_ENDPOINT: ${{ vars.VLLM_ENDPOINT }}
       VLLM_MODEL: ${{ vars.VLLM_MODEL }}
-      AGENT_ENDPOINT: ${{ vars.AGENT_ENDPOINT }}
-      AGENT_MODEL: ${{ vars.AGENT_MODEL }}
     steps:
       - uses: actions/checkout@v4
       # each stack gets its own folder: the supervisor bind-mounts ./modules and ./sdk, so a later
@@ -134,8 +132,6 @@ jobs:
             echo "CODER_PROVIDER=${CODER_PROVIDER}"
             echo "VLLM_ENDPOINT=${VLLM_ENDPOINT}"
             echo "VLLM_MODEL=${VLLM_MODEL}"
-            echo "AGENT_ENDPOINT=${AGENT_ENDPOINT}"
-            echo "AGENT_MODEL=${AGENT_MODEL}"
           } > .env
           chmod 600 .env
       - uses: docker/login-action@v3

@@ -50,7 +50,7 @@ test.describe("settings", () => {
     await page.goto("/settings/builder");
     const coders = page.getByRole("region", { name: "Coders" });
     await expect(coders.locator("[data-coder=mycelium]")).toContainText("default");
-    await expect(coders.locator("[data-coder=claude_code]")).toContainText("set ANTHROPIC_API_KEY for the supervisor");
+    await expect(coders.locator("[data-coder=claude_code]")).toContainText("Claude Code runs on Claude only");
     await coders.getByRole("button", { name: "Use aider" }).click();
     await expect(coders.locator("[data-coder=aider]")).toContainText("default");
     await expect(coders.locator("[data-coder=mycelium]").getByRole("button", { name: "Use mycelium" })).toBeVisible();

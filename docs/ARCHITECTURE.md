@@ -344,7 +344,8 @@ which is read-only here. Only the builder asks for it: the web gateway does not 
 **Coding agents** run here too, because only the supervisor holds Docker (`rpc.sys.agent`, `rpc.sys.agents`;
 recipes in `services/supervisor/agent_images/agents.yaml`, an image per agent FROM module-base so the agent can run
 the module's tests). Each run is a container on a copy of the staged build: the folder at `/work/module`, the
-task at `/work/PROMPT.md`, only the variables its recipe maps (its model's address, its key), not root, no
+task at `/work/PROMPT.md`, only the variables its recipe maps and its model (the gateway's `coder` slot as
+Settings → Models has it now, asked before every run, with that provider's key), not root, no
 capabilities, bounded memory and processes, on Docker's default bridge network (its model and the internet,
 never the mesh). What comes back is the folder as the agent left it, small text files only (512 KB in all, so
 the reply fits one NATS message; what is left out is named, never taken for deleted), with key values
@@ -731,7 +732,7 @@ the code it builds: the supervisor verifies every round in its sealed container.
 | Publishes | `build.started`, `build.stage` (each step as it begins: a round's coder, checks, verify, then snapshot, promote, deploy), `build.progress` (each round as it ends, with a one-line summary: "tests failed: 1 failed, 5 passed; test_add: KeyError: 'day'"), `build.done` (version, commit, image), `build.failed` (stage, error, output). Each carries the thread that asked (`channel`, `thread`); `build.stage`, `done` and `failed` carry every finished round in a line (`history`) and a `seq`, so a reader that comes in late needs only the last one. A step is stored and announced as it begins, but never at the build's cost: the KV or the bus failing for a moment there is logged, and the build goes on (at deploy, the module is committed already) |
 | Keeps | one record per build in the `builder` KV bucket; one build runs at a time, the rest wait in line; a restart fails the running build and puts the waiting ones back |
 | Modes | **new** (a module from a spec) and **change** (a module the builder grew, edited as it is: below); **wrap** (module + pinned backend) later |
-| Coders | who writes the files, chosen per build (`--coder`); the default is the one chosen in Settings → Builder or `mctl coders --use`, `BUILDER_CODER` until then: **`mycelium`**, ours, through the gateway's `coder` slot (§11), so any model there, local by default; or a coding agent, **`opencode`**, **`codex`**, **`aider`** (on `AGENT_ENDPOINT` / `AGENT_MODEL`, your vLLM by default) or **`claude_code`** (`ANTHROPIC_API_KEY`), each run by the supervisor in a container of its own (§3) on a copy of the build. |
+| Coders | who writes the files, chosen per build (`--coder`); the default is the one chosen in Settings → Builder or `mctl coders --use`, `BUILDER_CODER` until then: **`mycelium`**, ours, through the gateway's `coder` slot (§11), so any model there, local by default; or a coding agent, **`opencode`**, **`codex`**, **`aider`** or **`claude_code`**, each run by the supervisor in a container of its own (§3) on a copy of the build, and on that same `coder` slot: the supervisor asks the gateway which provider and model it is now and gives the agent that provider's key (its own environment or the settings page's keys file, never the bus). An agent that cannot use the chosen provider (`claude_code` off Claude, `codex` on it) is listed as not ready, with that as the reason. |
 | Rule | When a build fails, fix the contract, the template or the prompt. Never hand-edit the module. |
 
 **One build.** Every coder is judged the same way; none grades its own work.

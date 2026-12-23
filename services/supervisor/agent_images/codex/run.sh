@@ -1,7 +1,7 @@
 #!/bin/sh
-# OpenAI's Codex CLI, one non-interactive run (exec) on an endpoint with the Responses API (/v1/responses; recent
-# vLLM has it). Its own sandbox is off:
-# the container is the sandbox.
+# OpenAI's Codex CLI, one non-interactive run (exec) on the coder model, when its endpoint is OpenAI-compatible and
+# has the Responses API (/v1/responses; OpenAI and recent vLLM have it). Its own sandbox is off: the container is
+# the sandbox.
 set -eu
 export MODEL_KEY="${MODEL_KEY:-none}"
 mkdir -p "$HOME/.codex"

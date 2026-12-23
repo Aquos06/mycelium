@@ -19,7 +19,8 @@ repo of their own that the builder writes. A build is staged in GROWN_DIR/.stagi
 `.staging` can never be a module name, so nothing half-written is ever deployed.
 
 Coding agents (agents.py) run here too, because only the supervisor holds Docker: each in its own container,
-on a copy of the staged folder, with only the variables its recipe names (its model's address, its key).
+on a copy of the staged folder, with only the variables its recipe names and its model: the gateway's coder
+slot, whichever provider and model Settings → Models chose, with that provider's key (agents.py).
 """
 
 from __future__ import annotations
@@ -35,7 +36,18 @@ from typing import Any
 
 from pydantic import BaseModel, ValidationError
 
-from mycelium_sdk import Bus, Manifest, ManifestError, Message, load_manifest, validation_message
+from mycelium_sdk import (
+    Bus,
+    Manifest,
+    ManifestError,
+    Message,
+    NoAnswer,
+    Refused,
+    ask,
+    load_manifest,
+    validation_message,
+)
+from mycelium_sdk.keys import KeyFile
 from mycelium_sdk.manifest import NAME_RE
 from mycelium_sdk.subjects import mod_rpc
 from mycelium_sdk.text import one_line
@@ -49,7 +61,9 @@ from .schemas import (
     AgentRecipe,
     AgentRequest,
     AgentRun,
+    CoderSlot,
     Deployed,
+    GatewaySlots,
     HealthReport,
     Logs,
     LogsRequest,
@@ -91,6 +105,8 @@ class Supervisor:
         agent_timeout: float = 3600.0,
         env: Mapping[str, str] | None = None,
         requests: RequestLog | None = None,
+        keys: KeyFile | None = None,
+        coder_slot: str = "coder",
     ) -> None:
         self.bus = bus
         self.docker = docker
@@ -103,7 +119,9 @@ class Supervisor:
         self.agents = agents or {}
         self.agents_dir = agents_dir
         self.agent_timeout = agent_timeout
-        self.env = os.environ if env is None else env  # where an agent's address and key come from
+        self.env = os.environ if env is None else env  # where an agent's own variables and a model's key come from
+        self.keys = keys  # keys typed on the settings page: they win over the environment's, as in the gateway
+        self.coder_slot = coder_slot  # the gateway slot whose model the agents run on
         self.requests = requests  # the requests each module was sent, for a change's trial; None: none are replayed
         self._lock = asyncio.Lock()  # one deploy at a time keeps Docker state sane
         self._verify_lock = asyncio.Lock()  # and one test run: each one builds an image
@@ -369,8 +387,16 @@ class Supervisor:
             raise ValueError(f"{agent} cannot run: {reason}")
         d = self._module_dir(name, staging=True)
         timeout = min(max(req.timeout or self.agent_timeout, 10.0), self.agent_timeout)
+        model_env: dict[str, str] = {}
+        if recipe.speaks:  # asked for every run: a model chosen in Settings is the next round's model
+            model = agent_files.agent_model(agent, recipe, await self._coder_slot(), self._key_env())
+            if isinstance(model, str):
+                raise ValueError(f"{agent} cannot run: {model}")
+            model_env = agent_files.model_env(model)
+            log.info("agent %s for %s on %s (%s)", agent, name, model.provider, model.model)
         env = {
             **agent_files.agent_env(recipe, self.env),
+            **model_env,
             "MODULE_NAME": name.replace("-", "_"),
             "TZ": self.env.get("MODULE_TZ") or "UTC",
             "HOME": "/home/module",
@@ -401,7 +427,24 @@ class Supervisor:
         )
 
     async def list_agents(self, _data: dict[str, Any]) -> AgentList:
-        return AgentList(agents=agent_files.describe(self.agents, self.env))
+        slot = await self._coder_slot() if any(r.speaks for r in self.agents.values()) else None
+        return AgentList(agents=agent_files.describe(self.agents, self._key_env(), slot))
+
+    async def _coder_slot(self) -> CoderSlot | str:
+        """The gateway's coder slot as it is now, or why it is not known."""
+        try:
+            # 2 s: the builder waits 5 s for rpc.sys.agents, and must get this reason, not a timeout of its own
+            config = await ask(self.bus, "rpc.llm.config", None, GatewaySlots, timeout=2)
+        except NoAnswer:
+            return "the gateway is not answering, so the coder model is not known"
+        except Refused as e:
+            return f"the gateway did not say what the coder model is: {e}"
+        slot = config.slots.get(self.coder_slot)
+        return slot or f"the gateway has no {self.coder_slot!r} slot (services/gateway/providers.yaml)"
+
+    def _key_env(self) -> Mapping[str, str]:
+        """The environment with the settings page's keys over it, read now: a key typed there is the next run's."""
+        return {**self.env, **self.keys.read()} if self.keys else self.env
 
     async def stop(self, data: dict[str, Any]) -> Stopped:
         name = ModuleRef.model_validate(data).name

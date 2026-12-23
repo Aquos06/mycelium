@@ -835,7 +835,15 @@ async def test_rpc_llm_config_describes_slots_with_key_states_and_never_a_key():
     assert claude["price_in_per_m"] == 3.0 and claude["max_tokens"] == 1024
     assert local["kind"] == "openai_compat" and local["endpoint"] == "http://ollama:11434/v1"
     assert local["key_state"] == "not-needed"
+    assert claude["protocol"] == "anthropic" and local["protocol"] == "openai"  # how a coding agent is set up
+    assert claude["extras"] is False and local["extras"] is False  # no headers or extra_body: an agent can use it
     assert "secret" not in str(reply)
+    # the supervisor reads this same reply for the coding agents' model (supervisor.schemas.GatewaySlots)
+    from supervisor.schemas import GatewaySlots
+
+    read = GatewaySlots.model_validate(reply).slots["planner"]
+    assert read.active == "claude" and read.providers["claude"].key_env == "ANTHROPIC_API_KEY"
+    assert read.providers["local"].endpoint == "http://ollama:11434/v1"
 
     bare = GatewayService(bus, cfg, InMemoryKV(), providers=providers, env={})
     assert (await bare.describe({})).slots["planner"].providers["claude"].key_state == "missing"

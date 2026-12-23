@@ -7,6 +7,7 @@ import logging
 import signal
 
 from mycelium_sdk import NatsBus
+from mycelium_sdk.keys import KeyFile
 
 from .agents import load_recipes
 from .docker_ops import RealDockerOps
@@ -43,6 +44,8 @@ async def main() -> None:
         agents=load_recipes(s.agents_dir / "agents.yaml"),
         agents_dir=s.agents_dir,
         agent_timeout=s.agent_timeout,
+        keys=KeyFile(s.keys),
+        coder_slot=s.coder_slot,
     )
     await sup.start(reconcile=s.reconcile_on_start)
     stop = asyncio.Event()

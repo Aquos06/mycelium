@@ -6,7 +6,7 @@ from enum import StrEnum
 
 from pydantic import BaseModel, Field
 
-from .config import KeyState, ProviderKind
+from .config import KeyState, Protocol, ProviderKind
 
 
 class KeySource(StrEnum):
@@ -18,10 +18,12 @@ class KeySource(StrEnum):
 
 class ProviderInfo(BaseModel):
     kind: ProviderKind
+    protocol: Protocol = Protocol.OPENAI  # the wire it speaks: a coding agent is set up by it
     model: str
     endpoint: str | None = None
     key_env: str | None = None
     key_state: KeyState
+    extras: bool = False  # it has `headers` or `extra_body`: only the gateway sends those, a coding agent cannot
     key_source: KeySource | None = None  # None: no key is set, or none is needed
     max_tokens: int
     price_in_per_m: float

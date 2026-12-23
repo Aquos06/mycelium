@@ -696,14 +696,14 @@ export function mockUsage(): UsageReply {
 // The builder's coders as a local stack without a GPU box would list them; the default is chosen here.
 const MOCK_CODERS = [
   { name: "mycelium", description: "Ours: writes the module file by file through the gateway's coder slot, on whichever model it has", ready: true, reason: null },
-  { name: "opencode", description: "OpenCode on your own model (AGENT_ENDPOINT, AGENT_MODEL)", ready: true, reason: null },
-  { name: "codex", description: "OpenAI's Codex CLI on your own model (AGENT_ENDPOINT, AGENT_MODEL)", ready: true, reason: null },
-  { name: "aider", description: "Aider on your own model (AGENT_ENDPOINT, AGENT_MODEL)", ready: true, reason: null },
+  { name: "opencode", description: "OpenCode in a container of its own, on the coder model (Settings → Models), now vllm (/model)", ready: true, reason: null },
+  { name: "codex", description: "OpenAI's Codex CLI in a container of its own, on the coder model when it has the Responses API, now vllm (/model)", ready: true, reason: null },
+  { name: "aider", description: "Aider in a container of its own, on the coder model (Settings → Models), now vllm (/model)", ready: true, reason: null },
   {
     name: "claude_code",
-    description: "Claude Code on Anthropic's API (ANTHROPIC_API_KEY; CLAUDE_CODE_MODEL picks the model)",
+    description: "Claude Code in a container of its own, on the coder model when that is Claude",
     ready: false,
-    reason: "set ANTHROPIC_API_KEY for the supervisor",
+    reason: "Claude Code runs on Claude only, and the coder model is vllm (/model): change it in Settings → Models",
   },
 ];
 let mockDefaultCoder = "mycelium";

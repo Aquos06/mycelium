@@ -1,32 +1,45 @@
-# The coding agents a build can use as its coder (`mctl build ... --coder opencode`; ours, `mycelium`, is the
-# default and lives in the builder). The supervisor runs each in its own container, built from agent_images/<name>/
-# FROM module-base (Python, the SDK, pytest), so the agent can run the module's tests itself:
+# The coding agents a build can use as its coder (`mctl build ... --coder opencode`; ours, `mycelium`, lives in the
+# builder). The supervisor runs each in its own container, built from agent_images/<name>/ FROM module-base
+# (Python, the SDK, pytest), so the agent can run the module's tests itself:
 #
 #   /work/module      a copy of the staged build; what the agent leaves here goes back to the builder
 #   /work/PROMPT.md   the task: the contract, the SDK, the spec, what failed last round
 #
-# `env` maps the agent's variables to the supervisor's own (compose passes them in); nothing else goes in.
+# The model is not set here. Every agent runs on the gateway's `coder` slot: the provider and model chosen in
+# Settings → Models (CODER_PROVIDER until then), with that provider's key (Settings → API keys, or .env). `speaks`
+# says which providers an agent can use: `anthropic` is Claude, `openai` any OpenAI-compatible one (vLLM, Ollama,
+# OpenAI, OpenRouter...). An agent that cannot use the chosen one is listed as not ready, with that as the reason.
+# Its start script gets MODEL_PROTOCOL, MODEL_NAME, MODEL_ENDPOINT and MODEL_KEY. Narrower than a wire: `kinds` are
+# the only provider kinds it runs on, `not_kinds` ones it fails on, `claude_proxy: false` says it cannot reach Claude
+# through a proxy. A provider with `headers` or `extra_body` in providers.yaml is for the gateway only: no agent.
+#
+# `env` maps other variables of the agent to the supervisor's own (compose passes them in); nothing else goes in.
 # `needs` must be set for the agent to be ready. Values of *KEY* / *TOKEN* variables are redacted from what
-# comes back. The container is on Docker's default bridge network, so the model has to be reachable from there:
-# a vLLM or Ollama by address (http://192.168.0.107:8000/v1), not by a compose name (http://vllm:8000/v1).
+# comes back. The container is on Docker's default bridge network, so a local model has to be reachable from
+# there: by address (VLLM_ENDPOINT=http://192.168.0.107:8000/v1), not by a compose name (http://vllm:8000/v1). When
+# the gateway has to keep the compose name, AGENT_ENDPOINT_<PROVIDER> (AGENT_ENDPOINT_VLLM, AGENT_ENDPOINT_OLLAMA) is
+# where an agent reaches that same server; the model is still the slot's.
 
 opencode:
-  description: OpenCode on your own model (AGENT_ENDPOINT, AGENT_MODEL)
-  env: {MODEL_ENDPOINT: AGENT_ENDPOINT, MODEL_NAME: AGENT_MODEL, MODEL_KEY: AGENT_KEY,
-        MODEL_CONTEXT: AGENT_CONTEXT, MODEL_MAX_OUTPUT: AGENT_MAX_OUTPUT}
-  needs: [AGENT_ENDPOINT, AGENT_MODEL]
+  label: OpenCode
+  description: OpenCode in a container of its own, on the coder model (Settings → Models)
+  speaks: [anthropic, openai]
+  not_kinds: [openai]      # run.sh sets it up as a generic endpoint, which sends max_tokens: OpenAI's models refuse it
+  claude_proxy: false      # its anthropic provider wants another base URL than the gateway's; not worked out
+  env: {MODEL_CONTEXT: AGENT_CONTEXT, MODEL_MAX_OUTPUT: AGENT_MAX_OUTPUT}
 
 codex:
-  description: OpenAI's Codex CLI on your own model (AGENT_ENDPOINT, AGENT_MODEL)
-  env: {MODEL_ENDPOINT: AGENT_ENDPOINT, MODEL_NAME: AGENT_MODEL, MODEL_KEY: AGENT_KEY}
-  needs: [AGENT_ENDPOINT, AGENT_MODEL]
+  label: Codex
+  description: OpenAI's Codex CLI in a container of its own, on the coder model when it has the Responses API
+  speaks: [openai]
+  kinds: [openai, vllm, openai_compat]   # run.sh uses the Responses API: Ollama, Groq and the others have none
 
 aider:
-  description: Aider on your own model (AGENT_ENDPOINT, AGENT_MODEL)
-  env: {MODEL_ENDPOINT: AGENT_ENDPOINT, MODEL_NAME: AGENT_MODEL, MODEL_KEY: AGENT_KEY}
-  needs: [AGENT_ENDPOINT, AGENT_MODEL]
+  label: Aider
+  description: Aider in a container of its own, on the coder model (Settings → Models)
+  speaks: [anthropic, openai]
 
 claude_code:
-  description: Claude Code on Anthropic's API (ANTHROPIC_API_KEY; CLAUDE_CODE_MODEL picks the model)
-  env: {ANTHROPIC_API_KEY: ANTHROPIC_API_KEY, MODEL_NAME: CLAUDE_CODE_MODEL}
-  needs: [ANTHROPIC_API_KEY]
+  label: Claude Code
+  description: Claude Code in a container of its own, on the coder model when that is Claude
+  speaks: [anthropic]
