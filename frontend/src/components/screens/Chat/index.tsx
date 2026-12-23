@@ -24,11 +24,14 @@ import { Thinking } from "./Thinking";
 import { Writing } from "./Writing";
 import { useConversation } from "./useConversation";
 
+const NEAR_END = 80; // px from the end that still counts as reading the end
+
 export function Chat({ thread }: { thread: string }) {
   const router = useRouter();
   const list = useThreads();
   const { items, pendingId, live, votes, say, vote, answer } = useConversation(thread);
   const scroller = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLDivElement>(null);
   const [module, setModule] = useState<string | null>(null);
   const panel = useMemo<Panel>(() => ({ module, open: setModule, close: () => setModule(null) }), [module]);
 
@@ -50,13 +53,45 @@ export function Chat({ thread }: { thread: string }) {
   const text = live?.text.trimStart() ?? "";
   const thought = live?.thinking.trim() ?? "";
 
+  // The thread opens at its end and stays there while it grows (the history arriving, a reply being written, a
+  // chart drawn a moment later), until you scroll up to read; back at the end, it follows again.
+  const follow = useRef(true);
+  useEffect(() => {
+    const box = scroller.current;
+    const inner = content.current;
+    if (!box || !inner) return;
+    const toEnd = () => {
+      if (follow.current) box.scrollTop = box.scrollHeight;
+    };
+    const onScroll = () => {
+      follow.current = box.scrollHeight - box.scrollTop - box.clientHeight < NEAR_END;
+    };
+    toEnd();
+    box.addEventListener("scroll", onScroll, { passive: true });
+    const grown = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(toEnd);
+    grown?.observe(inner);
+    return () => {
+      box.removeEventListener("scroll", onScroll);
+      grown?.disconnect();
+    };
+  }, []);
+  // without a ResizeObserver, and for what you just sent: your own message always takes you to the end
+  useEffect(() => {
+    const box = scroller.current;
+    if (box && follow.current) box.scrollTop = box.scrollHeight;
+  }, [items.length, text, thought]);
+  const send = (message: string) => {
+    follow.current = true;
+    return say(message);
+  };
+
   return (
     <PanelContext.Provider value={panel}>
       <div className="flex min-h-0 flex-1">
         <div className="flex min-w-0 flex-1 flex-col">
           <ChatHeader title={title} onNew={() => router.push(ROUTES.chat(threads.fresh()))} />
           <div className="min-h-0 flex-1 overflow-y-auto" ref={scroller}>
-            <div className="mx-auto flex max-w-[720px] flex-col gap-[22px] px-4 pt-6 pb-6 md:px-6 md:pt-9" aria-live="polite">
+            <div className="mx-auto flex max-w-[720px] flex-col gap-[22px] px-4 pt-6 pb-6 md:px-6 md:pt-9" aria-live="polite" ref={content}>
               {items.length === 0 && <EmptyThread />}
               <Messages items={items} votes={votes} onVote={vote} onAnswer={answer} />
               {busy && thought && <Thinking key={live?.request} text={thought} writing={text !== ""} />}
@@ -64,7 +99,7 @@ export function Chat({ thread }: { thread: string }) {
             </div>
           </div>
           <div className="px-4 pb-[18px] md:px-6">
-            <Composer placeholder="Message mycelium, or log “coffee 85”" onSend={say} autoFocus className="mx-auto max-w-[720px]" />
+            <Composer placeholder="Message mycelium, or log “coffee 85”" onSend={send} autoFocus className="mx-auto max-w-[720px]" />
           </div>
         </div>
         {module && <ModulePanel key={module} name={module} onClose={panel.close} />}
