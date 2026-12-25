@@ -1,7 +1,8 @@
 "use client";
 
-// A chart block: bars for amounts by a name, a line or an area over time, a share (one whole split into its parts,
-// with its own legend) or stacked bars (several numbers per name in one bar). Two or more series get a legend (their
+// A chart block: bars for amounts by a name, a line or an area over time, a share or a pie (one whole split into
+// its parts, as one bar or as a ring, with its own legend) or stacked bars (several numbers per name in one bar).
+// A comparison (two periods side by side) is bars of two series; how far each name moved is printed by its bar. Two or more series get a legend (their
 // colours are the chart palette, in a fixed order). Every chart has its table view, one click away: the same
 // points as rows, for a value no label shows and for anyone the colours do not reach.
 
@@ -12,6 +13,7 @@ import type { ChartBlock } from "@/lib/schemas";
 import { BarChart } from "./BarChart";
 import { Frame } from "./Frame";
 import { LineChart } from "./LineChart";
+import { PieChart } from "./PieChart";
 import { ShareBar } from "./ShareBar";
 import { TableBody } from "./TableBody";
 
@@ -19,19 +21,23 @@ export function Chart({ block }: { block: ChartBlock }) {
   const [asTable, setAsTable] = useState(false);
   const shown = block.points.length;
   const ranked = block.chart === "bar" || block.chart === "stacked";
+  const whole = block.chart === "share" || block.chart === "pie";
+  const moved = block.points.some((p) => p.change); // a comparison: each name with how far it moved
   const byDate = block.x.format === "date"; // bars by date keep the latest, by name the largest
   const footer =
     block.total <= shown
       ? undefined
-      : block.chart === "share"
+      : whole
         ? `The largest ${shown - 1} of ${block.total}, the rest as ${block.points[shown - 1]?.x.s ?? "Other"}`
         : ranked && !byDate
           ? `The largest ${shown} of ${block.total}`
           : `The latest ${shown} of ${block.total}`;
   // the table view has every number the chart prints: a stacked bar's sum is one of them
   const stacked = block.chart === "stacked";
-  const columns = stacked ? [block.x, ...block.series, { ...block.series[0], key: "total", label: "Total" }] : [block.x, ...block.series];
-  const rows = block.points.map((p) => (stacked ? [p.x, ...p.y, p.total ?? { v: null, s: "—" }] : [p.x, ...p.y]));
+  const none = { v: null, s: "—" };
+  const extra = stacked ? [{ ...block.series[0], key: "total", label: "Total" }] : moved ? [{ key: "change", label: "Change", format: "percent" as const, prefix: "", suffix: "%" }] : [];
+  const columns = [block.x, ...block.series, ...extra];
+  const rows = block.points.map((p) => [p.x, ...p.y, ...(stacked ? [p.total ?? none] : moved ? [p.change ?? none] : [])]);
   const toggle = (
     <button
       type="button"
@@ -57,6 +63,8 @@ export function Chart({ block }: { block: ChartBlock }) {
       )}
       {asTable ? (
         <TableBody label={block.title || "Chart data"} columns={columns} rows={rows} />
+      ) : block.chart === "pie" ? (
+        <PieChart block={block} />
       ) : block.chart === "share" ? (
         <ShareBar block={block} />
       ) : ranked ? (

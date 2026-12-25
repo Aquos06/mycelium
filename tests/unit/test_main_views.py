@@ -1,0 +1,462 @@
+"""Views Hansen keeps: a pie, one period beside the one before, and `offer_view` (drawn, then kept only by a tap).
+A kept view is a recipe: its numbers are the module's each time it is shown."""
+
+from datetime import date
+from zoneinfo import ZoneInfo
+
+import pytest
+
+from main.service import MainService
+from main.thread import ThreadStore
+from main.views import NONE_OF_THEM, NOT_NOW, SAVE_IT, SavedView, view_id
+from mycelium_sdk import InMemoryBus, InMemoryKV, Message, validate_manifest
+from mycelium_sdk.blocks import BlockError, BlockSpec, Formatter, build, compared
+from mycelium_sdk.views import Range, View, check, draw, resolve_args
+from tests.unit.test_blocks import SPENDING
+from tests.unit.test_main import TODAY, World, call, chat, say
+from tests.unit.test_main_grow import tap
+
+FMT = Formatter(currency="TWD", zone=ZoneInfo("Asia/Taipei"), today=date(2026, 11, 7))
+BEFORE = {"ok": True, "total": 2000, "by_category": {"food": 1400, "coffee": 740, "gifts": 300}}
+
+# ---- the SDK: a pie, a comparison ------------------------------------------------------------------------------
+
+
+def test_a_pie_is_a_share_s_parts_under_another_name():
+    pie = build(BlockSpec(kind="chart", chart="pie", path="by_category"), SPENDING, FMT)
+    share = build(BlockSpec(kind="chart", chart="share", path="by_category"), SPENDING, FMT)
+    assert pie.chart == "pie" and pie.points == share.points
+    assert [p.x.s for p in pie.points] == ["food", "coffee", "transport", "other"]
+    assert "food" in pie.text and "53%" in pie.text
+    with pytest.raises(BlockError, match="a pie needs amounts of zero or more"):
+        build(BlockSpec(kind="chart", chart="pie", path="m"), {"m": {"a": -1, "b": 2}}, FMT)
+
+
+def test_a_comparison_lines_two_periods_up_by_name_with_how_far_each_moved():
+    spec = BlockSpec(kind="chart", path="by_category", title="By category")
+    block = compared(spec, SPENDING, BEFORE, FMT, ("This month", "Last month"), "spending.summary")
+    assert (block.chart, [s.label for s in block.series]) == ("bar", ["This month", "Last month"])
+    rows = {p.x.s: (p.y[0].s, p.y[1].s, p.change.s if p.change else None) for p in block.points}
+    assert rows == {
+        "food": ("1,820", "1,400", "+30%"),
+        "coffee": ("740", "740", "0%"),
+        "transport": ("520", "—", "new"),
+        "other": ("340", "—", "new"),
+        "gifts": ("—", "300", "-100%"),
+    }
+    assert [p.x.s for p in block.points][0] == "food"  # the largest now first
+    assert "(+30%)" in block.text and "This month · Last month" in block.text
+
+
+def test_a_comparison_keeps_money_as_money_and_takes_an_empty_period():
+    now = {"rows": [{"category": "food", "amount": 300}, {"category": "tea", "amount": 50}]}
+    spec = BlockSpec(kind="chart", path="rows", fields=["category", "amount"])
+    block = compared(spec, now, {"rows": []}, FMT, ("This week", "Last week"))
+    assert [(p.y[0].s, p.y[1].s, p.change.s) for p in block.points] == [("NT$300", "—", "new"), ("NT$50", "—", "new")]
+    with pytest.raises(BlockError, match="nothing for either period"):
+        compared(spec, {"rows": []}, {}, FMT, ("a", "b"), "spending.summary")
+
+
+def test_days_are_not_compared_and_a_comparison_is_bars():
+    by_day = BlockSpec(kind="chart", path="by_day")
+    with pytest.raises(BlockError, match="not days"):
+        compared(by_day, SPENDING, SPENDING, FMT, ("a", "b"))
+    with pytest.raises(BlockError, match="a comparison is a bar chart"):
+        compared(BlockSpec(kind="chart", chart="pie", path="by_category"), SPENDING, BEFORE, FMT, ("a", "b"))
+
+
+@pytest.mark.parametrize(
+    ("over", "start", "end"),
+    [
+        (Range.WEEK, "2026-10-26", "2026-11-01"),  # today is Saturday Nov 7: the week before, Monday to Sunday
+        (Range.MONTH, "2026-10-01", "2026-10-31"),
+        (Range.YEAR, "2025-01-01", "2025-12-31"),
+    ],
+)
+def test_the_range_before_is_the_whole_of_it(over, start, end):
+    args = {"from": "$range_start", "to": "$range_end", "n": 3}
+    assert resolve_args(args, FMT.today, over, previous=True) == {"from": start, "to": end, "n": 3}
+    assert resolve_args(args, FMT.today, Range.ALL, previous=True) == {"n": 3}
+
+
+RANGED = {"from": "$range_start", "to": "$range_end"}
+
+
+def test_a_view_that_compares_needs_a_range_and_bars():
+    requests = ["summary"]
+    ok = View(kind="chart", request="summary", args=RANGED, path="by_category", compare=True)
+    assert check("vs", ok, requests, {}) is None
+    assert ok.compares and ok.over().title == "This month vs last month"
+    assert not ok.over(Range.ALL).compares and ok.over(Range.ALL).title == "All time"
+    assert "needs $range_start" in check("vs", ok.model_copy(update={"args": {}}), requests, {})
+    assert "is a bar chart" in check("vs", ok.model_copy(update={"chart": "pie"}), requests, {})
+
+
+async def test_draw_asks_twice_for_a_view_that_compares():
+    asked = []
+
+    async def ask(action, args):
+        asked.append((action, args))
+        return SPENDING if len(asked) == 1 else BEFORE
+
+    view = View(kind="chart", request="summary", args=RANGED, path="by_category", compare=True, title="By category")
+    block = await draw(view.over(), "spending", ask, FMT)
+    assert asked == [
+        ("summary", {"from": "2026-11-01", "to": "2026-11-07"}),
+        ("summary", {"from": "2026-10-01", "to": "2026-10-31"}),
+    ]
+    assert block.title == "By category · this month vs last month"
+    assert [s.label for s in block.series] == ["This month", "Last month"]
+    plain = await draw(view.over(Range.ALL), "spending", ask, FMT)  # all time has no before: as without
+    assert len(plain.series) == 1 and plain.points[0].change is None
+
+
+def test_a_name_becomes_the_id_show_takes():
+    assert view_id("Spending pie") == "spending_pie"
+    assert view_id("  2026 — my Coffee!  ") == "my_coffee"
+    assert view_id("圓餅圖") == ""
+
+
+# ---- Main: offered, kept by a tap, shown by name ---------------------------------------------------------------
+
+MANIFEST = {
+    "name": "spending",
+    "purpose": "Tracks spending, with totals by category.",
+    "requests": {
+        "summary": {
+            "description": "Totals for a date range.",
+            "params": {"from": "optional date", "to": "optional date"},
+            "returns": {"total": "number", "by_category": "map"},
+        },
+        "add": {"description": "Store one expense.", "params": {"amount": "number"}},
+    },
+    "views": {"week": {"title": "This week", "request": "summary", "args": {"from": "$week_start"}, "show": "stats"}},
+}
+PIE = {
+    "name": "Spending pie",
+    "module": "spending",
+    "request": "summary",
+    "args": {"from": "$month_start"},
+    "path": "by_category",
+    "chart": "pie",
+}
+
+
+@pytest.fixture
+async def kept():
+    bus = InMemoryBus()
+    w = World(bus, [])
+    w.modules = [
+        {"name": "spending", "status": "running", "manifest": validate_manifest(MANIFEST).model_dump(mode="json")}
+    ]
+    await w.start()
+    w.asked = []
+
+    async def summary(msg: Message):
+        w.asked.append(msg.data)
+        await msg.respond(SPENDING if len(w.asked) % 2 else BEFORE)
+
+    await bus.subscribe("rpc.mod.spending.summary", summary)
+    w.svc = MainService(bus, ThreadStore(InMemoryKV(), max_turns=6), today=lambda: TODAY)
+    await w.svc.start()
+    return w
+
+
+async def offered(w: World, args: dict, text: str = "Here is the split.") -> dict:
+    w.llm_script = [call("offer_view", args, text=text)]
+    await w.send("sense.chat", chat("save a pie of my spending").data)
+    return w.bus.events("out.ask")[-1][1]
+
+
+async def test_a_view_is_drawn_and_offered_and_nothing_is_kept_yet(kept):
+    card = await offered(kept, PIE)
+    assert card["choices"] == [SAVE_IT, NOT_NOW]
+    assert card["text"].startswith('Here is the split.\n\nKeep this as "Spending pie"?')
+    (block,) = card["blocks"]
+    assert (block["chart"], block["title"], block["module"]) == ("pie", "Spending pie", "spending")
+    assert kept.asked == [{"from": TODAY.replace(day=1).isoformat()}]  # $month_start, worked out today
+    assert await kept.svc.saved.all() == []
+    assert len(kept.llm_requests) == 1  # the card ends the turn
+
+
+async def test_a_tap_keeps_it_in_code_and_it_is_shown_by_name_from_then_on(kept):
+    card = await offered(kept, PIE)
+    rounds = len(kept.llm_requests)
+    await kept.send("sense.feedback", tap(card["ref"], SAVE_IT))
+    assert len(kept.llm_requests) == rounds  # no model in a tap
+    said = kept.bus.events("out.say")[-1][1]["text"]
+    assert said.startswith('Saved "Spending pie".')
+    (view,) = await kept.svc.saved.all()
+    assert (view.ref, view.name, view.view.chart) == ("spending.spending_pie", "Spending pie", "pie")
+
+    await kept.send("sense.feedback", tap(card["ref"], SAVE_IT))  # a second tap is told, and nothing is kept twice
+    assert "saved already" in kept.bus.events("out.say")[-1][1]["text"]
+    assert len(await kept.svc.saved.all()) == 1
+
+    kept.llm_script = [call("show", {"view": "spending.spending_pie"}), say("Food leads.")]
+    await kept.send("sense.chat", chat("show my spending pie").data)
+    system = kept.llm_requests[-1]["system"]
+    assert "spending.week (This week, stats), spending.spending_pie (Spending pie, chart)" in system
+    out = kept.bus.events("out.say")[-1][1]
+    assert out["blocks"][0]["chart"] == "pie" and out["text"] == "Food leads."
+
+
+async def test_not_now_keeps_nothing(kept):
+    card = await offered(kept, PIE)
+    await kept.send("sense.feedback", tap(card["ref"], NOT_NOW))
+    assert kept.bus.events("out.say")[-1][1]["text"].startswith("OK, not saved.")
+    assert await kept.svc.saved.all() == []
+    await kept.send("sense.feedback", tap(card["ref"], SAVE_IT))  # the card was answered: a later yes keeps nothing
+    assert await kept.svc.saved.all() == []
+
+
+async def test_two_looks_are_drawn_and_the_one_tapped_is_kept(kept):
+    card = await offered(kept, {**PIE, "also": ["bar", "pie"]})
+    assert card["choices"] == ["Save the pie", "Save the bars", NONE_OF_THEM]
+    assert [b["chart"] for b in card["blocks"]] == ["pie", "bar"]
+    assert card["text"].endswith(
+        'Which one should I keep as "Spending pie"? Then you can ask for it by name, and it stays under Views.'
+    )
+    await kept.send("sense.feedback", tap(card["ref"], "Save the bars"))
+    (view,) = await kept.svc.saved.all()
+    assert view.view.chart == "bar"
+
+
+async def test_a_comparison_is_offered_with_both_periods(kept):
+    card = await offered(
+        kept,
+        {
+            "name": "month vs last",
+            "module": "spending",
+            "request": "spending.summary",
+            "args": {"from": "$range_start", "to": "$range_end"},
+            "path": "by_category",
+            "compare": True,
+            "title": "By category",
+        },
+    )
+    (block,) = card["blocks"]
+    assert block["title"] == "By category · this month vs last month"
+    assert [s["label"] for s in block["series"]] == ["This month", "Last month"]
+    assert block["points"][0]["change"]["s"] == "+30%"
+    assert kept.asked[1] == {"from": "2026-09-01", "to": "2026-09-30"}  # the month before October 2026, whole
+
+
+@pytest.mark.parametrize(
+    ("change", "said"),
+    [
+        ({"args": {"from": "2026-10-01"}}, "a day written out (from: 2026-10-01) would show the same days for ever"),
+        ({"request": "add"}, "changes data; a view only reads"),
+        ({"request": "totals"}, "no request 'totals'"),
+        ({"args": {"since": "$today"}}, "summary takes no since"),
+        ({"name": "week"}, "spending has a view week already"),
+        ({"module": "ledger"}, "no module 'ledger' is running"),
+        ({"path": "nowhere"}, "summary returns no 'nowhere'"),
+        ({"chart": "stacked"}, "that view cannot be drawn: a stacked chart needs two to four number fields"),
+        ({"compare": True}, "needs $range_start"),
+    ],
+)
+async def test_a_view_that_cannot_be_kept_goes_back_to_the_planner(kept, change, said):
+    kept.llm_script = [call("offer_view", {**PIE, **change}), say("I could not draw that.")]
+    await kept.send("sense.chat", chat("save a pie").data)
+    told = kept.llm_requests[-1]["messages"][-1]["content"][0]["content"]
+    assert said in told and '"ok": false' in told
+    assert kept.bus.events("out.ask") == [] and kept.bus.events("out.say")[-1][1]["blocks"] == []
+
+
+async def test_the_web_app_reads_and_deletes_kept_views_over_the_bus(kept):
+    card = await offered(kept, PIE)
+    await kept.send("sense.feedback", tap(card["ref"], SAVE_IT))
+    listed = await kept.bus.request("rpc.main.views", {})
+    assert [(v["module"], v["id"], v["view"]["chart"]) for v in listed["views"]] == [
+        ("spending", "spending_pie", "pie")
+    ]
+    gone = await kept.bus.request("rpc.main.view.delete", {"module": "spending", "id": "spending_pie"})
+    assert gone == {"ok": True, "deleted": "spending.spending_pie"}
+    again = await kept.bus.request("rpc.main.view.delete", {"module": "spending", "id": "spending_pie"})
+    assert again == {"ok": False, "error": "no kept view spending.spending_pie"}
+    assert (await kept.bus.request("rpc.main.views", {}))["views"] == []
+
+
+async def test_a_kept_view_its_module_no_longer_fits_is_not_offered_to_the_planner(kept):
+    card = await offered(kept, PIE)
+    await kept.send("sense.feedback", tap(card["ref"], SAVE_IT))
+    manifest = {**MANIFEST, "requests": {"totals": MANIFEST["requests"]["summary"]}, "views": {}}
+    kept.modules[0]["manifest"] = validate_manifest(manifest).model_dump(mode="json")
+    kept.llm_script = [say("ok")]
+    await kept.send("sense.chat", chat("hi").data)
+    assert "spending_pie" not in kept.llm_requests[-1]["system"]
+    assert len(await kept.svc.saved.all()) == 1  # still kept: the Views page says why it cannot be shown
+
+
+async def test_a_deleted_module_takes_its_kept_views_with_it(kept):
+    card = await offered(kept, PIE)
+    await kept.send("sense.feedback", tap(card["ref"], SAVE_IT))
+    await kept.send("sys.module.removed", {"name": "spending"})
+    assert await kept.svc.saved.all() == []
+
+
+# ---- a page: what no block can draw --------------------------------------------------------------------------
+
+HTML = "<!doctype html><html><body><div id='c'></div><script>c.textContent = Object.keys(DATA)</script></body></html>"
+CALENDAR = {
+    "name": "Spending calendar",
+    "module": "spending",
+    "request": "summary",
+    "args": {"from": "$month_start"},
+    "brief": "a calendar of the month with each day shaded by what was spent",
+}
+
+
+@pytest.fixture
+async def paged(kept):
+    kept.writer = []
+    kept.page = HTML
+    planner = kept._llm
+
+    async def llm(msg: Message):
+        if msg.data.get("slot") == "coder":
+            kept.writer.append(msg.data)
+            await msg.respond(
+                {"ok": False, "error": "coder is down"} if kept.page is None else {**say(kept.page), "text": kept.page}
+            )
+            return
+        await planner(msg)
+
+    kept.bus._subs = [(p, h) for p, h in kept.bus._subs if p != "rpc.llm.complete"]  # the gateway, by slot
+    await kept.bus.subscribe("rpc.llm.complete", llm)
+    return kept
+
+
+async def test_a_page_is_written_by_the_coder_for_the_module_s_data_and_offered(paged):
+    paged.llm_script = [call("offer_page", CALENDAR, text="Here is your month.")]
+    await paged.send("sense.chat", chat("a calendar of my spending").data)
+    card = paged.bus.events("out.ask")[-1][1]
+    assert card["choices"] == [SAVE_IT, NOT_NOW]
+    (block,) = card["blocks"]
+    assert (block["kind"], block["title"], block["module"], block["html"]) == (
+        "page",
+        "Spending calendar",
+        "spending",
+        HTML,
+    )
+    assert block["data"]["by_category"]["food"] == 1820 and "ok" not in block["data"]  # the module's reply, as it came
+    (asked,) = paged.writer
+    assert asked["slot"] == "coder" and "no network" in asked["system"]
+    said = asked["messages"][0]["content"]
+    assert "a calendar of the month" in said and '"food": 1820' in said and "spending.summary" in said
+    assert len(paged.asked) == 1  # the module asked once: the page on screen is of the data the writer saw
+
+
+async def test_a_kept_page_is_handed_fresh_data_each_time_and_never_written_again(paged):
+    paged.llm_script = [call("offer_page", CALENDAR)]
+    await paged.send("sense.chat", chat("a calendar of my spending").data)
+    await paged.send("sense.feedback", tap(paged.bus.events("out.ask")[-1][1]["ref"], SAVE_IT))
+    (view,) = await paged.svc.saved.all()
+    assert (view.ref, view.look(), view.view.html) == ("spending.spending_calendar", "page", HTML)
+
+    paged.llm_script = [call("show", {"view": "spending.spending_calendar"}), say("There it is.")]
+    await paged.send("sense.chat", chat("show my spending calendar").data)
+    block = paged.bus.events("out.say")[-1][1]["blocks"][0]
+    assert block["kind"] == "page" and block["html"] == HTML
+    assert block["data"] == {k: v for k, v in BEFORE.items() if k != "ok"}  # what the module answers now
+    assert len(paged.writer) == 1  # written once, when it was offered
+
+
+@pytest.mark.parametrize(
+    ("page", "said"),
+    [
+        (None, "the model that writes pages did not answer"),
+        ("I could not think of a page.", "answered without a page"),
+        ("<div>" + "字" * 10_001 + "</div>", "came out too long"),
+        ("<p></p><script>new RTCPeerConnection({})</script>", "uses something a page may not"),
+        ("<div><iframe srcdoc='x'></iframe></div>", "uses something a page may not"),
+        ("<p></p><script>document.createElement( 'iframe' )</script>", "uses something a page may not"),
+    ],
+)
+async def test_a_page_that_was_not_written_goes_back_to_the_planner(paged, page, said):
+    paged.page = page
+    paged.llm_script = [call("offer_page", CALENDAR), say("That did not work.")]
+    await paged.send("sense.chat", chat("a calendar").data)
+    told = paged.llm_requests[-1]["messages"][-1]["content"][0]["content"]
+    assert said in told and paged.bus.events("out.ask") == []
+
+
+async def test_a_page_is_held_to_the_same_checks_and_a_manifest_never_has_one(paged):
+    paged.llm_script = [call("offer_page", {**CALENDAR, "request": "add"}), say("No.")]
+    await paged.send("sense.chat", chat("a calendar").data)
+    assert "changes data; a view only reads" in paged.llm_requests[-1]["messages"][-1]["content"][0]["content"]
+    assert paged.writer == []  # refused before anything is written
+    with_page = {**MANIFEST, "views": {"mine": {"request": "summary", "show": "stats", "html": HTML}}}
+    assert validate_manifest(with_page).views["mine"].html == HTML
+    from mycelium_sdk.views import problem, views_of
+
+    m = validate_manifest(with_page)
+    assert "never a page of its own" in problem(m, "mine", m.views["mine"]) and views_of(m) == {}
+
+
+def test_a_writer_s_reply_is_cut_down_to_its_document():
+    from main.tools.page import document
+
+    assert document(f"```html\n{HTML}\n```") == HTML
+    assert document(f"Here is the page:\n\n{HTML}") == HTML
+    assert document("<style>a{}</style><div>x</div>") == "<style>a{}</style><div>x</div>"
+    assert document("sorry, no") == ""
+    assert document(f"Here it is:\n```html\n{HTML}\n```\nHope it helps.") == HTML
+    inner = "<main id='a'></main><script>a.innerHTML = '<div>x</div>'</script>"
+    assert document(inner) == inner  # not from the <div> inside its script
+
+
+async def test_a_page_cut_off_by_the_token_limit_is_not_offered(paged):
+    planner = paged.bus._subs[-1][1]
+
+    async def llm(msg: Message):
+        if msg.data.get("slot") == "coder":
+            await msg.respond({**say(""), "text": "<div><script>var a = [", "stop_reason": "max_tokens"})
+            return
+        await planner(msg)
+
+    paged.bus._subs[-1] = ("rpc.llm.complete", llm)
+    paged.llm_script = [call("offer_page", CALENDAR), say("It did not work.")]
+    await paged.send("sense.chat", chat("a calendar").data)
+    assert "cut off before it was finished" in paged.llm_requests[-1]["messages"][-1]["content"][0]["content"]
+    assert paged.bus.events("out.ask") == []
+
+
+async def test_a_thirteenth_page_is_not_kept_by_a_tap_on_an_old_card(paged):
+    from main.tools.page import MAX_PAGES
+
+    paged.llm_script = [call("offer_page", CALENDAR)]
+    await paged.send("sense.chat", chat("a calendar").data)
+    for i in range(MAX_PAGES):
+        view = View(kind="details", request="summary", title=f"Page {i}", html=HTML)
+        await paged.svc.saved.save(SavedView(id=f"page_{i}", name=f"Page {i}", module="spending", view=view))
+    await paged.send("sense.feedback", tap(paged.bus.events("out.ask")[-1][1]["ref"], SAVE_IT))
+    assert "12 pages are kept already" in paged.bus.events("out.say")[-1][1]["text"]
+    assert len(await paged.svc.saved.all()) == MAX_PAGES
+
+
+def test_a_page_is_measured_as_the_bus_carries_it():
+    from mycelium_sdk.blocks import MAX_HTML, carried
+
+    wide = "<p>" + "字" * 12_000 + "</p>"  # 12,007 characters, six times that on the bus
+    assert len(wide) < MAX_HTML < carried(wide)
+    assert "too long" in check("v", View(kind="details", request="summary", html=wide), ["summary"], {})
+
+
+async def test_no_more_pages_are_written_once_twelve_are_kept(paged):
+    import json
+
+    from main.tools.page import MAX_PAGES
+    from mycelium_sdk.blocks import MAX_HTML
+
+    longest = "<div>" + "x" * (MAX_HTML - 13) + "</div>"  # every page as long as a page may be
+    for i in range(MAX_PAGES):
+        view = View(kind="details", request="summary", title=f"Page {i}", html=longest)
+        await paged.svc.saved.save(SavedView(id=f"page_{i}", name=f"Page {i}", module="spending", view=view))
+    paged.llm_script = [call("offer_page", CALENDAR), say("There is no room.")]
+    await paged.send("sense.chat", chat("a calendar").data)
+    assert "12 pages are kept already" in paged.llm_requests[-1]["messages"][-1]["content"][0]["content"]
+    assert paged.writer == []
+    reply = await paged.bus.request("rpc.main.views", {})
+    assert len(json.dumps(reply)) < 900_000  # the web app is sent them all at once: under what the bus carries

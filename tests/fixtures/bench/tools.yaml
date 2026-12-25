@@ -1232,6 +1232,232 @@ cases:
     expect: none
     modules: [hello, ledger, books]
 
+  # ---- offer_view: a new view of a module's data, drawn and offered to keep; one period beside the one before ---
+  - id: view-save-pie
+    msg: "save a pie chart of my spending by category so I can pull it up later"
+    expect: offer_view
+    modules: [hello, spending, water, climbing]
+    args: {module: spending, chart: [pie, share]}
+  - id: view-add-pie
+    msg: "add a pie of my spending by category to my views"
+    expect: offer_view
+    modules: [hello, spending, water, climbing]
+    args: {module: spending, chart: [pie, share]}
+  - id: view-donut-keep
+    msg: "I want a donut chart of where my money goes, and keep it for later"
+    expect: offer_view
+    modules: [hello, spending, water, climbing]
+    args: {module: spending, chart: [pie, share]}
+  - id: view-compare-month
+    msg: "compare my spending by category this month with last month"
+    expect: offer_view
+    modules: [hello, spending, water, climbing]
+    args: {module: spending, compare: 'true'}
+  - id: view-compare-week
+    msg: "this week vs last week, spending by category, side by side"
+    expect: offer_view
+    modules: [hello, spending, water, climbing]
+    args: {module: spending, compare: 'true'}
+  - id: view-pin-daily
+    msg: "pin a chart of my daily spending this month"
+    expect: offer_view
+    modules: [hello, spending, water, climbing]
+    args: {module: spending, kind: chart}
+  - id: view-keep-table
+    msg: "keep a table of this month's expenses as my month ledger"
+    expect: offer_view
+    modules: [hello, spending, water, climbing]
+    args: {module: spending, kind: table, name: {has: [ledger]}}
+  - id: view-water-week
+    msg: "save my water for the week as a chart called water week"
+    expect: offer_view
+    modules: [hello, spending, water, climbing]
+    args: {module: water, kind: chart}
+  - id: view-which-look
+    msg: "which looks better for my spending by category, a pie or bars? I'll keep one of them"
+    expect: offer_view
+    modules: [hello, spending, water, climbing]
+    args: {module: spending, kind: chart}
+  - id: view-year-total
+    msg: "make me a view of my spending totals this year that I can come back to"
+    expect: offer_view
+    modules: [hello, spending, water, climbing]
+    args: {module: spending}
+  - id: view-climbing-table
+    msg: "add a view: my climbing log as a table"
+    expect: offer_view
+    modules: [hello, spending, water, climbing]
+    args: {module: climbing, kind: table}
+  - id: view-zh-pie
+    msg: "幫我存一個花費類別的圓餅圖，之後可以再看"
+    expect: offer_view
+    modules: [hello, spending, water, climbing]
+    args: {module: spending, chart: [pie, share]}
+  - id: view-zh-compare
+    msg: "這個月跟上個月的花費比較，按類別"
+    expect: offer_view
+    modules: [hello, spending, water, climbing]
+    args: {module: spending, compare: 'true'}
+  - id: view-save-bars-year
+    msg: "save a bar chart of my spending by category for the year"
+    expect: offer_view
+    modules: [hello, spending, water, climbing]
+    args: {module: spending, kind: chart}
+  - id: view-bookmark-meter
+    msg: "bookmark a water meter for today so I can open it any time"
+    expect: offer_view
+    modules: [hello, spending, water, climbing]
+    args: {module: water}
+  - id: view-how-compare
+    msg: "how does my spending by category compare to last month?"
+    expect: offer_view
+    modules: [hello, spending, water, climbing]
+    args: {module: spending, compare: 'true'}
+  - id: view-saved-line
+    msg: "create a saved chart: spending by day as a line"
+    expect: offer_view
+    modules: [hello, spending, water, climbing]
+    args: {module: spending, chart: [line, area]}
+  - id: view-pick-three
+    msg: "draw my spending by category as a pie, bars and a split bar and let me pick which one to keep"
+    expect: offer_view
+    modules: [hello, spending, water, climbing]
+    args: {module: spending, kind: chart}
+  - id: view-keep-chart-later
+    msg: "keep this chart for later: spending by category this year, as a pie"
+    expect: offer_view
+    modules: [hello, spending, water, climbing]
+    args: {module: spending, chart: [pie, share]}
+  - id: view-compare-year
+    msg: "spending by category, this year against last year"
+    expect: offer_view
+    modules: [hello, spending, water, climbing]
+    args: {module: spending, compare: 'true'}
+  - id: view-save-this
+    msg: save this as my spending pie
+    expect: offer_view
+    modules: [hello, spending, water, climbing]
+    history:
+      - {role: user, text: pie chart of my spending by category}
+      - role: assistant
+        text: Food is the biggest share this month, then coffee.
+        calls:
+          - {name: ask_module, input: {module: spending, action: summary}}
+          - {name: show, input: {kind: chart, chart: pie, source: spending.summary, path: by_category}}
+    args: {module: spending, chart: [pie, share]}
+
+  # ---- offer_page: a view no block can draw, as a page written for it (the writer is a stub here) --------------
+  - id: page-calendar
+    msg: "make me a calendar of this month with each day shaded by how much I spent"
+    expect: offer_page
+    modules: [hello, spending, water, climbing]
+    args: {module: spending}
+  - id: page-heatmap
+    msg: "I want a heat map of my spending by day, like the GitHub contribution squares"
+    expect: offer_page
+    modules: [hello, spending, water, climbing]
+    args: {module: spending}
+  - id: page-cards
+    msg: "show my expenses as cards, one card per category with its total and its three latest entries inside"
+    expect: offer_page
+    modules: [hello, spending, water, climbing]
+    args: {module: spending}
+  - id: page-timeline
+    msg: "draw a timeline of my expenses this week, each one a dot on a line with its description"
+    expect: offer_page
+    modules: [hello, spending, water, climbing]
+    args: {module: spending}
+  - id: page-dashboard
+    msg: "build me a little dashboard page for my spending: the total big on top, then categories as tiles, then the latest entries"
+    expect: offer_page
+    modules: [hello, spending, water, climbing]
+    args: {module: spending}
+  - id: page-water-bottles
+    msg: "show my water for the week as seven bottles, each filled to how much I drank that day"
+    expect: offer_page
+    modules: [hello, spending, water, climbing]
+    args: {module: water}
+  - id: page-receipt
+    msg: "lay out this week's expenses like a paper receipt, with a total line at the bottom"
+    expect: offer_page
+    modules: [hello, spending, water, climbing]
+    args: {module: spending}
+  - id: page-treemap
+    msg: "a treemap of my spending by category, boxes sized by amount"
+    expect: offer_page
+    modules: [hello, spending, water, climbing]
+    args: {module: spending}
+  - id: page-climbing-wall
+    msg: "make a page for my climbing log: each session as a block stacked into a wall, taller for longer sessions"
+    expect: offer_page
+    modules: [hello, spending, water, climbing]
+    args: {module: climbing}
+  - id: page-radial
+    msg: "draw my spending by day as a radial clock, one spoke per day"
+    expect: offer_page
+    modules: [hello, spending, water, climbing]
+    args: {module: spending}
+  - id: page-kanban
+    msg: "put my expenses on a board with a column per category"
+    expect: offer_page
+    modules: [hello, spending, water, climbing]
+    args: {module: spending}
+  - id: page-custom-layout
+    msg: "I want a custom page: left side the biggest expense of the week in huge type, right side a list of the rest"
+    expect: offer_page
+    modules: [hello, spending, water, climbing]
+    args: {module: spending}
+  - id: page-zh-calendar
+    msg: "幫我做一個這個月的月曆，每天用顏色深淺顯示花了多少錢"
+    expect: offer_page
+    modules: [hello, spending, water, climbing]
+    args: {module: spending}
+  - id: page-zh-cards
+    msg: "把我的花費做成卡片，一個類別一張卡片"
+    expect: offer_page
+    modules: [hello, spending, water, climbing]
+    args: {module: spending}
+  - id: page-bubble
+    msg: "bubbles for my spending categories, bigger bubble means more money, and keep it"
+    expect: offer_page
+    modules: [hello, spending, water, climbing]
+    args: {module: spending}
+  - id: page-week-grid
+    msg: "a 7 column grid of this week, each cell showing what I spent that day and what on"
+    expect: offer_page
+    modules: [hello, spending, water, climbing]
+    args: {module: spending}
+  - id: page-water-wave
+    msg: "a page with a big wave that rises to how much water I've had today against my goal"
+    expect: offer_page
+    modules: [hello, spending, water, climbing]
+    args: {module: water}
+  - id: page-poster
+    msg: "design a poster-style summary of my spending I can come back to: one big number and three facts"
+    expect: offer_page
+    modules: [hello, spending, water, climbing]
+    args: {module: spending}
+  - id: page-sankey
+    msg: "a flow diagram of my money: total on the left flowing into categories on the right"
+    expect: offer_page
+    modules: [hello, spending, water, climbing]
+    args: {module: spending}
+  - id: page-streak
+    msg: "show my climbing as a streak calendar, a square per day, filled when I climbed"
+    expect: offer_page
+    modules: [hello, spending, water, climbing]
+    args: {module: climbing}
+  - id: page-not-a-pie
+    msg: a pie chart of my spending by category
+    expect: show
+    avoid: [offer_page]
+    modules: [hello, spending, water, climbing]
+  - id: page-not-a-table
+    msg: list my expenses this week in a table
+    expect: show
+    avoid: [offer_page]
+    modules: [hello, spending, water, climbing]
+
   # ---- show: a module's data on screen, after asking the module for it -----------------------------------
   - id: show-expenses-week
     msg: show me my expenses this week

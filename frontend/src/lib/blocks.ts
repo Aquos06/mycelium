@@ -104,7 +104,7 @@ export function seriesColor(i: number, count: number): string {
 /** On a page wide enough for two columns, which blocks take the whole row: a table and stats always (they want
  *  the width), and a chart, details or a meter left without a neighbour to share its row with. */
 export function fullRow(kinds: string[]): boolean[] {
-  const wide = (k: string) => k === "table" || k === "stats";
+  const wide = (k: string) => k === "table" || k === "stats" || k === "page";
   const out = kinds.map(wide);
   let run: number[] = [];
   const close = () => {
@@ -162,5 +162,23 @@ export function parts(points: { x: Cell; y: Cell[]; other?: boolean }[]): Part[]
       color: other ? "var(--color-series-other)" : PART_COLORS[i % 6],
       onDark: !other && PART_TEXT_WHITE[i % 6],
     };
+  });
+}
+
+export interface Arc {
+  length: number; // of the ring's whole (0..1), the gap already taken off
+  offset: number; // where it starts, 0..1 from the top, clockwise
+}
+
+/** A pie's parts as arcs of one ring, in order from the top: each as long as its share, less `gap` (a share of the
+ *  ring) so two neighbours never touch. A part at zero draws nothing; a part smaller than the gap keeps a sliver;
+ *  a part alone takes the whole ring, with no gap to leave. */
+export function arcs(shares: number[], gap = 0.006): Arc[] {
+  const drawn = shares.filter((s) => s > 0).length;
+  let at = 0;
+  return shares.map((share) => {
+    const arc = { length: share <= 0 ? 0 : drawn === 1 ? 1 : Math.max(share - gap, Math.min(share, 0.002)), offset: at };
+    at += Math.max(0, share);
+    return arc;
   });
 }

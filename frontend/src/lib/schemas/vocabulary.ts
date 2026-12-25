@@ -81,11 +81,12 @@ export type TableBlock = z.infer<typeof tableBlockSchema>;
 
 export const chartBlockSchema = z.object({
   kind: z.literal("chart"),
-  chart: z.enum(["bar", "line", "area", "share", "stacked"]).catch("bar"), // share: one whole's parts · stacked: several numbers per name
+  chart: z.enum(["bar", "line", "area", "share", "pie", "stacked"]).catch("bar"), // share, pie: one whole's parts (a split bar, a ring) · stacked: several numbers per name
   title: z.string().default(""),
   x: blockColumnSchema,
   series: z.array(blockColumnSchema).min(1).max(4),
-  points: z.array(z.object({ x: cellSchema, y: z.array(cellSchema), total: cellSchema.nullish(), other: z.boolean().default(false) })).default([]), // total: a stacked bar's sum · other: a share's folded tail
+  // total: a stacked bar's sum · other: a share's folded tail · change: a comparison's, how far the first series moved from the second
+  points: z.array(z.object({ x: cellSchema, y: z.array(cellSchema), total: cellSchema.nullish(), other: z.boolean().default(false), change: cellSchema.nullish() })).default([]),
   total: z.number().default(0),
   text: z.string().default(""),
   module: z.string().default(""), // whose data it is, when Main showed it in a chat
@@ -121,7 +122,19 @@ export const meterBlockSchema = z.object({
 });
 export type MeterBlock = z.infer<typeof meterBlockSchema>;
 
-export const blockSchema = z.discriminatedUnion("kind", [tableBlockSchema, chartBlockSchema, statsBlockSchema, detailsBlockSchema, meterBlockSchema]);
+/** A page written for a view no block can draw: its document, and the module's data it is handed (lib/page.ts runs
+ *  it in a locked frame). */
+export const pageBlockSchema = z.object({
+  kind: z.literal("page"),
+  title: z.string().default(""),
+  html: z.string().min(1),
+  data: z.unknown().default(null),
+  text: z.string().default(""),
+  module: z.string().default(""), // whose data it is, when Main showed it in a chat
+});
+export type PageBlock = z.infer<typeof pageBlockSchema>;
+
+export const blockSchema = z.discriminatedUnion("kind", [tableBlockSchema, chartBlockSchema, statsBlockSchema, detailsBlockSchema, meterBlockSchema, pageBlockSchema]);
 export type Block = z.infer<typeof blockSchema>;
 
 /** A reply's blocks, each read on its own: one this app cannot read (a kind it does not know yet) is left out,

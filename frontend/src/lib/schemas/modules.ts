@@ -80,6 +80,7 @@ export const moduleViewSchema = z
     block: z.unknown().optional(),
     error: z.string().nullable().default(null),
     range: viewRangeSchema.nullable().catch(null).default(null), // the range it was shown for; null: it has none
+    kept: z.boolean().default(false), // kept in chat (Main's), not the module's own: it can be taken away under Views
   })
   .transform(({ block, ...v }) => {
     if (block === null || block === undefined) return { ...v, block: null };

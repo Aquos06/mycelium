@@ -3,6 +3,7 @@
 export * from "./keys";
 export * from "./system";
 export * from "./modules";
+export * from "./views";
 export * from "./gateway";
 export * from "./builder";
 export * from "./chat";

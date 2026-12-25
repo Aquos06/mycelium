@@ -85,7 +85,7 @@ from mycelium_sdk.build import (
 )
 from mycelium_sdk.clock import next_daily, sleep_until
 from mycelium_sdk.uploads import PER_MESSAGE, Attachment
-from mycelium_sdk.views import View, is_write, views_of
+from mycelium_sdk.views import View, check, is_write, views_of
 
 from .blocks import TurnData
 from .progress import as_text, ended, running
@@ -129,7 +129,9 @@ from .tools import (
     opened_in,
 )
 from .tools.lookup import SysList
+from .tools.page import MAX_PAGES
 from .tools.quiet import STAY_QUIET
+from .views import OfferStatus, SavedView, ViewStore
 from .wake import (
     CHECKIN,
     MAIN,
@@ -274,6 +276,7 @@ class MainService:
         self._catch_up: asyncio.Task | None = None
         self.tools = tools or default_tools()
         self.reminders = ReminderStore(store.kv)  # the same bucket as the threads
+        self.saved = ViewStore(store.kv)  # the views Hansen kept (views.py)
         self.ctx = ToolContext(bus=bus, recall_budget=recall_budget, reminders=self.reminders, tz=self.zone.key)
         self._tool_specs = self.tools.specs()
         self.checkin_tools = checkin_tools()  # a check-in only looks, shows or stays quiet
@@ -303,6 +306,8 @@ class MainService:
         await self.bus.subscribe("build.done", self._dispatch(self.on_build), queue="main")
         await self.bus.subscribe("build.failed", self._dispatch(self.on_build), queue="main")
         await self.bus.subscribe("sys.module.removed", self._dispatch(self.on_removed), queue="main")
+        await self.bus.subscribe("rpc.main.views", self.on_views, queue="main")
+        await self.bus.subscribe("rpc.main.view.delete", self.on_view_delete, queue="main")
         # builds that ended while Main was down; never holds up the start, and outside drain(): it may wait minutes
         self._catch_up = asyncio.create_task(self.catch_up())
         if self.wake.every_s:
@@ -384,7 +389,80 @@ class MainService:
             if deleting is not None:
                 await self._delete_now(deleting, data)
             return
+        if ref and (offer := await self.saved.offer(ref)) and answer in offer.choices:
+            async with self._lock(offer.channel, offer.thread):
+                await self._keep_view(ref, answer, data)
+            return
         await self.on_chat(Message(subject="sense.chat", data={**data, "text": answer}))
+
+    # ---- views Hansen keeps ----------------------------------------------------------------
+
+    async def _keep_view(self, ref: str, answer: str, data: dict[str, Any]) -> None:
+        """A tap on a view's card, under its thread's lock: the one chosen is kept, or none. The model plays no part
+        in this. A second tap is told what the first one did."""
+        offer = await self.saved.offer(ref)  # read again under the lock
+        if offer is None:
+            return
+        picked = offer.picked(answer)
+        if offer.status == OfferStatus.SAVED:
+            reply = f'"{offer.name}" is saved already: it is under Views, and you can ask me for it by name.'
+        elif offer.status == OfferStatus.DECLINED:
+            reply = f'I left "{offer.name}" unsaved. Ask me for it again if you want to keep it.'
+        elif picked is None:
+            offer.status = OfferStatus.DECLINED
+            reply = "OK, not saved. Ask me again whenever you want to keep one."
+        elif await self.saved.get(picked.module, picked.id) is not None:
+            reply = (
+                f'A view called "{picked.name}" was saved for {picked.module} meanwhile, so I kept that one as it is.'
+            )
+            offer.status = OfferStatus.DECLINED
+        elif picked.view.html and sum(1 for v in await self.saved.all() if v.view.html) >= MAX_PAGES:
+            reply = (
+                f"{MAX_PAGES} pages are kept already, which is all there is room for. Delete one on the Views page, "
+                "then ask me again."
+            )
+            offer.status = OfferStatus.DECLINED
+        else:
+            await self.saved.save(picked)
+            offer.status, offer.chosen = OfferStatus.SAVED, offer.options.index(picked)
+            reply = f'Saved "{picked.name}". Ask me for it by name any time; it is under Views and on {picked.module}\'s page.'
+        await self.saved.keep_offer(offer)
+        out = Envelope.child_of(data, "main") if data else Envelope(source="main")
+        await self.bus.publish("out.say", out.into(Say, channel=offer.channel, thread=offer.thread, text=reply))
+        thread = await self.store.load(offer.channel, offer.thread)
+        await self.store.append(
+            thread,
+            Turn(role=Role.USER, text=answer, ts=str(data.get("ts") or out.ts), id=data.get("id")),
+            Turn(role=Role.ASSISTANT, text=reply, ts=out.ts, id=out.id),
+        )
+
+    async def on_views(self, msg: Message) -> None:
+        """rpc.main.views: every view Hansen kept, the oldest first."""
+        try:
+            views = await self.saved.all()
+            await msg.respond({"ok": True, "views": [v.model_dump(mode="json") for v in views]})
+        except Exception as e:
+            log.exception("could not read the kept views")
+            await msg.respond({"ok": False, "error": f"{type(e).__name__}: {e}"})
+
+    async def on_view_delete(self, msg: Message) -> None:
+        """rpc.main.view.delete {module, id}: one kept view taken away."""
+        module, vid = str(msg.data.get("module") or ""), str(msg.data.get("id") or "")
+        try:
+            if not await self.saved.delete(module, vid):
+                await msg.respond({"ok": False, "error": f"no kept view {module}.{vid}"})
+                return
+            await msg.respond({"ok": True, "deleted": f"{module}.{vid}"})
+        except Exception as e:
+            log.exception("could not delete the kept view %s.%s", module, vid)
+            await msg.respond({"ok": False, "error": f"{type(e).__name__}: {e}"})
+
+    async def _kept_views(self) -> list[SavedView]:
+        try:
+            return await self.saved.all()
+        except Exception as e:  # the turn goes without them rather than failing
+            log.info("could not read the kept views: %s", e)
+            return []
 
     # ---- waking ----------------------------------------------------------------------------
 
@@ -654,6 +732,7 @@ class MainService:
         turn = TurnData(
             formatter=Formatter(currency=self.currency, zone=self.zone, today=self.today()),
             views={m.name: m.views for m in running if m.views},
+            specs={r: s for m in running for r, s in m.specs.items()},
         )
         actions = None
         if listed is not None:
@@ -996,6 +1075,8 @@ class MainService:
         """A module deleted from anywhere (its page, mctl, a card): a card that still asks to delete it is stale, and a
         tap on it later must never delete a module grown again under its name. From now on it reads as deleted."""
         name = str(msg.data.get("name") or "")
+        for kept in await self.saved.of(name) if name else []:  # a view of a module that is gone shows nothing
+            await self.saved.delete(kept.module, kept.id)
         for p in await self.proposals.asking_to_delete(name):
             async with self._lock(p.channel, p.thread):
                 fresh = await self.proposals.get(p.id)
@@ -1268,7 +1349,7 @@ class MainService:
                 tool_log.append(outcome)
                 results.append(outcome.tool_result(c.id, MAX_TOOL_RESULT_CHARS))
             messages.append(ChatMessage(role=Role.USER, content=results))
-            if asked or proposed:
+            if asked or proposed or turn.offer:
                 reply_text = r.text.strip()  # reasoning models lead with blank lines
                 break
         else:  # each round called a tool: one more, for the words only
@@ -1278,7 +1359,9 @@ class MainService:
             )
             if not reply_text:
                 error = f"{OUT_OF_ROUNDS} in {self.max_rounds} rounds"
-        if not (error or asked or proposed or reply_text):  # no words: asked once more, then what the calls did
+        if not (
+            error or asked or proposed or turn.offer or reply_text
+        ):  # no words: asked once more, then what the calls did
             empty_check = True
             words = await self._in_words(prompt.system, messages, cause, hops, llm_calls, tool_log, modules)
             reply_text = words or _done_reply(tool_log)
@@ -1315,6 +1398,13 @@ class MainService:
                 reply_text = f"I drafted {what}({proposed.name}) but couldn't save it ({type(e).__name__}), "
                 reply_text += "so I can't offer it right now. Ask me again in a moment."
                 proposed = None
+        if turn.offer and not error and not asked:  # kept before its card goes out: the tap finds it by the card's id
+            offer = turn.offer.model_copy(update={"id": out.id, "channel": channel, "thread": thread_id})
+            try:
+                await self.saved.keep_offer(offer)
+                asked = AskArgs(text=offer.card(), choices=offer.choices)
+            except Exception:  # without it a tap could keep nothing: the view is shown, with no card
+                log.exception("could not keep the offer of the view %s", offer.name)
         if asked and not error:
             question = "\n\n".join(s for s in (reply_text, asked.text) if s)
             await self.bus.publish(
@@ -1458,6 +1548,7 @@ class MainService:
         except Exception:
             return None
         out: list[ModuleInfo] = []
+        kept = await self._kept_views()
         grown = {str(n) for n in reply.get("grown") or []}
         for row in reply.get("modules") or []:
             manifest = row.get("manifest") or {}
@@ -1477,6 +1568,7 @@ class MainService:
                     views=_views(name, manifest),
                 )
             )
+            _add_kept(out[-1], [v for v in kept if v.module == name])
         return out
 
 
@@ -1500,6 +1592,16 @@ def _views(name: str, manifest: Any) -> dict[str, View]:
     except ValueError:
         return {}
     return views_of(m) if m is not None else {}
+
+
+def _add_kept(m: ModuleInfo, kept: list[SavedView]) -> None:
+    """The views Hansen kept for this module, after its own: shown by name like them. One the module no longer fits
+    (its request gone or changed since) is left out; the Views page says why."""
+    actions = [r.partition(".")[2] for r in m.requests]
+    specs = {r.partition(".")[2]: s for r, s in m.specs.items()}
+    for v in kept:
+        if v.id not in m.views and check(v.id, v.view, actions, specs) is None:
+            m.views[v.id] = v.view
 
 
 def _failed_reply(error: str, tools: list[ToolOutcome]) -> str:

@@ -7,6 +7,7 @@ export * from "./events";
 export * from "./system";
 export * from "./chat";
 export * from "./modules";
+export * from "./views";
 export * from "./gateway";
 export * from "./builder";
 export * from "./memory";

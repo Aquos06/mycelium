@@ -19,7 +19,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from mycelium_sdk.blocks import Block, BlockError, BlockSpec, Formatter, build, places, summary
-from mycelium_sdk.views import Range, View, resolve_args
+from mycelium_sdk.views import Range, View, draw
 
 from ..blocks import MAX_BLOCKS, ShowArgs, TurnData
 from .base import Tool, ToolContext
@@ -143,21 +143,33 @@ async def _view(name: str, view: View, chosen: Range | None, ctx: ToolContext) -
     view = view.over(chosen)  # a view over a range: the one asked for, or its own; said in its title
     if view.ranged and today is None:
         return {"ok": False, "error": f"the view {name} is over a range, and Main has no date to work it out from"}
+    asked: list[dict[str, Any]] = []
+
+    async def ask(_action: str, payload: dict[str, Any]) -> dict[str, Any]:
+        try:
+            reply = await ctx.bus.request(f"rpc.mod.{source}", payload, timeout=10.0)
+        except Exception as e:
+            raise _NoReply(f"{source} did not answer: {type(e).__name__}: {e}") from e
+        if reply.get("ok") is False:
+            raise _NoReply(f"{source}: {reply.get('error') or 'refused'}")
+        asked.append(reply)
+        return reply
+
     try:
-        payload = resolve_args(view.args, today, view.range) if today else view.args
-        reply = await ctx.bus.request(f"rpc.mod.{source}", payload, timeout=10.0)
-    except Exception as e:
-        return {"ok": False, "error": f"{source} did not answer: {type(e).__name__}: {e}"}
-    if reply.get("ok") is False:
-        return {"ok": False, "error": f"{source}: {reply.get('error') or 'refused'}"}
-    turn.replies[source] = reply  # a later `show` by source may draw on it too
-    try:
-        block = build(view, reply, turn.formatter, source)
+        block = await draw(view, module, ask, turn.formatter)
+    except _NoReply as e:
+        return {"ok": False, "error": str(e)}
     except BlockError as e:
         return {"ok": False, "error": f"the view {name} does not fit what {source} answered: {e}"}
+    if not view.compares:  # a later `show` by source may draw on it too; of two periods, neither is "the" reply
+        turn.replies[source] = asked[0]
     turn.blocks.append(_of(block, source))
     result: dict[str, Any] = {"ok": True, "shown": summary(block)}
-    if view.ranged:  # the planner must not call it another period than the one on screen
+    if view.compares:
+        result["range"] = (
+            f"{view.range.words} beside {view.range.before}: say those two periods, they are the ones shown"
+        )
+    elif view.ranged:  # the planner must not call it another period than the one on screen
         result["range"] = f"{view.range.words}: say that period, it is the one shown"
     elif fixed:  # nor say the period it asked for: this view shows only what its title says
         result["range"] = (
@@ -165,6 +177,10 @@ async def _view(name: str, view: View, chosen: Range | None, ctx: ToolContext) -
             "Say that; for another period, ask the module with ask_module and show its reply"
         )
     return result
+
+
+class _NoReply(BlockError):
+    """The module did not answer, or refused: said as it is, not as a view that does not fit."""
 
 
 def _of(block: Block, source: str) -> Block:

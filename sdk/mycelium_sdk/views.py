@@ -21,21 +21,38 @@ An argument that is a `$` word is a date, worked out when the view is shown: $to
 Monday), $month_start, $year_start, $7_days_ago. Two words are not fixed: $range_start and $range_end are the
 ends of the range the page is showing (this week, this month, this year, or all of it), which Hansen changes on the
 page; the view says which it shows first (`range: week`, a month when it says nothing). For "all" both are left
-out of the request, so the arguments that take them must be optional. A module that declares none is shown from the replies of its
+out of the request, so the arguments that take them must be optional. A view over a range may `compare: true`: it
+asks its request twice, for the range and for the one before it (last week, last month, last year), and shows the
+two side by side with how far each name moved (blocks.compared); for all time there is no before, so it shows as it
+would without. A module that declares none is shown from the replies of its
 requests that need no argument and only read (`readable`, then blocks.auto). A view is never a request that writes
 (add, delete, ...): a page that opens must not change anything.
 """
 
 from __future__ import annotations
 
+import asyncio
 import re
+from collections.abc import Awaitable, Callable, Mapping
 from datetime import date, timedelta
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any
 
 from pydantic import Field, field_validator
 
-from .blocks import BlockSpec
+from .blocks import (
+    MAX_HTML,
+    Block,
+    BlockError,
+    BlockSpec,
+    ChartType,
+    Formatter,
+    Kind,
+    build,
+    carried,
+    compared,
+    page,
+)
 
 if TYPE_CHECKING:
     from .manifest import Manifest, RequestSpec
@@ -59,6 +76,11 @@ class Range(StrEnum):
     @property
     def words(self) -> str:
         return "all time" if self is Range.ALL else f"this {self.value}"
+
+    @property
+    def before(self) -> str:
+        """The range before this one, in words: last week. All time has none."""
+        return "" if self is Range.ALL else f"last {self.value}"
 
 
 WRITE_VERBS = {
@@ -89,10 +111,31 @@ class View(BlockSpec):
         default=Range.MONTH, description="with $range_start in args: the range shown first (week, month, year, all)"
     )
 
+    compare: bool = Field(
+        default=False,
+        description=(
+            "a bar chart over a range, beside the range before it: this month's amounts by name next to last "
+            "month's, each with how far it moved"
+        ),
+    )
+
+    html: str = Field(
+        default="",
+        description=(
+            "only on a view Hansen kept: a document written for what no block can draw. The view is then that "
+            "page, handed the request's reply (blocks.page), and `kind` plays no part"
+        ),
+    )
+
     @property
     def ranged(self) -> bool:
         """It shows the range the page is on: one of its arguments is $range_start or $range_end."""
         return any(v in RANGE_WORDS for v in self.args.values())
+
+    @property
+    def compares(self) -> bool:
+        """It shows two ranges side by side: it compares, and its range has one before it (all time has none)."""
+        return self.compare and self.ranged and self.range is not Range.ALL
 
     def over(self, chosen: Range | None = None) -> View:
         """The view as shown for a range (its own when none is chosen): its title says which. A view without a
@@ -100,7 +143,8 @@ class View(BlockSpec):
         if not self.ranged:
             return self
         over = chosen or self.range
-        title = f"{self.title} · {over.words}" if self.title else over.words.capitalize()
+        words = f"{over.words} vs {over.before}" if self.compare and over.before else over.words
+        title = f"{self.title} · {words}" if self.title else words.capitalize()
         return self.model_copy(update={"range": over, "title": title})
 
     @field_validator("args")
@@ -115,18 +159,27 @@ class View(BlockSpec):
         return v
 
 
-def resolve_args(args: dict[str, Any], today: date, over: Range = Range.MONTH) -> dict[str, Any]:
+def resolve_args(
+    args: dict[str, Any], today: date, over: Range = Range.MONTH, previous: bool = False
+) -> dict[str, Any]:
     """The view's arguments for today: each $ word as an ISO date. $range_start and $range_end are the ends of
-    `over` (the end is today); for all of it they are left out."""
+    `over` (the end is today); for all of it they are left out. `previous`: the ends of the range before it
+    instead, the whole of it (last month from its 1st to its last day)."""
     out = {}
     for name, value in args.items():
         m = DATE_WORD.match(value) if isinstance(value, str) else None
         if m is None:
             out[name] = value
         elif value in RANGE_WORDS:
-            if over is not Range.ALL:
-                word = "today" if value == "$range_end" else f"{over.value}_start"
-                out[name] = _day(word, None, today).isoformat()
+            if over is Range.ALL:
+                continue
+            start = _day(f"{over.value}_start", None, today)
+            if previous:
+                end = start - timedelta(days=1)  # the day before this range began
+                start = _day(f"{over.value}_start", None, end)
+            else:
+                end = today
+            out[name] = (end if value == "$range_end" else start).isoformat()
         else:
             out[name] = _day(m.group(1), m.group(2), today).isoformat()
     return out
@@ -151,17 +204,36 @@ def _day(word: str, days: str | None, today: date) -> date:
 def problem(manifest: Manifest, view_id: str, view: View) -> str | None:
     """Why this view cannot be shown, or None: a request the module does not have, one that writes, an argument
     it does not take, one it needs and is not given, a path its reply does not have."""
+    if view.html:  # a document that runs in Hansen's browser is only ever one he asked for and chose to keep
+        return f"view {view_id!r}: a manifest's view is a block (`show`), never a page of its own"
+    return check(view_id, view, manifest.requests, manifest.request_specs)
+
+
+def check(view_id: str, view: View, requests: list[str], specs: Mapping[str, RequestSpec]) -> str | None:
+    """`problem`, of a module's requests and what describes them: a view Hansen keeps (Main's, not in any manifest)
+    is held to the same."""
     if not VIEW_ID.match(view_id):
         return f"view {view_id!r}: name it in lowercase letters, digits and _"
-    if view.request not in manifest.requests:
-        return f"view {view_id!r}: no request {view.request!r}; its requests: {', '.join(manifest.requests) or 'none'}"
+    if view.request not in requests:
+        return f"view {view_id!r}: no request {view.request!r}; its requests: {', '.join(requests) or 'none'}"
     # by its value, not by whether it was set: a manifest that went through the supervisor carries every field
     if view.range is not Range.MONTH and not view.ranged:
         return (
             f"view {view_id!r}: `range: {view.range.value}` does nothing without $range_start or $range_end in "
             "`args`: use them, or drop `range`"
         )
-    spec = manifest.request_specs.get(view.request)
+    if carried(view.html) > MAX_HTML:
+        return f"view {view_id!r}: its page is too long ({carried(view.html):,} of {MAX_HTML:,})"
+    if view.html and view.compare:
+        return f"view {view_id!r}: a page is handed one reply; `compare` is for a bar chart"
+    if view.compare and not view.ranged:
+        return (
+            f"view {view_id!r}: `compare` sets a range beside the one before it, so it needs $range_start and "
+            "$range_end in `args`"
+        )
+    if view.compare and (view.kind != Kind.CHART or view.chart != ChartType.BAR):
+        return f"view {view_id!r}: `compare` is a bar chart (`show: chart`, `chart: bar`)"
+    spec = specs.get(view.request)
     if is_write(view.request, spec):
         return f"view {view_id!r}: {view.request!r} changes data; a view only reads (a page that opens changes nothing)"
     if spec is None:
@@ -204,3 +276,24 @@ def readable(manifest: Manifest) -> list[str]:
         if all(t.startswith("optional") for t in spec.params.values()):
             out.append(action)
     return out
+
+
+Ask = Callable[[str, dict[str, Any]], Awaitable[Mapping[str, Any]]]
+
+
+async def draw(view: View, module: str, ask: Ask, fmt: Formatter) -> Block:
+    """The view's block from what its module answers now: `ask(request, args)` is the module's reply (it raises
+    BlockError when there is none). `view` is as shown (`over`). A view that compares asks twice, for its range and
+    for the one before. BlockError when it cannot be shown."""
+    source = f"{module}.{view.request}"
+    if view.ranged and fmt.today is None:
+        raise BlockError("a view over a range needs today's date, and there is none")
+    args = resolve_args(view.args, fmt.today, view.range) if fmt.today else view.args
+    if view.html:
+        return page(view.html, await ask(view.request, args), view.path, view.title, source)
+    if not view.compares or fmt.today is None:
+        return build(view, await ask(view.request, args), fmt, source)
+    earlier = resolve_args(view.args, fmt.today, view.range, previous=True)
+    now, before = await asyncio.gather(ask(view.request, args), ask(view.request, earlier))
+    labels = (view.range.words.capitalize(), view.range.before.capitalize())
+    return compared(view, now, before, fmt, labels, source)

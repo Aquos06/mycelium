@@ -8,15 +8,23 @@ every reader says the same. `text` is the block in plain monospace lines, for a 
 
     table    rows: a list of records, a map of name -> number (or -> record)
     chart    bar (amounts by a name, largest first; by a date, in order), line or area (over time); 1-4 series
-             share (one whole split into its parts, the largest first, the tail as Other; one series),
+             share or pie (one whole split into its parts, the largest first, the tail as Other; one series: a
+             share is one split bar, a pie a ring),
              stacked (two to four numbers per name in one bar, the largest sum first)
+             A view that compares (views.py `compare`) is bars of two series, this period and the one before,
+             each name with how far it moved (`compared`).
     stats    a few headline numbers of one record
     details  one record, every field labelled
     meter    one number against a goal (a field of the record, or a goal given)
+
+One more block is not made from a BlockSpec: a page (`page`), for what none of the above can draw. It carries an
+HTML document written for it once and the module's data as it is; the web app runs the document in a locked frame
+(no network, no way to the app or the session) and hands it the data. Only a view Hansen kept has one (views.py).
 """
 
 from __future__ import annotations
 
+import json
 import math
 import re
 from collections.abc import Mapping
@@ -39,6 +47,17 @@ MAX_FIGURES = 6  # stats; details take MAX_DETAILS
 MAX_DETAILS = 12
 MAX_COLUMNS = 6  # a table's columns when `show` names none
 MAX_AUTO = 4  # blocks made from one reply's shape (auto)
+# Both as the bus carries them (JSON, a character outside ASCII is six): twelve kept pages go to the web app in one
+# reply and four blocks can stand under another, and a message on the bus is 1 MB at most.
+MAX_HTML = 60_000  # a page's document
+MAX_PAGE_DATA = 120_000  # the data a page is handed
+
+
+def carried(value: Any) -> int:
+    """How much of a message `value` takes on the bus."""
+    return len(json.dumps(value, default=str))
+
+
 TEXT_ROWS = 15  # rows in a table's text: a phone shows no more
 TEXT_MAX = 3500  # a block's text: one Telegram message, with its title
 BAR_WIDTH = 16  # characters of the longest bar in a chart's text
@@ -73,6 +92,7 @@ class ChartType(StrEnum):
     LINE = "line"
     AREA = "area"
     SHARE = "share"  # one whole, split into its parts
+    PIE = "pie"  # the same whole and parts, drawn as a ring
     STACKED = "stacked"  # several numbers per name, in one bar
 
 
@@ -125,6 +145,7 @@ class Point(BaseModel):
     y: list[Cell]  # one per series
     total: Cell | None = None  # a stacked bar's: the sum of its series, as it reads
     other: bool = False  # a share's folded tail: no part of the data, whatever it is called
+    change: Cell | None = None  # a comparison's: how far the first series moved from the second ("+12%", "new")
 
 
 class TableBlock(BaseModel):
@@ -175,7 +196,36 @@ class MeterBlock(BaseModel):
     module: str = ""  # whose data it is, when Main showed it in a chat: the block can open that module's page
 
 
-Block = Annotated[TableBlock | ChartBlock | StatsBlock | DetailsBlock | MeterBlock, Field(discriminator="kind")]
+class PageBlock(BaseModel):
+    """A page written for a view none of the blocks can draw: its document, and the module's data it is handed."""
+
+    kind: Literal["page"] = "page"
+    title: str = ""
+    html: str = Field(min_length=1)  # one self-contained document; the app runs it locked away
+    data: Any = None  # the module's reply (at the view's path), as it came: the document reads it as `DATA`
+    text: str = ""
+    module: str = ""  # whose data it is, when Main showed it in a chat: the block can open that module's page
+
+
+Block = Annotated[
+    TableBlock | ChartBlock | StatsBlock | DetailsBlock | MeterBlock | PageBlock, Field(discriminator="kind")
+]
+
+
+def page(html: str, reply: Mapping[str, Any], path: str = "", title: str = "", source: str = "the module") -> PageBlock:
+    """The page block of a document and what `source` answered now (at `path`). BlockError when the data is not
+    there, or is more than a page is handed."""
+    try:
+        data = _get({k: v for k, v in reply.items() if k != "ok"}, path)
+    except KeyError as e:
+        fields = ", ".join(k for k in reply if k != "ok") or "none"
+        raise BlockError(f"no {e.args[0]!r} in the reply of {source}; its fields: {fields}") from None
+    size = carried(data)
+    if size > MAX_PAGE_DATA:
+        raise BlockError(f"the reply of {source} is too much for a page ({size:,} characters): ask it for less")
+    title = title.strip()
+    text = f"{title or 'A page'}: a page made for this, shown in the web app"
+    return PageBlock(title=title, html=html, data=data, text=text)
 
 
 # ---- what `show` asks for ---------------------------------------------------------------------------------
@@ -222,8 +272,9 @@ class BlockSpec(BaseModel):
     chart: ChartType = Field(
         default=ChartType.BAR,
         description=(
-            "chart only: bar for amounts by name · line or area for over time · share for how one total splits "
-            "into its parts · stacked for two to four numbers per name in one bar (what each total is made of)"
+            "chart only: bar for amounts by name · line or area for over time · share or pie for how one total "
+            "splits into its parts (pie when a pie or a donut is asked for) · stacked for two to four numbers per "
+            "name in one bar (what each total is made of)"
         ),
     )
     goal: float | None = Field(default=None, description="meter only: the goal when the data has none (2000 for 2 l)")
@@ -551,17 +602,7 @@ def _chart(args: BlockSpec, data: Any, fmt: Formatter, title: str) -> ChartBlock
     rows = _rows(data, names)
     if not rows:
         raise BlockError("that data is empty: nothing to chart")
-    keys = _keys(rows)
-    if args.fields:
-        fields = _fields(args.fields, keys, names if isinstance(data, Mapping) else None)
-    else:  # the first field that is not a number names each point; the first number is the series
-        numbers = [k for k in keys if all(_number(_value(r, k)) is not None for r in rows if _value(r, k) is not None)]
-        labels = [k for k in keys if k not in numbers]
-        if not numbers:
-            raise BlockError("that data has no numbers to chart")
-        # a stacked chart is of several numbers: all the data has, up to the series a chart takes
-        taken = numbers[:MAX_SERIES] if args.chart == ChartType.STACKED else numbers[:1]
-        fields = [FieldArg(key=(labels or [names[0]])[0]), *(FieldArg(key=k) for k in taken)]
+    fields = _chart_fields(args, data, rows, names)
     if len(fields) < 2:
         raise BlockError("a chart needs a name or date field, then one to four number fields")
     if len(fields) > MAX_SERIES + 1:
@@ -580,8 +621,8 @@ def _chart(args: BlockSpec, data: Any, fmt: Formatter, title: str) -> ChartBlock
     if over_time:
         points.sort(key=lambda p: str(p.x.v))
     match args.chart:
-        case ChartType.SHARE:
-            points = _parts(points, series, fmt)
+        case ChartType.SHARE | ChartType.PIE:
+            points = _parts(points, series, fmt, args.chart.value)
         case ChartType.STACKED:
             points = _stacks(points, series, fmt, {f.key: f.format for f in fields[1:]})
             if not over_time:
@@ -598,6 +639,99 @@ def _chart(args: BlockSpec, data: Any, fmt: Formatter, title: str) -> ChartBlock
         case _:
             points = points[-MAX_POINTS:]
     return ChartBlock(chart=args.chart, title=title, x=x, series=series, points=points, total=total)
+
+
+def _chart_fields(args: BlockSpec, data: Any, rows: list[dict[str, Any]], names: tuple[str, str]) -> list[FieldArg]:
+    """A chart's fields: the ones named, or the data's own (the first field that is not a number names each point;
+    the first number is the series)."""
+    keys = _keys(rows)
+    if args.fields:
+        return _fields(args.fields, keys, names if isinstance(data, Mapping) else None)
+    numbers = [k for k in keys if all(_number(_value(r, k)) is not None for r in rows if _value(r, k) is not None)]
+    labels = [k for k in keys if k not in numbers]
+    if not numbers:
+        raise BlockError("that data has no numbers to chart")
+    # a stacked chart is of several numbers: all the data has, up to the series a chart takes
+    taken = numbers[:MAX_SERIES] if args.chart == ChartType.STACKED else numbers[:1]
+    return [FieldArg(key=(labels or [names[0]])[0]), *(FieldArg(key=k) for k in taken)]
+
+
+NOW, BEFORE = "now", "before"  # a comparison's two series, as its rows name them
+NEW = "new"  # a name the period before did not have
+
+
+def compared(
+    args: BlockSpec,
+    now: Mapping[str, Any],
+    before: Mapping[str, Any],
+    fmt: Formatter,
+    labels: tuple[str, str],
+    source: str = "the module",
+) -> ChartBlock:
+    """One number by a name, for two periods side by side: bars of two series (`labels`: This month, Last month),
+    the largest now first, each with how far it moved. `now` and `before` are the same request's replies for the
+    two periods; a name only one of them has still shows, the other side empty. BlockError when the data is not
+    amounts by a name (over days there is nothing to line up: a line chart shows that)."""
+    if args.kind != Kind.CHART or args.chart != ChartType.BAR:
+        raise BlockError("a comparison is a bar chart: `kind: chart`, `chart: bar`")
+    fmt = fmt.model_copy(update={"money": money_around(now) or money_around(before)})
+    sides: list[dict[str, Any]] = []
+    order: dict[str, None] = {}
+    found: tuple[FieldArg, FieldArg] | None = None
+    values: list[Any] = []
+    for reply in (now, before):
+        try:
+            data = _get({k: v for k, v in reply.items() if k != "ok"}, args.path)
+        except KeyError:
+            data = None  # a period with nothing in it may leave the place out
+        names = _names(args, data)
+        rows = _rows(data, names) if data else []
+        if not rows:
+            sides.append({})
+            continue
+        fields = _chart_fields(args, data, rows, names)
+        if len(fields) != 2:
+            raise BlockError("a comparison is of one number by a name: name the name field, then one number field")
+        found = found or (fields[0], fields[1])
+        if fmt.resolve(fields[0].format, [_value(r, fields[0].key) for r in rows], fields[0].key) == Format.DATE:
+            raise BlockError("a comparison lines up names (categories, places), not days: use a line chart over time")
+        side = {str(_value(r, fields[0].key)): _value(r, fields[1].key) for r in rows}
+        values += list(side.values())
+        order.update(dict.fromkeys(side))
+        sides.append(side)
+    if found is None:
+        raise BlockError(f"{source} has nothing for either period: nothing to compare")
+    x, y = found
+    kind = fmt.resolve(y.format, values, y.key)  # by the field's own name: `amount` is money, `now` would not be
+    if kind not in NUMERIC:
+        raise BlockError(f"a comparison's values are numbers; not {y.key}")
+    rows = [{x.key: name, NOW: sides[0].get(name), BEFORE: sides[1].get(name)} for name in order]
+    spec = BlockSpec(
+        kind=Kind.CHART,
+        title=args.title,
+        fields=[
+            x.model_copy(update={"format": Format.TEXT}),
+            FieldArg(key=NOW, label=labels[0], format=kind),
+            FieldArg(key=BEFORE, label=labels[1], format=kind),
+        ],
+    )
+    block = _chart(spec, rows, fmt, args.title.strip())
+    points = [p.model_copy(update={"change": _change(p.y[0], p.y[1])}) for p in block.points]
+    block = block.model_copy(update={"points": points})
+    return block.model_copy(update={"text": text_of(block)})
+
+
+def _change(now: Cell, before: Cell) -> Cell | None:
+    """How far a value moved from the one before, in percent of the one before: "+12%", "-40%", "new" where there
+    was none. None when neither side has a number."""
+    a = now.v if isinstance(now.v, float) else None
+    b = before.v if isinstance(before.v, float) else None
+    if a is None and b is None:
+        return None
+    if not b:
+        return Cell(v=None, s=NEW) if a else None
+    pct = float(round(((a or 0.0) - b) / abs(b) * 100))
+    return Cell(v=pct, s=f"{'+' if pct > 0 else ''}{pct:,.0f}%" if pct else "0%")
 
 
 def _amount(c: Cell) -> float:
@@ -635,16 +769,16 @@ def _stacks(points: list[Point], series: list[Column], fmt: Formatter, asked: di
     return [p.model_copy(update={"total": _added(_sum(p), fmt, series[0].format)}) for p in points]
 
 
-def _parts(points: list[Point], series: list[Column], fmt: Formatter) -> list[Point]:
+def _parts(points: list[Point], series: list[Column], fmt: Formatter, what: str = "share") -> list[Point]:
     """A whole's parts, the largest first: at most MAX_PARTS, the tail folded into one more (`other`: it is no part
     of the data; called Other, or The rest when a part already has that name). BlockError when the data is not one
     whole: several series, an amount below zero, nothing above it."""
     if len(series) != 1:
-        raise BlockError("a share splits one total: name one number field (several per name is `stacked`)")
+        raise BlockError(f"a {what} splits one total: name one number field (several per name is `stacked`)")
     if any(_amount(p.y[0]) < 0 for p in points):
-        raise BlockError("a share needs amounts of zero or more; these go below zero: use `bar`")
+        raise BlockError(f"a {what} needs amounts of zero or more; these go below zero: use `bar`")
     if not any(_amount(p.y[0]) > 0 for p in points):
-        raise BlockError("a share needs an amount above zero: these are all zero")
+        raise BlockError(f"a {what} needs an amount above zero: these are all zero")
     points = sorted(points, key=lambda p: -_amount(p.y[0]))
     if len(points) <= MAX_PARTS:
         return points
@@ -749,9 +883,11 @@ def _title(name: str) -> str:
     return text[:1].upper() + text[1:]
 
 
-def summary(block: TableBlock | ChartBlock | StatsBlock | DetailsBlock | MeterBlock) -> str:
+def summary(block: TableBlock | ChartBlock | StatsBlock | DetailsBlock | MeterBlock | PageBlock) -> str:
     """What the planner is told it showed, so it does not write it out again."""
     match block:
+        case PageBlock():
+            return f"a page made for it: {block.title or 'untitled'}"
         case TableBlock():
             more = f" (the first {len(block.rows)})" if block.total > len(block.rows) else ""
             return f"a table of {block.total} rows{more}: {', '.join(c.label for c in block.columns)}"
@@ -779,7 +915,7 @@ def text_of(block: TableBlock | ChartBlock | StatsBlock | DetailsBlock | MeterBl
             )
             if block.total > TEXT_ROWS:
                 lines.append(f"… {block.total - TEXT_ROWS} more")
-        case ChartBlock() if block.chart in (ChartType.BAR, ChartType.SHARE, ChartType.STACKED):
+        case ChartBlock() if block.chart in (ChartType.BAR, ChartType.SHARE, ChartType.PIE, ChartType.STACKED):
             lines = _bars(block)
         case ChartBlock():
             lines = _sparks(block)
@@ -815,7 +951,7 @@ def _pairs(pairs: list[tuple[str, str]]) -> list[str]:
 
 
 def _bars(block: ChartBlock) -> list[str]:
-    stacked, share = block.chart == ChartType.STACKED, block.chart == ChartType.SHARE
+    stacked, share = block.chart == ChartType.STACKED, block.chart in (ChartType.SHARE, ChartType.PIE)
     firsts = [p.y[0].v if isinstance(p.y[0].v, float) else 0.0 for p in block.points]
     values = [_sum(p) for p in block.points] if stacked else firsts  # a stacked bar is as long as its sum
     top = max((abs(v) for v in values), default=0.0) or 1.0
@@ -831,6 +967,8 @@ def _bars(block: ChartBlock) -> list[str]:
             rest = "<1%" if v > 0 and pct == 0 else f"{pct}%"
         elif p.total is not None:
             rest = f"{rest} = {p.total.s}"  # a stacked bar's sum
+        elif p.change is not None:
+            rest = f"{rest} ({p.change.s})"  # a comparison: the period before, and how far it moved
         lines.append(f"{n.ljust(width)}  {bar.ljust(BAR_WIDTH)}  {p.y[0].s}{f' · {rest}' if rest else ''}")
     if len(block.series) > 1:
         lines.append(" · ".join(s.label for s in block.series))

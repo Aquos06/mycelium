@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import { Chart } from "./Chart";
 import { Details, Meter, Stats } from "./Figures";
 import { Frame } from "./Frame";
+import { PageCard } from "./PageCard";
 import { TableBody } from "./TableBody";
 
 export function Blocks({ blocks, className, grid = false }: { blocks: Block[] | undefined; className?: string; grid?: boolean }) {
@@ -56,5 +57,7 @@ function OneBlock({ block }: { block: Block }) {
       return <Details block={block} />;
     case "meter":
       return <Meter block={block} />;
+    case "page":
+      return <PageCard block={block} />;
   }
 }

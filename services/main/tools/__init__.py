@@ -10,6 +10,8 @@ change.py    change_module         -> the same, for a change to a module the bui
 delete.py    delete_module         -> the same, to delete a module the builder grew (Delete it / Keep it)
 lookup.py    what the supervisor and the builder say of one module, for change_module and delete_module
 show.py      show                  -> a module's data this turn as a block under the reply (../blocks.py)
+view.py      offer_view            -> a new view drawn and offered to keep (../views.py); a tap keeps it, in code
+page.py      offer_page            -> a page written for what no block can draw, shown and offered to keep
 open.py      open_module           -> a module's page beside the chat in the web app (Say.open)
 remind.py    remind, cancel_reminder -> a reminder kept in Main's KV (../reminders.py), sent by Main's loop
 quiet.py     stay_quiet            -> a check-in's "nothing to say" (check-ins only, checkin_tools)
@@ -36,10 +38,12 @@ from .memory import (
 )
 from .modules import ASK_MODULE, AskModuleArgs, may_write
 from .open import OPEN_MODULE, OpenModuleArgs
+from .page import OFFER_PAGE, OfferPageArgs
 from .propose import PROPOSE_MODULE, ProposeArgs
 from .quiet import STAY_QUIET, StayQuietArgs
 from .remind import CANCEL_REMINDER, REMIND, CancelReminderArgs, RemindArgs
 from .show import SHOW, ShowArgs
+from .view import OFFER_VIEW, OfferViewArgs
 
 __all__ = [
     "Heard",
@@ -55,6 +59,8 @@ __all__ = [
     "ChangeArgs",
     "DeleteArgs",
     "OpenModuleArgs",
+    "OfferViewArgs",
+    "OfferPageArgs",
     "ProposeArgs",
     "RemindArgs",
     "CancelReminderArgs",
@@ -81,6 +87,8 @@ def default_tools() -> ToolRegistry:
         CORRECT,
         ASK_MODULE,
         SHOW,
+        OFFER_VIEW,
+        OFFER_PAGE,
         OPEN_MODULE,
         ASK,
         PROPOSE_MODULE,

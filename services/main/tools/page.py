@@ -1,0 +1,253 @@
+"""`offer_page`: a view no block can draw, as a page written for it once, shown under the reply and offered to keep.
+
+The planner says which request has the data and what the page should show (`brief`); code checks the request as
+`offer_view` does (it only reads, it takes those arguments), asks the module, and has the coder model write one
+self-contained HTML document for data of that shape. The document is kept with the view (its `html`); the data is
+never kept: each time the view is shown the module is asked again and the page is handed what it answers.
+
+The page is run by the web app in a locked frame: its scripts run, but it has no network, no way to the app around
+it or to Hansen's session (frontend/src/lib/page.ts). So a page that is wrong draws nonsense in its own box and
+nothing more. What the writer is told below is what makes a page work there, not what keeps it safe. One thing the
+browser does not close for every page is a peer connection (WebRTC); the frame takes it away, and a document that
+names it, or a frame of its own to get a fresh one from, is refused here (NOT_IN_A_PAGE): no page needs either,
+and the writer has read the module's data, which is not ours.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from typing import Any
+
+from pydantic import BaseModel, Field, field_validator
+
+from mycelium_sdk import ChatMessage, CompletionReply, CompletionRequest, NoAnswer, Refused, Role, ask
+from mycelium_sdk.blocks import MAX_HTML, BlockError, Kind, carried, summary
+from mycelium_sdk.views import Range, View, draw, resolve_args
+
+from ..blocks import MAX_BLOCKS
+from ..views import SavedView, ViewOffer
+from .base import Tool, ToolContext
+from .view import asker, fits, new_view
+
+WRITER_SLOT = "coder"  # the model that writes code: the planner's is chosen for calling tools
+WRITER_TIMEOUT_S = 75.0
+WRITER_TOKENS = 8000
+NOT_IN_A_PAGE = re.compile(
+    r"RTCPeerConnection|RTCDataChannel|<\s*i?frame\b|<\s*(object|embed)\b|createElement\(\s*[\"'`]i?frame", re.I
+)
+MAX_PAGES = 12  # kept at once: the web app is sent them all in one reply, each with its document
+SAMPLE = 6000  # characters of the data the writer sees: its shape, not all of it
+FENCE = re.compile(r"```[a-zA-Z]*[ \t]*\n(.*?)\n?```", re.S)  # wherever it is in the reply
+
+WRITER = """You write one small web page that shows a person their own data. Reply with the HTML document only: no
+explanation, no code fence.
+
+How the page runs:
+- It is one self-contained document: its CSS in a <style> element and its JavaScript in a <script> element, inline.
+- It has no network. Nothing from outside loads: no CDN, no library, no web font, no image by URL, no fetch. Draw
+  with HTML, CSS, inline SVG or a <canvas>, in plain JavaScript.
+- The data is already there when your script runs, as the global `DATA`: exactly the JSON shown below, but with
+  today's values. Read everything from `DATA`; never write a value from the sample into the page. The amounts, the
+  names and how many rows there are will differ each time, so build the page from `DATA` in a loop, and show a
+  short "Nothing yet" line when it is empty.
+- These CSS variables are set for you and follow the app's light or dark theme; use them, and no colours of your
+  own for text and grounds: --bg (the page), --raised (a card on it), --line (borders), --ink (text), --ink2
+  (quieter text), --ink3 (labels), --accent (the one emphasis colour), --good, --warn, --bad, and --series-1 to
+  --series-6 for data that needs several colours. The font is set on <body>; keep it.
+- It sits in a frame about 480px wide that can be wider, as tall as its content: lay it out to fit any width from
+  320px up, with no fixed pixel widths and no horizontal scrolling. No page title or heading at the top: the app
+  shows the title above the frame.
+- Format numbers with toLocaleString. Keep it calm and legible: generous spacing, 13-14px text, no shadows, no
+  gradients, no animation that loops. Give nothing a height from the frame (no vh units, no height: 100%): the
+  frame takes the height of the page, so a page sized by the frame never settles."""
+
+
+class OfferPageArgs(BaseModel):
+    name: str = Field(
+        min_length=2, max_length=40, description="what Hansen will call it when he asks again: spending calendar"
+    )
+    module: str = Field(min_length=1, max_length=60, description="the module whose data it is, as listed under Modules")
+    request: str = Field(
+        min_length=1,
+        max_length=40,
+        description="that module's request that has the data (one that only reads): history",
+    )
+    args: dict[str, Any] = Field(
+        default_factory=dict,
+        description=(
+            "what to send the request. A date is a $ word, so the page moves with the day: $today, $yesterday, "
+            "$week_start, $month_start, $year_start, $7_days_ago; or $range_start and $range_end for a period "
+            "Hansen can switch later (then `range` is the one shown first). Never a day written out"
+        ),
+    )
+    range: Range | None = Field(
+        default=None,
+        description="with $range_start / $range_end in args: the period shown first (week, month, year, all)",
+    )
+    path: str = Field(
+        default="",
+        max_length=120,
+        description="where the data is in the request's reply, as dotted keys; empty for the whole reply (usually best)",
+    )
+    title: str = Field(default="", max_length=80, description="a short title; the name when empty")
+    brief: str = Field(
+        min_length=10,
+        max_length=800,
+        description=(
+            "what the page should show and how it should look, in Hansen's own terms: a calendar of the month with "
+            "each day shaded by what was spent, the three biggest days called out"
+        ),
+    )
+
+    @field_validator("module", mode="before")
+    @classmethod
+    def _the_name_alone(cls, v: Any) -> Any:
+        return v.strip().lower().removeprefix("rpc.mod.").partition(".")[0] if isinstance(v, str) else v
+
+    @field_validator("request", mode="before")
+    @classmethod
+    def _the_action_alone(cls, v: Any) -> Any:
+        return v.strip().removeprefix("rpc.mod.").rpartition(".")[2] if isinstance(v, str) else v
+
+    def view(self, html: str = "") -> View:
+        return View(
+            kind=Kind.DETAILS,  # plays no part once the view has its document
+            path=self.path,
+            title=self.title.strip() or self.name.strip(),
+            request=self.request,
+            args=self.args,
+            html=html,
+            **({"range": self.range} if self.range is not None else {}),
+        )
+
+
+def document(text: str) -> str:
+    """The HTML in a writer's reply: the fence taken off when it put one on, the words before the document dropped.
+    "" when there is no document in it."""
+    if m := FENCE.search(text):
+        text = m.group(1)
+    start, end = text.find("<"), text.rfind(">")  # from its first tag to its last: the words around it are not it
+    return text[start : end + 1].strip() if 0 <= start < end and "</" in text else ""
+
+
+async def offer_page(args: OfferPageArgs, ctx: ToolContext) -> dict[str, Any]:
+    turn = ctx.turn
+    vid, error = new_view(args.name, args.module, args.args, ctx)
+    if error:
+        return {"ok": False, "error": error}
+    if sum(1 for views in turn.views.values() for v in views.values() if v.html) >= MAX_PAGES:
+        return {
+            "ok": False,
+            "error": f"{MAX_PAGES} pages are kept already, which is all there is room for: Hansen can delete one on the Views page",
+        }
+    if len(turn.blocks) >= MAX_BLOCKS:
+        return {"ok": False, "error": f"{MAX_BLOCKS} blocks are shown already: that is enough for one reply"}
+    try:
+        view = args.view()
+    except ValueError as e:
+        return {"ok": False, "error": str(e)}
+    if why := fits(vid, view, args.module, ctx):
+        return {"ok": False, "error": why}
+    shown = view.over()
+    today = turn.formatter.today
+    if shown.ranged and today is None:
+        return {"ok": False, "error": "a view over a range needs today's date, and Main has none"}
+    ask_module = asker(args.module, ctx)
+    source = f"{args.module}.{args.request}"
+    try:
+        reply = await ask_module(args.request, resolve_args(shown.args, today, shown.range) if today else shown.args)
+    except BlockError as e:
+        return {"ok": False, "error": str(e)}
+    data = {k: v for k, v in reply.items() if k != "ok"}
+    for part in [p for p in args.path.split(".") if p]:
+        if not isinstance(data, dict) or part not in data:
+            return {
+                "ok": False,
+                "error": f"no {part!r} in the reply of {source}; its fields: {', '.join(data) if isinstance(data, dict) else 'none'}",
+            }
+        data = data[part]
+    if not data:
+        return {"ok": False, "error": f"{source} has nothing there yet, so there is no shape to write a page for"}
+    sample = json.dumps(data, ensure_ascii=False, default=str, indent=1)
+    cut = "\n… (cut here: the rest has the same shape)" if len(sample) > SAMPLE else ""
+    request = CompletionRequest(
+        slot=WRITER_SLOT,
+        system=WRITER,
+        messages=[
+            ChatMessage(
+                role=Role.USER,
+                content=(
+                    f"The page: {args.brief.strip()}\n\nIts title, shown by the app above it: {shown.title}\n\n"
+                    f"`DATA` as it is now (from {source}):\n{sample[:SAMPLE]}{cut}"
+                ),
+            )
+        ],
+        max_tokens=WRITER_TOKENS,
+        cause=ctx.cause,
+        timeout=WRITER_TIMEOUT_S,
+    )
+    try:
+        written = await ask(ctx.bus, "rpc.llm.complete", request, CompletionReply, WRITER_TIMEOUT_S + 5.0)
+    except (NoAnswer, Refused) as e:
+        return {
+            "ok": False,
+            "error": f"the model that writes pages did not answer ({e}): tell Hansen, do not retry now",
+        }
+    if written.stop_reason == "max_tokens":
+        return {
+            "ok": False,
+            "error": "the page was cut off before it was finished: ask for something simpler, or say it did not work",
+        }
+    html = document(written.text)
+    if not html:
+        return {
+            "ok": False,
+            "error": "the model that writes pages answered without a page: tell Hansen it did not work",
+        }
+    if found := NOT_IN_A_PAGE.search(html):
+        return {
+            "ok": False,
+            "error": f"the page that was written uses something a page may not ({found.group(0)!r}): tell Hansen it did not work",
+        }
+    if carried(html) > MAX_HTML:
+        return {
+            "ok": False,
+            "error": f"the page came out too long ({carried(html):,} of {MAX_HTML:,}): ask for something simpler",
+        }
+    view = args.view(html)
+
+    async def again(_action: str, _payload: dict[str, Any]) -> dict[str, Any]:
+        return reply  # what the module just answered: the page on screen is of the data the writer saw
+
+    try:
+        block = await draw(view.over(), args.module, again, turn.formatter)
+    except BlockError as e:
+        return {"ok": False, "error": f"that page cannot be shown: {e}"}
+    turn.blocks.append(block.model_copy(update={"module": args.module}))
+    turn.offer = ViewOffer(options=[SavedView(id=vid, name=args.name.strip(), module=args.module, view=view)])
+    return {
+        "ok": True,
+        "offered": args.name.strip(),
+        "shown": summary(block),
+        "note": (
+            "the page is on screen with a card asking Hansen whether to keep it: say in a line what it shows. You "
+            "have not seen the page itself, so do not describe how it looks; it is not saved yet, so do not say it is"
+        ),
+    }
+
+
+OFFER_PAGE = Tool(
+    name="offer_page",
+    description=(
+        "For a view of a module's data that no table, chart, stats, details or meter can draw (a calendar or heat "
+        "map of days, cards laid out a certain way, a timeline, a custom dashboard of one request's data, anything "
+        "Hansen describes by its layout): have a page written for it. You say which request has the data and what "
+        "the page should show; Main has it written, shows it under your reply and asks whether to keep it, which "
+        "ends your turn. It takes up to a minute and costs a model call, so use it only when `show` and "
+        "`offer_view` cannot draw what he asked for: a pie, bars, a line, a comparison of two periods and a table "
+        "are theirs."
+    ),
+    args=OfferPageArgs,
+    handler=offer_page,
+)

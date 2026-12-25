@@ -370,6 +370,9 @@ class StubStack:
         await msg.respond({"ok": True, **module.reply})
 
 
+STUB_PAGE = '<!doctype html><html><body><div id="page"></div><script>page.textContent = JSON.stringify(DATA)</script></body></html>'
+
+
 class Planner:
     """rpc.llm.complete, answered by one provider the way the gateway would (minus budget and traces)."""
 
@@ -381,6 +384,9 @@ class Planner:
 
     async def handle(self, msg: Message) -> None:
         req = CompletionRequest.model_validate(msg.data)
+        if req.slot != "planner":  # `offer_page` has a page written: what is measured is the planner choosing it
+            await msg.respond({"ok": True, "text": STUB_PAGE, "provider": "stub", "model": "stub", "cost_usd": 0.0})
+            return
         try:
             result = await asyncio.wait_for(self.provider.complete(req), timeout=req.timeout or self.timeout)
         except TimeoutError:
