@@ -8,7 +8,7 @@ import pytest
 
 from main.service import MainService
 from main.thread import ThreadStore
-from main.views import NONE_OF_THEM, NOT_NOW, SAVE_IT, view_id
+from main.views import NONE_OF_THEM, NOT_NOW, SAVE_IT, SavedView, view_id
 from mycelium_sdk import InMemoryBus, InMemoryKV, Message, validate_manifest
 from mycelium_sdk.blocks import BlockError, BlockSpec, Formatter, build, compared
 from mycelium_sdk.views import Range, View, check, draw, resolve_args
@@ -294,3 +294,169 @@ async def test_a_deleted_module_takes_its_kept_views_with_it(kept):
     await kept.send("sense.feedback", tap(card["ref"], SAVE_IT))
     await kept.send("sys.module.removed", {"name": "spending"})
     assert await kept.svc.saved.all() == []
+
+
+# ---- a page: what no block can draw --------------------------------------------------------------------------
+
+HTML = "<!doctype html><html><body><div id='c'></div><script>c.textContent = Object.keys(DATA)</script></body></html>"
+CALENDAR = {
+    "name": "Spending calendar",
+    "module": "spending",
+    "request": "summary",
+    "args": {"from": "$month_start"},
+    "brief": "a calendar of the month with each day shaded by what was spent",
+}
+
+
+@pytest.fixture
+async def paged(kept):
+    kept.writer = []
+    kept.page = HTML
+    planner = kept._llm
+
+    async def llm(msg: Message):
+        if msg.data.get("slot") == "coder":
+            kept.writer.append(msg.data)
+            await msg.respond(
+                {"ok": False, "error": "coder is down"} if kept.page is None else {**say(kept.page), "text": kept.page}
+            )
+            return
+        await planner(msg)
+
+    kept.bus._subs = [(p, h) for p, h in kept.bus._subs if p != "rpc.llm.complete"]  # the gateway, by slot
+    await kept.bus.subscribe("rpc.llm.complete", llm)
+    return kept
+
+
+async def test_a_page_is_written_by_the_coder_for_the_module_s_data_and_offered(paged):
+    paged.llm_script = [call("offer_page", CALENDAR, text="Here is your month.")]
+    await paged.send("sense.chat", chat("a calendar of my spending").data)
+    card = paged.bus.events("out.ask")[-1][1]
+    assert card["choices"] == [SAVE_IT, NOT_NOW]
+    (block,) = card["blocks"]
+    assert (block["kind"], block["title"], block["module"], block["html"]) == (
+        "page",
+        "Spending calendar",
+        "spending",
+        HTML,
+    )
+    assert block["data"]["by_category"]["food"] == 1820 and "ok" not in block["data"]  # the module's reply, as it came
+    (asked,) = paged.writer
+    assert asked["slot"] == "coder" and "no network" in asked["system"]
+    said = asked["messages"][0]["content"]
+    assert "a calendar of the month" in said and '"food": 1820' in said and "spending.summary" in said
+    assert len(paged.asked) == 1  # the module asked once: the page on screen is of the data the writer saw
+
+
+async def test_a_kept_page_is_handed_fresh_data_each_time_and_never_written_again(paged):
+    paged.llm_script = [call("offer_page", CALENDAR)]
+    await paged.send("sense.chat", chat("a calendar of my spending").data)
+    await paged.send("sense.feedback", tap(paged.bus.events("out.ask")[-1][1]["ref"], SAVE_IT))
+    (view,) = await paged.svc.saved.all()
+    assert (view.ref, view.look(), view.view.html) == ("spending.spending_calendar", "page", HTML)
+
+    paged.llm_script = [call("show", {"view": "spending.spending_calendar"}), say("There it is.")]
+    await paged.send("sense.chat", chat("show my spending calendar").data)
+    block = paged.bus.events("out.say")[-1][1]["blocks"][0]
+    assert block["kind"] == "page" and block["html"] == HTML
+    assert block["data"] == {k: v for k, v in BEFORE.items() if k != "ok"}  # what the module answers now
+    assert len(paged.writer) == 1  # written once, when it was offered
+
+
+@pytest.mark.parametrize(
+    ("page", "said"),
+    [
+        (None, "the model that writes pages did not answer"),
+        ("I could not think of a page.", "answered without a page"),
+        ("<div>" + "字" * 10_001 + "</div>", "came out too long"),
+        ("<p></p><script>new RTCPeerConnection({})</script>", "uses something a page may not"),
+        ("<div><iframe srcdoc='x'></iframe></div>", "uses something a page may not"),
+        ("<p></p><script>document.createElement( 'iframe' )</script>", "uses something a page may not"),
+    ],
+)
+async def test_a_page_that_was_not_written_goes_back_to_the_planner(paged, page, said):
+    paged.page = page
+    paged.llm_script = [call("offer_page", CALENDAR), say("That did not work.")]
+    await paged.send("sense.chat", chat("a calendar").data)
+    told = paged.llm_requests[-1]["messages"][-1]["content"][0]["content"]
+    assert said in told and paged.bus.events("out.ask") == []
+
+
+async def test_a_page_is_held_to_the_same_checks_and_a_manifest_never_has_one(paged):
+    paged.llm_script = [call("offer_page", {**CALENDAR, "request": "add"}), say("No.")]
+    await paged.send("sense.chat", chat("a calendar").data)
+    assert "changes data; a view only reads" in paged.llm_requests[-1]["messages"][-1]["content"][0]["content"]
+    assert paged.writer == []  # refused before anything is written
+    with_page = {**MANIFEST, "views": {"mine": {"request": "summary", "show": "stats", "html": HTML}}}
+    assert validate_manifest(with_page).views["mine"].html == HTML
+    from mycelium_sdk.views import problem, views_of
+
+    m = validate_manifest(with_page)
+    assert "never a page of its own" in problem(m, "mine", m.views["mine"]) and views_of(m) == {}
+
+
+def test_a_writer_s_reply_is_cut_down_to_its_document():
+    from main.tools.page import document
+
+    assert document(f"```html\n{HTML}\n```") == HTML
+    assert document(f"Here is the page:\n\n{HTML}") == HTML
+    assert document("<style>a{}</style><div>x</div>") == "<style>a{}</style><div>x</div>"
+    assert document("sorry, no") == ""
+    assert document(f"Here it is:\n```html\n{HTML}\n```\nHope it helps.") == HTML
+    inner = "<main id='a'></main><script>a.innerHTML = '<div>x</div>'</script>"
+    assert document(inner) == inner  # not from the <div> inside its script
+
+
+async def test_a_page_cut_off_by_the_token_limit_is_not_offered(paged):
+    planner = paged.bus._subs[-1][1]
+
+    async def llm(msg: Message):
+        if msg.data.get("slot") == "coder":
+            await msg.respond({**say(""), "text": "<div><script>var a = [", "stop_reason": "max_tokens"})
+            return
+        await planner(msg)
+
+    paged.bus._subs[-1] = ("rpc.llm.complete", llm)
+    paged.llm_script = [call("offer_page", CALENDAR), say("It did not work.")]
+    await paged.send("sense.chat", chat("a calendar").data)
+    assert "cut off before it was finished" in paged.llm_requests[-1]["messages"][-1]["content"][0]["content"]
+    assert paged.bus.events("out.ask") == []
+
+
+async def test_a_thirteenth_page_is_not_kept_by_a_tap_on_an_old_card(paged):
+    from main.tools.page import MAX_PAGES
+
+    paged.llm_script = [call("offer_page", CALENDAR)]
+    await paged.send("sense.chat", chat("a calendar").data)
+    for i in range(MAX_PAGES):
+        view = View(kind="details", request="summary", title=f"Page {i}", html=HTML)
+        await paged.svc.saved.save(SavedView(id=f"page_{i}", name=f"Page {i}", module="spending", view=view))
+    await paged.send("sense.feedback", tap(paged.bus.events("out.ask")[-1][1]["ref"], SAVE_IT))
+    assert "12 pages are kept already" in paged.bus.events("out.say")[-1][1]["text"]
+    assert len(await paged.svc.saved.all()) == MAX_PAGES
+
+
+def test_a_page_is_measured_as_the_bus_carries_it():
+    from mycelium_sdk.blocks import MAX_HTML, carried
+
+    wide = "<p>" + "字" * 12_000 + "</p>"  # 12,007 characters, six times that on the bus
+    assert len(wide) < MAX_HTML < carried(wide)
+    assert "too long" in check("v", View(kind="details", request="summary", html=wide), ["summary"], {})
+
+
+async def test_no_more_pages_are_written_once_twelve_are_kept(paged):
+    import json
+
+    from main.tools.page import MAX_PAGES
+    from mycelium_sdk.blocks import MAX_HTML
+
+    longest = "<div>" + "x" * (MAX_HTML - 13) + "</div>"  # every page as long as a page may be
+    for i in range(MAX_PAGES):
+        view = View(kind="details", request="summary", title=f"Page {i}", html=longest)
+        await paged.svc.saved.save(SavedView(id=f"page_{i}", name=f"Page {i}", module="spending", view=view))
+    paged.llm_script = [call("offer_page", CALENDAR), say("There is no room.")]
+    await paged.send("sense.chat", chat("a calendar").data)
+    assert "12 pages are kept already" in paged.llm_requests[-1]["messages"][-1]["content"][0]["content"]
+    assert paged.writer == []
+    reply = await paged.bus.request("rpc.main.views", {})
+    assert len(json.dumps(reply)) < 900_000  # the web app is sent them all at once: under what the bus carries

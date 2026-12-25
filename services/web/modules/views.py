@@ -115,6 +115,8 @@ async def view_out(
     out = ViewOut(
         id=vid, title=view.title or vid, request=view.request, range=view.range if view.ranged else None, kept=kept
     )
+    if view.html and not kept:  # a document runs in Hansen's browser only if he asked for it and kept it
+        return out.model_copy(update={"error": f"view {vid!r}: a manifest's view is a block, never a page of its own"})
     if why := check(vid, view, manifest.requests, manifest.request_specs):
         return out.model_copy(update={"error": why})
     try:

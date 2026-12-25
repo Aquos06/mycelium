@@ -14,6 +14,10 @@ const nextConfig: NextConfig = {
         source: "/:path*",
         headers: [
           { key: "X-Frame-Options", value: "DENY" },
+          // The only frames here are the pages written for a view (lib/page.ts): documents handed in whole, never
+          // an address. So no frame may load one: a page's script cannot send its frame, and the data in it,
+          // anywhere. Its own policy (PAGE_POLICY) stops everything else it could fetch.
+          { key: "Content-Security-Policy", value: "frame-src 'none'" },
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           // The voice screen will want the microphone one day; nothing uses it yet, so say so.

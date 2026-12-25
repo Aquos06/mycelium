@@ -16,10 +16,15 @@ every reader says the same. `text` is the block in plain monospace lines, for a 
     stats    a few headline numbers of one record
     details  one record, every field labelled
     meter    one number against a goal (a field of the record, or a goal given)
+
+One more block is not made from a BlockSpec: a page (`page`), for what none of the above can draw. It carries an
+HTML document written for it once and the module's data as it is; the web app runs the document in a locked frame
+(no network, no way to the app or the session) and hands it the data. Only a view Hansen kept has one (views.py).
 """
 
 from __future__ import annotations
 
+import json
 import math
 import re
 from collections.abc import Mapping
@@ -42,6 +47,17 @@ MAX_FIGURES = 6  # stats; details take MAX_DETAILS
 MAX_DETAILS = 12
 MAX_COLUMNS = 6  # a table's columns when `show` names none
 MAX_AUTO = 4  # blocks made from one reply's shape (auto)
+# Both as the bus carries them (JSON, a character outside ASCII is six): twelve kept pages go to the web app in one
+# reply and four blocks can stand under another, and a message on the bus is 1 MB at most.
+MAX_HTML = 60_000  # a page's document
+MAX_PAGE_DATA = 120_000  # the data a page is handed
+
+
+def carried(value: Any) -> int:
+    """How much of a message `value` takes on the bus."""
+    return len(json.dumps(value, default=str))
+
+
 TEXT_ROWS = 15  # rows in a table's text: a phone shows no more
 TEXT_MAX = 3500  # a block's text: one Telegram message, with its title
 BAR_WIDTH = 16  # characters of the longest bar in a chart's text
@@ -180,7 +196,36 @@ class MeterBlock(BaseModel):
     module: str = ""  # whose data it is, when Main showed it in a chat: the block can open that module's page
 
 
-Block = Annotated[TableBlock | ChartBlock | StatsBlock | DetailsBlock | MeterBlock, Field(discriminator="kind")]
+class PageBlock(BaseModel):
+    """A page written for a view none of the blocks can draw: its document, and the module's data it is handed."""
+
+    kind: Literal["page"] = "page"
+    title: str = ""
+    html: str = Field(min_length=1)  # one self-contained document; the app runs it locked away
+    data: Any = None  # the module's reply (at the view's path), as it came: the document reads it as `DATA`
+    text: str = ""
+    module: str = ""  # whose data it is, when Main showed it in a chat: the block can open that module's page
+
+
+Block = Annotated[
+    TableBlock | ChartBlock | StatsBlock | DetailsBlock | MeterBlock | PageBlock, Field(discriminator="kind")
+]
+
+
+def page(html: str, reply: Mapping[str, Any], path: str = "", title: str = "", source: str = "the module") -> PageBlock:
+    """The page block of a document and what `source` answered now (at `path`). BlockError when the data is not
+    there, or is more than a page is handed."""
+    try:
+        data = _get({k: v for k, v in reply.items() if k != "ok"}, path)
+    except KeyError as e:
+        fields = ", ".join(k for k in reply if k != "ok") or "none"
+        raise BlockError(f"no {e.args[0]!r} in the reply of {source}; its fields: {fields}") from None
+    size = carried(data)
+    if size > MAX_PAGE_DATA:
+        raise BlockError(f"the reply of {source} is too much for a page ({size:,} characters): ask it for less")
+    title = title.strip()
+    text = f"{title or 'A page'}: a page made for this, shown in the web app"
+    return PageBlock(title=title, html=html, data=data, text=text)
 
 
 # ---- what `show` asks for ---------------------------------------------------------------------------------
@@ -838,9 +883,11 @@ def _title(name: str) -> str:
     return text[:1].upper() + text[1:]
 
 
-def summary(block: TableBlock | ChartBlock | StatsBlock | DetailsBlock | MeterBlock) -> str:
+def summary(block: TableBlock | ChartBlock | StatsBlock | DetailsBlock | MeterBlock | PageBlock) -> str:
     """What the planner is told it showed, so it does not write it out again."""
     match block:
+        case PageBlock():
+            return f"a page made for it: {block.title or 'untitled'}"
         case TableBlock():
             more = f" (the first {len(block.rows)})" if block.total > len(block.rows) else ""
             return f"a table of {block.total} rows{more}: {', '.join(c.label for c in block.columns)}"

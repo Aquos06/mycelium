@@ -34,7 +34,7 @@ async def all_kept(bus: Bus, fmt: Formatter, timeout: float) -> KeptViews:
             id=k.id,
             name=k.name,
             module=k.module,
-            look=k.view.chart.value if k.view.kind == Kind.CHART else k.view.kind.value,
+            look="page" if k.view.html else k.view.chart.value if k.view.kind == Kind.CHART else k.view.kind.value,
             compare=k.view.compares,
             range=view.range if view.ranged else None,
             created=k.created,

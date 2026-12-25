@@ -6,6 +6,8 @@ asked of the module each time it is shown, so it is always current, and it can o
 check a manifest's views pass (views.check), when it is offered and again whenever it is listed.
 
     offer_view (tools/view.py)   draws it under the reply, one to three looks of the same data, with a card
+    offer_page (tools/page.py)   for what no block can draw: a page written for it once (the view's `html`), which
+                                 the web app runs locked away and hands the module's data
     a tap on the card            kept here, in code, without the model (service.py `_keep_view`); or left
     show `module.id`             shown by name from then on, like a view the module declares
     rpc.main.views               every kept view (the web app's Views page, a module's page)
@@ -63,6 +65,8 @@ class SavedView(BaseModel):
 
     def look(self) -> str:
         """What it is, in a word or two: pie, bars, table."""
+        if self.view.html:
+            return "page"
         return LOOKS[self.view.chart] if self.view.kind == Kind.CHART else self.view.kind.value
 
 
