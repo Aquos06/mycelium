@@ -1,14 +1,14 @@
 "use client";
 
 // A reasoning model's thinking as it comes: most of the wait before the first word. While Main thinks, the
-// latest lines show under a spinner; once the reply is being written they fold into one line you can open.
+// latest lines show under an orb; once the reply is being written they fold into one line you can open.
 // Keyed by the model call, so the next planner round starts folded again.
 //
 // Only "Thinking…" is announced: the text itself sits outside the live region, or a screen reader would read
 // all of it again with every frame.
 
 import { useEffect, useRef, useState } from "react";
-import { Spinner } from "@/components/ui/Primitives";
+import { StatusOrb } from "@/components/ui/StatusOrb";
 
 export function Thinking({ text, writing }: { text: string; writing: boolean }) {
   const [open, setOpen] = useState(false);
@@ -28,7 +28,7 @@ export function Thinking({ text, writing }: { text: string; writing: boolean }) 
         </button>
       ) : (
         <div className="flex items-center gap-2.5 text-[13px] text-ink3" role="status" aria-label="Main is thinking">
-          <Spinner ink /> Thinking…
+          <StatusOrb state="reasoning" /> Thinking…
         </div>
       )}
       {shown && (

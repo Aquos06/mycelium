@@ -17,7 +17,7 @@ import { useNow } from "@/lib/hooks";
 import { useBuild } from "@/lib/queries";
 import type { ProgressStep } from "@/lib/schemas";
 import { cn } from "@/lib/utils";
-import { Spinner } from "@/components/ui/Primitives";
+import { StatusOrb } from "@/components/ui/StatusOrb";
 
 /** No update for this long, and a running card asks the builder (a step can take minutes: verify builds an image). */
 export const QUIET_MS = 5 * 60_000;
@@ -27,7 +27,7 @@ type State = ProgressItem["state"];
 function Mark({ state }: { state: ProgressStep["state"] | State }) {
   if (state === "done") return <Check className="size-3.5 text-moss" strokeWidth={2.5} aria-hidden="true" />;
   if (state === "failed") return <X className="size-3.5 text-red" strokeWidth={2.5} aria-hidden="true" />;
-  if (state === "active" || state === "running") return <Spinner ink />;
+  if (state === "active" || state === "running") return <StatusOrb state="working" size={16} />;
   return <Circle className="size-2.5 text-ink4" strokeWidth={2.5} aria-hidden="true" />;
 }
 
