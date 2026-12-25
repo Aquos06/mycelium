@@ -8,13 +8,13 @@ import { cn } from "@/lib/utils";
 
 export function Topbar({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <header className={cn("relative flex h-12 shrink-0 items-center gap-2 border-b border-sunken px-6", className)}>{children}</header>
+    <header className={cn("glass relative z-10 flex h-12 shrink-0 items-center gap-2 border-b border-line px-6", className)}>{children}</header>
   );
 }
 
 export function Crumb({ href, children }: { href?: string; children: ReactNode }) {
   return href ? (
-    <Link href={href} className="text-ink3 no-underline hover:text-ink">
+    <Link href={href} className="rounded-row text-ink3 no-underline hover:text-ink">
       {children}
     </Link>
   ) : (
@@ -25,7 +25,7 @@ export function Crumb({ href, children }: { href?: string; children: ReactNode }
 export const Sep = () => <span className="text-line-strong">/</span>;
 
 export function Title({ mono = false, className, children }: { mono?: boolean; className?: string; children: ReactNode }) {
-  return <span className={cn("font-medium", mono && "font-mono", className)}>{children}</span>;
+  return <span className={cn("font-semibold tracking-[-0.01em]", mono && "font-mono", className)}>{children}</span>;
 }
 
 export function Right({ children }: { children: ReactNode }) {
@@ -38,5 +38,5 @@ export function Page({ paper = false, className, children }: { paper?: boolean; 
 }
 
 export function PageInner({ className, children }: { className?: string; children: ReactNode }) {
-  return <div className={cn("mx-auto flex flex-col gap-8 px-4 pt-5 pb-12 md:px-6 md:pt-7 md:pb-16", className)}>{children}</div>;
+  return <div className={cn("stagger mx-auto flex flex-col gap-8 px-4 pt-5 pb-12 md:px-6 md:pt-7 md:pb-16", className)}>{children}</div>;
 }

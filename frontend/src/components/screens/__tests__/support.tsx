@@ -2,6 +2,8 @@
 // Next's navigation hooks replaced (there is no router here). MOCK mode is on, so every call answers
 // from lib/mock without a gateway.
 
+import { fireEvent } from "@testing-library/react";
+import { HOLD_MS } from "@/components/ui/HoldConfirm";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render } from "@testing-library/react";
 import type { ReactNode } from "react";
@@ -42,4 +44,12 @@ export function event(subject: string, data: BusEvent["data"], received = new Da
 
 export function envelope(id: string, cause: string | null = null) {
   return { id, ts: new Date(Date.now() - 60_000).toISOString(), source: "main", cause, hops: 0 };
+}
+
+/** Hold a HoldConfirm button down until it confirms (Space, as a keyboard user would), then let go. */
+export async function hold(button: HTMLElement) {
+  button.focus();
+  fireEvent.keyDown(button, { key: " " });
+  await new Promise((done) => setTimeout(done, HOLD_MS.danger + 250));
+  fireEvent.keyUp(button, { key: " " });
 }

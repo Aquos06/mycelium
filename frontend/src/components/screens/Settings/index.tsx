@@ -3,7 +3,9 @@
 // Settings: the model slots and their providers as the gateway holds them, the keys' states, the builder's
 // coders, and the environment every service reads. Chosen here: who answers a model slot and on which model,
 // and the default coder. The rest is read-only, seeded by providers.yaml and .env.
+// Motion: the mark behind the tab you are on slides to the next one, and a tab's sections rise in one after another.
 
+import { motion } from "motion/react";
 import Link from "next/link";
 import { ROUTES, type SettingsTab } from "@/lib/nav";
 import { cn } from "@/lib/utils";
@@ -33,15 +35,23 @@ export function Settings({ tab }: { tab: SettingsTab }) {
               key={t.id}
               href={ROUTES.settings(t.id)}
               aria-current={tab === t.id ? "page" : undefined}
-              className={cn("flex shrink-0 flex-col rounded-row px-2.5 py-[7px] text-left no-underline hover:bg-sidebar", tab === t.id && "bg-sunken")}
+              className={cn("relative isolate flex shrink-0 flex-col rounded-row px-2.5 py-[7px] text-left no-underline active:scale-[0.985]", tab !== t.id && "hover:bg-sidebar")}
             >
+              {tab === t.id && (
+                <motion.span
+                  layoutId="settings-tab"
+                  className="absolute inset-0 -z-10 rounded-row bg-sunken"
+                  transition={{ type: "spring", stiffness: 520, damping: 42 }}
+                  aria-hidden="true"
+                />
+              )}
               <span className={cn("text-[13.5px] text-ink2", tab === t.id && "font-medium text-ink")}>{t.label}</span>
               <span className="hidden font-mono text-[11px] text-ink3 md:block">{t.svc}</span>
             </Link>
           ))}
         </nav>
         <div className="min-w-0 flex-1 overflow-y-auto">
-          <div className="flex max-w-[820px] flex-col gap-8 px-4 pt-5 pb-16 md:px-8 md:pt-8 md:pb-20">
+          <div key={tab} className="stagger flex max-w-[820px] flex-col gap-8 px-4 pt-5 pb-16 md:px-8 md:pt-8 md:pb-20">
             {tab === "models" && <Models />}
             {tab === "keys" && <Keys />}
             {tab === "builder" && <Builder />}
@@ -80,7 +90,7 @@ export function Heading({ title, lead, level = 1 }: { title: string; lead: React
 
 export function SettingRow({ r }: { r: EnvRow }) {
   return (
-    <div className="flex flex-wrap items-center gap-5 border-b border-sunken px-[18px] py-3.5 last:border-b-0">
+    <div className="flex flex-wrap items-center gap-5 border-b border-sunken px-[18px] py-3.5 transition-colors duration-150 last:border-b-0 hover:bg-paper">
       <div className="flex min-w-0 flex-[1_1_260px] flex-col gap-0.5">
         <span className="text-[13.5px] font-medium">{r.label}</span>
         <span className="text-[12.5px] text-pretty text-ink2">{r.desc}</span>

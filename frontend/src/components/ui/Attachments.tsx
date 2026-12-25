@@ -76,7 +76,7 @@ export function FileChip({
           onClick={onRemove}
           aria-label={`Remove ${name}`}
           title="Remove"
-          className="absolute -top-1.5 -right-1.5 flex size-[18px] items-center justify-center rounded-full bg-ink text-white hover:bg-ink1"
+          className="absolute -top-1.5 -right-1.5 flex size-[18px] items-center justify-center rounded-full bg-ink text-on-ink hover:bg-ink1"
         >
           <X className="size-3" strokeWidth={2.5} />
         </button>

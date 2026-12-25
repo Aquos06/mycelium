@@ -4,7 +4,7 @@
 // builder grew can be deleted from its row: the trash shows on hover (always on a touch screen) and opens the dialog
 // that says what happens to it.
 
-import { Trash2 } from "lucide-react";
+import { Moon, Search, Sun, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -16,6 +16,7 @@ import { ROUTES, TABS, tabForPath, threadOf } from "@/lib/nav";
 import { deletable, useMissingKeys, useModules } from "@/lib/queries";
 import type { ModuleRow } from "@/lib/schemas";
 import { statusOf } from "@/lib/status";
+import { useTheme } from "@/lib/use-theme";
 import { cn } from "@/lib/utils";
 import { DeleteModuleDialog, type DeleteTarget } from "./DeleteModuleDialog";
 import { Logo } from "./Logo";
@@ -30,7 +31,7 @@ export function useThreads(): Thread[] {
   return useMemo(() => list.slice().sort(byRecent), [list]);
 }
 
-export function Sidebar() {
+export function Sidebar({ onSearch }: { onSearch?: () => void }) {
   const pathname = usePathname();
   const router = useRouter();
   const [deleting, setDeleting] = useState<DeleteTarget | null>(null);
@@ -41,6 +42,7 @@ export function Sidebar() {
   const { modules } = mods;
   const missing = useMissingKeys();
   const threads = useThreads();
+  const { theme, setChoice } = useTheme();
 
   const alive = modules.filter((m) => statusOf(m) === "running").length;
   const counts = useMemo(() => {
@@ -66,17 +68,30 @@ export function Sidebar() {
             : { text: "Locked", cls: "text-ink3" };
 
   return (
-    <aside className="hidden w-[236px] shrink-0 flex-col overflow-y-auto border-r border-line bg-sidebar px-2 py-3 md:flex">
+    <aside className="hidden w-[244px] shrink-0 flex-col overflow-y-auto bg-sidebar px-2.5 py-3 md:flex">
       <div className="flex items-center gap-2 px-2 pt-1 pb-3.5">
         <div className="flex size-[22px]">
           <Logo draw />
         </div>
-        <span className="text-[14px] font-semibold tracking-[-0.01em]">mycelium</span>
+        <span className="text-[14px] font-semibold tracking-[-0.02em]">mycelium</span>
         <span className={cn("ml-auto flex items-center gap-[5px] text-[11.5px] font-medium", live.cls)} data-status={status}>
           <span className={cn("size-1.5 shrink-0 rounded-full bg-current", status === "live" && "animate-pulse-soft")} />
           {live.text}
         </span>
       </div>
+
+      {onSearch && (
+        <button
+          type="button"
+          onClick={onSearch}
+          aria-haspopup="dialog"
+          className="mb-2.5 flex h-8 w-full items-center gap-[9px] rounded-row bg-surface px-2.5 text-[13px] text-ink3 shadow-seg hover:text-ink2 active:scale-[0.985]"
+        >
+          <Search className="size-[14px]" strokeWidth={1.9} />
+          <span>Go to…</span>
+          <kbd className="ml-auto rounded-[5px] bg-sunken px-1.5 py-px font-sans text-[11px] text-ink3">⌘K</kbd>
+        </button>
+      )}
 
       <nav className="flex flex-col gap-px" aria-label="Main">
         {TABS.filter((t) => t.id !== "settings").map((t) => {
@@ -119,7 +134,7 @@ export function Sidebar() {
           {missing.length > 0 && <span className="ml-auto size-1.5 rounded-full bg-amber" title={`${missing.join(", ")} not set`} />}
         </NavItem>
         <div className="mt-1.5 flex items-center gap-[9px] border-t border-line px-1.5 pt-2.5 pb-0.5">
-          <div className="flex size-[26px] items-center justify-center rounded-full bg-active text-[12px] font-semibold text-ink2">
+          <div className="flex size-7 items-center justify-center rounded-full bg-gradient-to-b from-surface to-active text-[11.5px] font-semibold text-ink1 shadow-seg">
             {initials(name || "?")}
           </div>
           <div className="flex min-w-0 flex-col leading-tight">
@@ -128,6 +143,15 @@ export function Sidebar() {
               {sensesOn} {sensesOn === 1 ? "sense" : "senses"} on
             </span>
           </div>
+          <button
+            type="button"
+            onClick={() => setChoice(theme === "dark" ? "light" : "dark")}
+            aria-label={theme === "dark" ? "Switch to the light theme" : "Switch to the dark theme"}
+            title={theme === "dark" ? "Light theme" : "Dark theme"}
+            className="ml-auto flex size-7 shrink-0 items-center justify-center rounded-row text-ink3 hover:bg-hover hover:text-ink active:scale-95"
+          >
+            {theme === "dark" ? <Sun className="size-[15px]" strokeWidth={1.9} /> : <Moon className="size-[15px]" strokeWidth={1.9} />}
+          </button>
         </div>
       </div>
       <DeleteModuleDialog
@@ -147,7 +171,7 @@ function SettingsIcon() {
 function Section({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div>
-      <div className="px-2.5 pt-5 pb-1.5 text-[12px] font-medium text-ink3">{label}</div>
+      <div className="px-2.5 pt-6 pb-1.5 text-[11px] font-medium tracking-[0.04em] text-ink3 uppercase">{label}</div>
       <div className="flex flex-col gap-px">{children}</div>
     </div>
   );
@@ -159,8 +183,8 @@ function NavItem({ href, on, icon, label, children }: { href: string; on: boolea
       href={href}
       aria-current={on ? "page" : undefined}
       className={cn(
-        "flex h-[30px] w-full items-center gap-[9px] rounded-row px-2.5 text-ink2 no-underline hover:bg-hover hover:text-ink2",
-        on && "bg-active font-medium text-ink hover:text-ink",
+        "relative flex h-8 w-full items-center gap-[9px] rounded-row px-2.5 text-[13.5px] text-ink2 no-underline hover:bg-hover hover:text-ink active:scale-[0.985]",
+        on && "bg-surface font-medium text-ink shadow-seg hover:bg-surface",
       )}
     >
       {icon}
@@ -188,7 +212,7 @@ function SideRow({
       href={href}
       title={title}
       aria-current={on ? "page" : undefined}
-      className={cn("flex h-[30px] w-full items-center gap-[9px] rounded-row px-2.5 text-ink1 no-underline hover:bg-hover", on && "bg-active", className)}
+      className={cn("flex h-8 w-full items-center gap-[9px] rounded-row px-2.5 text-ink1 no-underline hover:bg-hover active:scale-[0.985]", on && "bg-surface shadow-seg hover:bg-surface", className)}
     >
       {children}
     </Link>

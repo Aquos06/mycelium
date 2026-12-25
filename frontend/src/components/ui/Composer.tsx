@@ -157,7 +157,7 @@ export function Composer({ placeholder, onSend, initial = "", autoFocus = false,
   return (
     <div
       className={cn(
-        "flex flex-col gap-2 rounded-composer border border-line-strong bg-surface py-2.5 pr-3 pl-[18px] text-left shadow-raised",
+        "flex flex-col gap-2 rounded-composer bg-raised py-2.5 pr-3 pl-[18px] text-left shadow-raised transition-shadow duration-200 focus-within:shadow-focus",
         over && "border-ink bg-sunken",
         className,
       )}

@@ -8,6 +8,7 @@
 // all of it again with every frame.
 
 import { useEffect, useRef, useState } from "react";
+import { Shine } from "@/components/ui/Shine";
 import { StatusOrb } from "@/components/ui/StatusOrb";
 
 export function Thinking({ text, writing }: { text: string; writing: boolean }) {
@@ -28,7 +29,7 @@ export function Thinking({ text, writing }: { text: string; writing: boolean }) 
         </button>
       ) : (
         <div className="flex items-center gap-2.5 text-[13px] text-ink3" role="status" aria-label="Main is thinking">
-          <StatusOrb state="reasoning" /> Thinking…
+          <StatusOrb state="reasoning" /> <Shine>Thinking…</Shine>
         </div>
       )}
       {shown && (

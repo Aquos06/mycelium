@@ -1,6 +1,6 @@
 "use client";
 
-// Modules: what is grown and what is core, each a card with its wiring and a figure.
+// Modules: what is grown and what is core, as two lists with the same columns (Rows.tsx).
 
 import { RefreshCw } from "lucide-react";
 import { useState } from "react";
@@ -12,8 +12,7 @@ import { useCoreStatus, useModules, useUsage } from "@/lib/queries";
 import { Button } from "@/components/ui/Button";
 import { Empty, ErrorLine, Mono, Seg } from "@/components/ui/Primitives";
 import { Page, PageInner, Right, Title, Topbar } from "@/components/ui/Topbar";
-import { CoreCard } from "./CoreCard";
-import { ModuleCard } from "./ModuleCard";
+import { CoreRow, GrownRow, Rows } from "./Rows";
 import { coreKind } from "./coreKind";
 
 type Filter = "all" | "grown" | "core";
@@ -76,29 +75,31 @@ export function Modules() {
         <PageInner className="max-w-[1120px]">
           {(filter === "all" || filter === "grown") && (
             <section className="flex flex-col gap-3" aria-label="Grown">
-              <SectionHead title="Grown" sub={mods.loading ? "asking the supervisor…" : "built for you, run by the supervisor"} />
+              <SectionHead title="Grown" count={mods.loading ? undefined : grown.length} sub={mods.loading ? "asking the supervisor…" : "built for you, run by the supervisor"} />
               {!mods.loading && grown.length === 0 && (
                 <Empty>
                   Nothing deployed. <Mono>make deploy-hello</Mono> starts the example module; a spec in <Mono>specs/</Mono> grows a new one with the
                   builder.
                 </Empty>
               )}
-              <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-3">
-                {grown.map(({ m, count, spark }) => (
-                  <ModuleCard key={m.name} m={m} count={count} spark={spark} health={mods.health[m.name]} />
-                ))}
-              </div>
+              {grown.length > 0 && (
+                <Rows activity="Events">
+                  {grown.map(({ m, count, spark }) => (
+                    <GrownRow key={m.name} m={m} count={count} spark={spark} health={mods.health[m.name]} />
+                  ))}
+                </Rows>
+              )}
             </section>
           )}
           {(filter === "all" || filter === "core") && (
             <section className="flex flex-col gap-3" aria-label="Core">
-              <SectionHead title="Core" sub="the system itself" />
-              <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-3">
+              <SectionHead title="Core" count={CORE.length} sub="the system itself" />
+              <Rows activity="Figure">
                 {CORE.map((c) => {
                   const [metric, label] = coreMetric(c);
-                  return <CoreCard key={c.name} c={c} status={coreKind(core[c.name], c.optional)} metric={metric} metricLabel={label} />;
+                  return <CoreRow key={c.name} c={c} status={coreKind(core[c.name], c.optional)} metric={metric} metricLabel={label} />;
                 })}
-              </div>
+              </Rows>
             </section>
           )}
         </PageInner>
@@ -107,10 +108,11 @@ export function Modules() {
   );
 }
 
-function SectionHead({ title, sub }: { title: string; sub: string }) {
+function SectionHead({ title, count, sub }: { title: string; count?: number; sub: string }) {
   return (
-    <div className="flex items-baseline gap-2">
-      <h2 className="m-0 text-[15px] font-semibold">{title}</h2>
+    <div className="flex items-baseline gap-2 px-1">
+      <h2 className="m-0 text-[15px] font-semibold tracking-[-0.01em]">{title}</h2>
+      {count !== undefined && <span className="text-[12.5px] text-ink3 tabular-nums">{count}</span>}
       <span className="text-[12.5px] text-ink3">{sub}</span>
     </div>
   );

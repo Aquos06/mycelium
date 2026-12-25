@@ -13,7 +13,7 @@ vi.mock("next/navigation", () => ({
 
 // before support: its own next/navigation mock would take over what is imported after it
 import { Sidebar } from "@/components/ui/Sidebar";
-import { renderScreen } from "@/components/screens/__tests__/support";
+import { renderScreen, hold } from "@/components/screens/__tests__/support";
 import { mockBus, mockRpc, resetMockModules } from "@/lib/mock";
 
 const listed = () => (mockRpc("rpc.sys.list", {}).modules as { name: string }[]).map((m) => m.name);
@@ -24,11 +24,11 @@ afterEach(() => {
   nav.pathname = "/modules/garden";
 });
 
-/** The trash on a row opens the dialog; its own Delete is the one that deletes. */
+/** The trash on a row opens the dialog; its own Delete, held down, is the one that deletes. */
 async function deleteFromRail(name: string) {
   await userEvent.click(await screen.findByRole("button", { name: `Delete ${name}` }));
   const dialog = await screen.findByRole("alertdialog", { name: `Delete ${name}?` });
-  await userEvent.click(within(dialog).getByRole("button", { name: `Delete ${name}` }));
+  await hold(within(dialog).getByRole("button", { name: `Delete ${name}` }));
   return dialog;
 }
 
@@ -38,7 +38,7 @@ describe("Sidebar", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Delete garden" }));
     expect(await screen.findByRole("alertdialog", { name: "Delete garden?" })).toBeInTheDocument();
     expect(listed()).toContain("garden"); // the trash only opens the dialog
-    await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Delete garden" }));
+    await hold(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Delete garden" }));
     await vi.waitFor(() => expect(nav.push).toHaveBeenCalledWith("/modules")); // its page was open
     expect(listed()).toEqual(["hello", "budget"]);
     await vi.waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());

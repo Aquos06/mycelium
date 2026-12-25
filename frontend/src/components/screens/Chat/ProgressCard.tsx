@@ -10,25 +10,32 @@
 // A running card that has heard nothing for a while asks the builder how the build stands: if it ended while the
 // app was shut, its last update may have left the gateway's buffer, and the card would spin for good.
 
-import { Check, Circle, X } from "lucide-react";
 import { jobOf, settle, updatedAt, type ProgressItem } from "@/lib/chat";
 import { took } from "@/lib/format";
 import { useNow } from "@/lib/hooks";
 import { useBuild } from "@/lib/queries";
 import type { ProgressStep } from "@/lib/schemas";
 import { cn } from "@/lib/utils";
+import StatusMark from "@/components/reactbits/StatusMark";
 import { StatusOrb } from "@/components/ui/StatusOrb";
+import { TOKEN } from "@/lib/palette";
 
 /** No update for this long, and a running card asks the builder (a step can take minutes: verify builds an image). */
 export const QUIET_MS = 5 * 60_000;
 
 type State = ProgressItem["state"];
 
-function Mark({ state }: { state: ProgressStep["state"] | State }) {
-  if (state === "done") return <Check className="size-3.5 text-moss" strokeWidth={2.5} aria-hidden="true" />;
-  if (state === "failed") return <X className="size-3.5 text-red" strokeWidth={2.5} aria-hidden="true" />;
-  if (state === "active" || state === "running") return <StatusOrb state="working" size={16} />;
-  return <Circle className="size-2.5 text-ink4" strokeWidth={2.5} aria-hidden="true" />;
+const MARK = { done: "done", failed: "failed", active: "running", running: "running", pending: "pending" } as const;
+
+/** The card's own mark is the orb while it runs; a step's is React Bits' Status Mark, which turns from a ring to
+ *  an arc to a tick as the step goes. Decoration both: the words beside them say the state. */
+function Mark({ state, head = false }: { state: ProgressStep["state"] | State; head?: boolean }) {
+  if (head && state === "running") return <StatusOrb state="working" size={16} />;
+  return (
+    <span aria-hidden="true" className="inline-flex">
+      <StatusMark status={MARK[state]} size={15} strokeWidth={2.2} color={state === "pending" ? TOKEN.ink4 : TOKEN.ink2} doneColor={TOKEN.moss} errorColor={TOKEN.red} strike={false} />
+    </span>
+  );
 }
 
 const SAID: Record<ProgressStep["state"], string> = { done: "done", failed: "failed", active: "now", pending: "to come" };
@@ -47,10 +54,10 @@ function Running({ item }: { item: ProgressItem }) {
 
 function Card({ item: { title, state, steps, note } }: { item: ProgressItem }) {
   return (
-    <div className="overflow-hidden rounded-card border border-line-strong bg-surface shadow-card md:ml-[38px]" role="group" aria-label={title} data-kind="progress" data-state={state}>
+    <div className="animate-rise overflow-hidden rounded-card border border-line bg-surface shadow-lift md:ml-[38px]" role="group" aria-label={title} data-kind="progress" data-state={state}>
       <div className="flex items-center gap-2.5 border-b border-sunken px-4 py-3">
         <span className="flex size-4 items-center justify-center">
-          <Mark state={state} />
+          <Mark state={state} head />
         </span>
         <span className={cn("text-[14.5px] font-medium", state === "failed" && "text-red-text")}>{title}</span>
       </div>

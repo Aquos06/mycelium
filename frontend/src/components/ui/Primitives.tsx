@@ -4,7 +4,9 @@
 
 import { Info } from "lucide-react";
 import type { CSSProperties, HTMLAttributes, ReactNode } from "react";
+import RubberSegment from "@/components/reactbits/RubberSegment";
 import { DOMAIN, domainOf } from "@/lib/domains";
+import { TOKEN } from "@/lib/palette";
 import type { StatusKind } from "@/lib/schemas";
 import { STATUS_LABEL } from "@/lib/status";
 import { cn } from "@/lib/utils";
@@ -20,7 +22,7 @@ const PILL: Record<StatusKind, string> = {
 
 export function Pill({ kind, label }: { kind: StatusKind; label?: string }) {
   return (
-    <span className={cn("inline-flex h-[22px] items-center gap-1.5 rounded-[11px] px-2 text-[12px] font-medium whitespace-nowrap", PILL[kind])}>
+    <span className={cn("inline-flex h-[22px] items-center gap-1.5 rounded-full px-2 text-[12px] font-medium tracking-[-0.005em] whitespace-nowrap", PILL[kind])}>
       <span
         className={cn("size-1.5 shrink-0 rounded-full bg-[var(--pill-dot,currentColor)]", kind === "seed" && "border-[1.5px] border-ink3 bg-transparent")}
       />
@@ -120,7 +122,7 @@ export function ErrorLine({ children, className }: { children: ReactNode; classN
 
 export function Card({ className, children, ...rest }: HTMLAttributes<HTMLDivElement>) {
   return (
-    <div className={cn("rounded-card border border-line bg-surface", className)} {...rest}>
+    <div className={cn("rounded-card border border-line bg-surface shadow-card", className)} {...rest}>
       {children}
     </div>
   );
@@ -142,7 +144,7 @@ export function Tag({ variant = "default", children }: { variant?: "default" | "
       className={cn(
         "rounded px-1.5 text-[11.5px]",
         variant === "default" && "bg-sunken text-ink2",
-        variant === "ink" && "bg-ink font-medium text-white",
+        variant === "ink" && "bg-ink font-medium text-on-ink",
         variant === "dashed" && "border border-dashed border-ink3 font-medium",
       )}
     >
@@ -159,26 +161,35 @@ export function Mono({ children, className }: { children: ReactNode; className?:
   return <span className={cn("font-mono", className)}>{children}</span>;
 }
 
-/** A segmented control; `value` null: none of them is on. */
+/** A segmented control: one of a few, and a thumb that stretches over to the one you pick (React Bits' Rubber
+ *  Segment, a radio group). `value` null: none of them is on, which a thumb cannot show, so plain buttons. */
 export function Seg<T extends string>({ value, options, onChange, label }: { value: T | null; options: { id: T; label: string }[]; onChange: (v: T) => void; label?: string }) {
+  if (value === null) {
+    return (
+      <div className="flex gap-0.5 rounded-[10px] bg-sunken p-0.5" role="radiogroup" aria-label={label}>
+        {options.map((o) => (
+          <button key={o.id} type="button" role="radio" aria-checked={false} className="flex h-6 items-center rounded-lg px-2.5 text-[12px] font-medium whitespace-nowrap text-ink2 hover:text-ink" onClick={() => onChange(o.id)}>
+            {o.label}
+          </button>
+        ))}
+      </div>
+    );
+  }
   return (
-    <div className="flex gap-0.5 rounded-lg bg-sunken p-0.5" role="tablist" aria-label={label}>
-      {options.map((o) => (
-        <button
-          key={o.id}
-          type="button"
-          role="tab"
-          aria-selected={value === o.id}
-          className={cn(
-            "flex h-6 items-center rounded-md px-2.5 text-[12.5px] whitespace-nowrap text-ink2",
-            value === o.id && "bg-surface text-ink shadow-seg",
-          )}
-          onClick={() => onChange(o.id)}
-        >
-          {o.label}
-        </button>
-      ))}
-    </div>
+    <RubberSegment
+      aria-label={label}
+      items={options.map((o) => ({ value: o.id, label: o.label }))}
+      value={value}
+      onChange={(v) => onChange(v as T)}
+      size="sm"
+      radius={10}
+      inset={2}
+      equalSlots={false}
+      trackColor={TOKEN.sunken}
+      thumbColor={TOKEN.surface}
+      textColor={TOKEN.ink2}
+      activeTextColor={TOKEN.ink}
+    />
   );
 }
 
