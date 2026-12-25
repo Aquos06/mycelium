@@ -3,7 +3,8 @@
 The wire format is the Anthropic Messages shape, because it is the richer one (the gateway converts for vendors
 that speak something else):
 
-    ChatMessage        {"role": Role, "content": str | [TextBlock | ToolUse | ToolResult, ...]}
+    ChatMessage        {"role": Role, "content": str | [TextBlock | ToolUse | ToolResult | FileBlock, ...]}
+    FileBlock          a file attached to a chat message, by its id (mycelium_sdk.uploads): the gateway reads it
     ToolSpec           {"name", "description", "input_schema"}: one entry of `tools`
     Tool               a tool whose arguments are a model: spec() offers it, parse() validates what came back
     CompletionRequest  what a caller sends; the gateway validates the same model on its side
@@ -58,7 +59,41 @@ class ToolResult(BaseModel):
     content: str
 
 
-Block = Annotated[TextBlock | ToolUse | ToolResult, Field(discriminator="type")]
+class FileBlock(BaseModel):
+    """A file attached to a message, named by its id: the bytes stay where the web gateway put them
+    (mycelium_sdk.uploads) and never travel on the bus. The model gateway reads the file and gives the model what
+    it is: a picture or a PDF as the vendor takes one, a text file as its words. `name` is for the traces."""
+
+    type: Literal["file"] = "file"
+    id: str = Field(pattern=r"^[0-9a-f]{32}$")
+    name: str = ""
+
+
+class Base64Source(BaseModel):
+    type: Literal["base64"] = "base64"
+    media_type: str
+    data: str
+
+
+class ImageBlock(BaseModel):
+    """A picture as a vendor takes it. Only the gateway makes one, from a FileBlock: a request on the bus that
+    carried one would not fit a NATS message."""
+
+    type: Literal["image"] = "image"
+    source: Base64Source
+
+
+class DocumentBlock(BaseModel):
+    """A PDF as Anthropic takes it; made by the gateway like ImageBlock. `title` is the file's name."""
+
+    type: Literal["document"] = "document"
+    source: Base64Source
+    title: str = ""
+
+
+Block = Annotated[
+    TextBlock | ToolUse | ToolResult | FileBlock | ImageBlock | DocumentBlock, Field(discriminator="type")
+]
 
 
 class ChatMessage(BaseModel):

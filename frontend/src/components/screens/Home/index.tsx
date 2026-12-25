@@ -12,7 +12,7 @@ import { dayPart, plural, sparkline } from "@/lib/format";
 import { useNow } from "@/lib/hooks";
 import { ROUTES } from "@/lib/nav";
 import { useFeedback, useMissingKeys, useModules, useSendChat } from "@/lib/queries";
-import type { BusEvent } from "@/lib/schemas";
+import type { Attachment, BusEvent } from "@/lib/schemas";
 import { statusOf } from "@/lib/status";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/Button";
@@ -75,9 +75,9 @@ export function Home() {
     return { ...s, on: seen.length > 0, sub: seen.length ? sources.join(" · ") || "on" : s.off };
   });
 
-  const say = async (text: string) => {
-    await send.mutateAsync({ text, thread: "web" });
-    threads.touch("web", text);
+  const say = async (text: string, attachments: Attachment[] = []) => {
+    await send.mutateAsync({ text, thread: "web", attachments });
+    threads.touch("web", text || attachments.map((a) => a.name).join(", "));
     router.push(ROUTES.chat("web"));
   };
 
@@ -97,7 +97,7 @@ export function Home() {
             </h1>
             <span className="max-w-[560px] text-[15.5px] leading-normal text-pretty text-ink2">{summary}</span>
           </div>
-          <Composer placeholder="Ask, log, or tell me something…" onSend={say} talkLabel className="mt-1.5 w-full pt-3.5" />
+          <Composer placeholder="Ask, log, or tell me something…" onSend={say} attach talkLabel className="mt-1.5 w-full pt-3.5" />
           <div className="flex flex-wrap justify-center gap-1.5">
             {PROMPTS.map((p) => (
               <button

@@ -11,11 +11,22 @@ export const sentSchema = z.object({
 });
 export type Sent = z.infer<typeof sentSchema>;
 
-/** sense.chat: what you (or any channel) said. */
+/** A file attached to a message, as the gateway keeps it (mycelium_sdk/uploads.py): never its bytes. */
+export const attachmentSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  kind: z.enum(["image", "pdf", "text", "office"]), // office: Excel, Word, PowerPoint, read by Main as text
+  media_type: z.string(),
+  size: z.number(),
+});
+export type Attachment = z.infer<typeof attachmentSchema>;
+
+/** sense.chat: what you (or any channel) said, and the files that went with it. */
 export const senseChatSchema = envelopeSchema.extend({
   channel: z.string(),
   thread: z.string(),
-  text: z.string(),
+  text: z.string().default(""),
+  attachments: z.array(attachmentSchema).catch([]).default([]),
 });
 export type SenseChat = z.infer<typeof senseChatSchema>;
 

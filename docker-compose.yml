@@ -139,6 +139,7 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       GATEWAY_CONFIG: /srv/gateway/providers.yaml
       GATEWAY_KEYS: /srv/keys/keys.json   # keys typed on the settings page; they win over the ones below
+      GATEWAY_UPLOADS: /srv/uploads       # files attached to a chat message: read when a model call names one
       # ${VAR:-default} placeholders in providers.yaml: which provider is active, where a LAN vLLM lives
       PLANNER_PROVIDER: ${PLANNER_PROVIDER:-}
       CONSOLIDATE_PROVIDER: ${CONSOLIDATE_PROVIDER:-}
@@ -162,6 +163,7 @@ services:
     volumes:
       - ./services/gateway/providers.yaml:/srv/gateway/providers.yaml:ro   # which provider serves each slot
       - keys:/srv/keys:ro   # written by web, read here and by the supervisor (the coding agents' model)
+      - uploads:/srv/uploads:ro   # written by web, read here; a file never travels on the bus
     networks: [mesh]
     depends_on:
       nats: { condition: service_healthy }
@@ -198,8 +200,10 @@ services:
       WEB_CURRENCY: ${MAIN_CURRENCY:-TWD}               # a module page's money, as Main writes it
       WEB_TZ: ${MAIN_TZ:-${MEMORY_TZ:-Asia/Taipei}}    # "today" for a view's dates, as Main's
       WEB_KEYS_FILE: /srv/keys/keys.json               # a model key typed on the settings page goes here, never on the bus
+      WEB_UPLOADS_DIR: /srv/uploads                    # a file attached to a chat message is kept here, never on the bus
     volumes:
       - keys:/srv/keys
+      - uploads:/srv/uploads
     ports:
       - "127.0.0.1:${WEB_PORT:-8080}:8080"             # Caddy / Tailscale in front of it for anything beyond this machine
     networks: [mesh]
@@ -355,5 +359,6 @@ volumes:
   pg-data:
   vault:
   keys:
+  uploads:
   ollama-models:
   hf-cache:

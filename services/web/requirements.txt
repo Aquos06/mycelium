@@ -1,2 +1,4 @@
 fastapi>=0.115
 uvicorn[standard]>=0.32
+# Excel, Word and PowerPoint attachments as text (convert.py): the office formats only, no PDF pipeline, no torch
+docling-slim[format-office]>=2.150

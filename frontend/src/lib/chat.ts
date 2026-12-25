@@ -9,6 +9,7 @@ import {
   progressSchema,
   saySchema,
   senseChatSchema,
+  type Attachment,
   type Block,
   type BusEvent,
   type Json,
@@ -21,7 +22,7 @@ import { hhmm } from "@/lib/format";
 import { readStored, writeStored } from "@/lib/storage";
 
 export type ChatItem =
-  | { kind: "user"; id: string; ts: string; text: string; pending?: boolean }
+  | { kind: "user"; id: string; ts: string; text: string; pending?: boolean; attachments?: Attachment[] }
   | { kind: "assistant"; id: string; ts: string; text: string; cause: string | null; blocks?: Block[]; open?: string } // open: a module's page this reply opens
   | {
       kind: "ask";
@@ -135,7 +136,14 @@ export function fromEvents(events: BusEvent[], thread: string): ChatItem[] {
     switch (e.subject) {
       case "sense.chat": {
         const m = senseChatSchema.safeParse(d);
-        if (m.success && m.data.text) items.push({ kind: "user", id: m.data.id, ts: m.data.ts ?? e.received, text: m.data.text });
+        if (m.success && (m.data.text || m.data.attachments.length))
+          items.push({
+            kind: "user",
+            id: m.data.id,
+            ts: m.data.ts ?? e.received,
+            text: m.data.text,
+            ...(m.data.attachments.length ? { attachments: m.data.attachments } : {}),
+          });
         break;
       }
       case "sense.feedback":

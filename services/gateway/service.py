@@ -35,7 +35,9 @@ from pydantic import BaseModel, ValidationError
 
 from mycelium_sdk import KV, Bus, Message, validation_message
 from mycelium_sdk.keys import KeyFile
+from mycelium_sdk.uploads import Uploads
 
+from .files import with_files
 from .prices import known_price
 from .providers import ProviderError, build_provider
 from .providers.base import StreamSink
@@ -114,6 +116,7 @@ class GatewayService:
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
         keys: KeyFile | None = None,
         build: Callable[..., Any] = build_provider,
+        uploads: Uploads | None = None,
     ) -> None:
         self.bus = bus
         self.seed = config.model_copy(deep=True)  # providers.yaml as loaded: what a choice is measured against
@@ -125,6 +128,7 @@ class GatewayService:
         self.kv = kv
         self.now = now
         self.keys = keys  # keys set from the settings page; they win over the environment's
+        self.uploads = uploads  # files attached to a chat message: read here, written by the web gateway (files.py)
         self._base_env: Mapping[str, str] = os.environ if env is None else env
         self._given = set(providers or {})  # handed in (tests): never rebuilt
         self.providers: dict[tuple[str, str], Any] = dict(providers or {})
@@ -220,6 +224,8 @@ class GatewayService:
             else None
         )
         try:
+            # the files a message names, read now: what the bus carried was only their ids (files.py)
+            req = with_files(req, self.uploads)
             result, latency_ms = await self._call(provider, req, active, sink=streamer)
         finally:
             if streamer:

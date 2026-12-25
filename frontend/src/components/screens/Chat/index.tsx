@@ -13,6 +13,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { here, opening, threads } from "@/lib/chat";
 import { ROUTES } from "@/lib/nav";
 import { PanelContext, type Panel } from "@/lib/panel";
+import type { Attachment } from "@/lib/schemas";
 import { Composer } from "@/components/ui/Composer";
 import { useThreads } from "@/components/ui/Sidebar";
 import { ChatHeader } from "./ChatHeader";
@@ -80,9 +81,16 @@ export function Chat({ thread }: { thread: string }) {
     const box = scroller.current;
     if (box && follow.current) box.scrollTop = box.scrollHeight;
   }, [items.length, text, thought]);
-  const send = (message: string) => {
-    follow.current = true;
-    return say(message);
+  // Sending takes you to the end at once, wherever you were reading, and again when the message is in the thread:
+  // it is added only after the gateway took it, and a scroll in between must not leave you above it.
+  const send = async (message: string, attachments: Attachment[]) => {
+    const toEnd = () => {
+      follow.current = true;
+      if (scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight;
+    };
+    toEnd();
+    await say(message, attachments);
+    toEnd(); // the effect above then follows the new message, and the reply after it
   };
 
   return (
@@ -99,7 +107,7 @@ export function Chat({ thread }: { thread: string }) {
             </div>
           </div>
           <div className="px-4 pb-[18px] md:px-6">
-            <Composer placeholder="Message mycelium, or log “coffee 85”" onSend={send} autoFocus className="mx-auto max-w-[720px]" />
+            <Composer placeholder="Message mycelium, or log “coffee 85”" onSend={send} attach autoFocus className="mx-auto max-w-[720px]" />
           </div>
         </div>
         {module && <ModulePanel key={module} name={module} onClose={panel.close} />}

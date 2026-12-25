@@ -26,7 +26,7 @@ export function Messages({
       {items.map((m) => {
         switch (m.kind) {
           case "user":
-            return <UserBubble key={m.id} text={m.text} pending={m.pending} />;
+            return <UserBubble key={m.id} text={m.text} pending={m.pending} attachments={m.attachments} />;
           case "trace":
             return <TraceRow key={m.id} t={m.trace} />;
           case "assistant":

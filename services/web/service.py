@@ -26,6 +26,7 @@ from mycelium_sdk import Bus, Envelope, Message
 from mycelium_sdk.blocks import Formatter
 from mycelium_sdk.keys import KeyFile
 from mycelium_sdk.subjects import EVENT_PREFIXES, STREAM_PREFIX
+from mycelium_sdk.uploads import MESSAGE_MAX, Attachment, FileKind, UploadError, Uploads
 from mycelium_sdk.views import Range
 
 from .chat.schemas import ChatIn, FeedbackIn, Sent
@@ -52,6 +53,14 @@ class KeysOff(RuntimeError):
     """This gateway has no keys file (WEB_KEYS_FILE): keys are set in .env only."""
 
 
+class UploadsOff(RuntimeError):
+    """This gateway has no uploads folder (WEB_UPLOADS_DIR): nothing can be attached to a message."""
+
+
+class TooMuch(ValueError):
+    """The files of one message are more than a model call can carry."""
+
+
 class UnknownKey(LookupError):
     """Not a key any provider in providers.yaml reads, or not one that was set here."""
 
@@ -66,8 +75,10 @@ class WebGateway:
         currency: str = "TWD",
         tz: str = "UTC",
         keys: KeyFile | None = None,
+        uploads: Uploads | None = None,
     ) -> None:
         self.bus = bus
+        self.uploads = uploads  # files attached to a message: kept here, read by the model gateway; None: not offered
         self.keys = keys  # the file the model gateway reads its settings-page keys from; None: not offered
         self.rpc_timeout = rpc_timeout
         self.currency = currency  # money in a module page's blocks, as Main writes it (MAIN_CURRENCY)
@@ -126,9 +137,37 @@ class WebGateway:
     # ---- browser -> bus ---------------------------------------------------------------------
 
     async def chat(self, req: ChatIn) -> Sent:
+        """sense.chat. A file goes along as what it is (id, name, kind, size), never its bytes; UploadError when
+        an id names no file kept here, so nothing is said about a file Main could not be shown."""
         env = Envelope(source=CHANNEL)
-        await self.bus.publish("sense.chat", env.stamp(channel=CHANNEL, thread=req.thread, text=req.text))
+        fields: dict[str, Any] = {"channel": CHANNEL, "thread": req.thread, "text": req.text.strip()}
+        if req.attachments:
+            files = [self._uploads().get(a) for a in req.attachments]
+            sent = sum(f.size for f in files if f.kind in (FileKind.IMAGE, FileKind.PDF))  # these go as they are
+            if sent > MESSAGE_MAX:
+                raise TooMuch(
+                    f"the pictures and PDFs of one message can be {MESSAGE_MAX // 1024 // 1024} MB together; "
+                    f"these are {sent / 1024 / 1024:.0f} MB: send some of them in a message of their own"
+                )
+            fields["attachments"] = [f.model_dump(mode="json") for f in files]
+        await self.bus.publish("sense.chat", env.stamp(**fields))
         return Sent(id=env.id, thread=req.thread)
+
+    def upload(self, name: str, data: bytes) -> Attachment:
+        return self._uploads().save(name, data)
+
+    def uploaded(self, file_id: str) -> tuple[Attachment, bytes]:
+        return self._uploads().read(file_id)
+
+    def forget(self, file_id: str) -> None:
+        """A file taken off a message before it was sent. UploadError when there is none by that id."""
+        if not self._uploads().delete(file_id):
+            raise UploadError("that file is not here any more")
+
+    def _uploads(self) -> Uploads:
+        if self.uploads is None:
+            raise UploadsOff("files cannot be attached here: the web gateway has no uploads folder (WEB_UPLOADS_DIR)")
+        return self.uploads
 
     async def feedback(self, req: FeedbackIn) -> Sent:
         env = Envelope(source=CHANNEL)

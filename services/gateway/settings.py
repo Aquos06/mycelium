@@ -21,3 +21,8 @@ class GatewaySettings(ServiceSettings):
         validation_alias="GATEWAY_KEYS",
         description="keys set from the settings page (mycelium_sdk.keys): written by the web gateway, read here",
     )
+    uploads: Path = Field(
+        default=Path("/srv/uploads"),
+        validation_alias="GATEWAY_UPLOADS",
+        description="files attached to a chat message (mycelium_sdk.uploads): written by the web gateway, read here",
+    )
