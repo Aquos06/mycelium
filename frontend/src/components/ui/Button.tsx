@@ -16,21 +16,21 @@ import type { ComponentProps } from "react";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap text-[13px] transition-colors disabled:cursor-default disabled:opacity-50",
+  "inline-flex shrink-0 select-none items-center justify-center gap-1.5 whitespace-nowrap text-[13px] font-medium tracking-[-0.01em] enabled:active:scale-[0.97] disabled:cursor-default disabled:opacity-50",
   {
     variants: {
       variant: {
-        default: "border border-line-strong bg-surface text-ink hover:bg-sidebar",
-        primary: "bg-ink font-medium text-white hover:bg-ink1",
+        default: "bg-surface text-ink1 shadow-seg hover:bg-sidebar hover:text-ink",
+        primary: "bg-ink text-on-ink shadow-[inset_0_1px_0_rgb(255_255_255/0.14),0_1px_2px_rgb(15_15_18/0.2)] hover:bg-ink1",
         ghost: "text-ink2 hover:bg-sunken hover:text-ink",
-        danger: "bg-red font-medium text-white hover:bg-red-text",
+        danger: "bg-red text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.18),0_1px_2px_rgb(15_15_18/0.16)] hover:bg-red-text",
         moss: "rounded-[15px] bg-moss-soft pr-3 pl-2.5 font-medium text-moss hover:bg-moss-hover",
-        round: "size-8 rounded-full bg-ink4 text-white data-[ready=true]:bg-ink",
+        round: "size-8 rounded-full bg-ink4 text-on-ink data-[ready=true]:bg-ink data-[ready=true]:shadow-lift data-[ready=true]:hover:scale-105",
         "round-moss": "size-8 rounded-full bg-moss-soft text-moss hover:bg-moss-hover",
       },
       size: {
-        md: "h-[30px] rounded-btn px-3",
-        sm: "h-7 rounded-[7px] px-2.5 text-[12.5px]",
+        md: "h-8 rounded-btn px-3",
+        sm: "h-7 rounded-row px-2.5 text-[12.5px]",
         none: "",
       },
     },

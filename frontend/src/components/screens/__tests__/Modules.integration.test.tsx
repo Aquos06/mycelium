@@ -15,7 +15,7 @@ import { ModuleDetail } from "@/components/screens/ModuleDetail";
 import { Modules } from "@/components/screens/Modules";
 import { mockBus, mockHalfDelete, mockRpc, resetMockModules } from "@/lib/mock";
 import { queryKeys } from "@/lib/queries";
-import { renderScreen } from "./support";
+import { renderScreen, hold } from "./support";
 
 describe("Modules", () => {
   it("lists the grown modules with their state and the core services with a probe", async () => {
@@ -32,7 +32,7 @@ describe("Modules", () => {
 
   it("the filter narrows to one kind", async () => {
     renderScreen(<Modules />, mockBus.all());
-    await userEvent.click(screen.getByRole("tab", { name: "Core" }));
+    await userEvent.click(screen.getByRole("radio", { name: "Core" }));
     expect(screen.queryByRole("region", { name: "Grown" })).not.toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Core" })).toBeInTheDocument();
   });
@@ -61,12 +61,12 @@ describe("ModuleDetail", () => {
     renderScreen(<ModuleDetail name="hello" />, mockBus.all());
     const data = await screen.findByRole("region", { name: "Data" });
     expect(await within(data).findByText("Sent · this month")).toBeInTheDocument();
-    const range = within(data).getByRole("tablist", { name: "Range" });
-    expect(within(range).getByRole("tab", { name: "Month" })).toHaveAttribute("aria-selected", "true");
-    await userEvent.click(within(range).getByRole("tab", { name: "Year" }));
+    const range = within(data).getByRole("radiogroup", { name: "Range" });
+    expect(within(range).getByRole("radio", { name: "Month" })).toHaveAttribute("aria-checked", "true");
+    await userEvent.click(within(range).getByRole("radio", { name: "Year" }));
     expect(await within(data).findByText("Sent · this year")).toBeInTheDocument();
     expect(within(data).getByText("3,870")).toBeInTheDocument();
-    expect(within(range).getByRole("tab", { name: "Year" })).toHaveAttribute("aria-selected", "true");
+    expect(within(range).getByRole("radio", { name: "Year" })).toHaveAttribute("aria-checked", "true");
     expect(within(data).getByRole("img", { name: /Last 7 days: line chart by Day/ })).toBeInTheDocument(); // fixed dates: as it was
   });
 
@@ -90,7 +90,7 @@ describe("ModuleDetail", () => {
     expect(dialog).toHaveTextContent("its data is copied aside to a Docker volume first");
     expect(dialog).toHaveTextContent("its code stays in git, under the tag garden-v0.1.0-removed-…");
     expect(push).not.toHaveBeenCalled(); // opening it deletes nothing
-    await userEvent.click(within(dialog).getByRole("button", { name: "Delete garden" }));
+    await hold(within(dialog).getByRole("button", { name: "Delete garden" }));
     await vi.waitFor(() => expect(push).toHaveBeenCalledWith("/modules"));
     const listed = mockRpc("rpc.sys.list", {}).modules as { name: string }[];
     expect(listed.map((m) => m.name)).toEqual(["hello", "budget"]); // gone from the list
@@ -102,7 +102,7 @@ describe("ModuleDetail", () => {
     const { client } = renderScreen(<ModuleDetail name="garden" />, mockBus.all());
     await userEvent.click(await screen.findByRole("button", { name: "Delete" }));
     const dialog = await screen.findByRole("alertdialog", { name: "Delete garden?" });
-    await userEvent.click(within(dialog).getByRole("button", { name: "Delete garden" }));
+    await hold(within(dialog).getByRole("button", { name: "Delete garden" }));
     await client.refetchQueries({ queryKey: queryKeys.modules() }); // the supervisor dropped its row first
     expect(screen.queryByRole("heading", { level: 1, name: "garden" })).not.toBeInTheDocument();
     expect(screen.getByRole("alertdialog", { name: "Delete garden?" })).toHaveTextContent("Deleting…"); // still there
@@ -118,7 +118,7 @@ describe("ModuleDetail", () => {
     await userEvent.click(screen.getByRole("button", { name: "Delete" }));
     const dialog = await screen.findByRole("alertdialog", { name: "Delete garden?" });
     expect(dialog).toHaveTextContent("its code stays in git, under the tag garden-removed-…");
-    await userEvent.click(within(dialog).getByRole("button", { name: "Delete garden" }));
+    await hold(within(dialog).getByRole("button", { name: "Delete garden" }));
     await vi.waitFor(() => expect(push).toHaveBeenCalledWith("/modules"));
     resetMockModules();
     push.mockClear();
@@ -152,7 +152,7 @@ describe("ModuleDetail", () => {
     renderScreen(<ModuleDetail name="budget" />, mockBus.all());
     await userEvent.click(await screen.findByRole("button", { name: "Delete" }));
     const dialog = await screen.findByRole("alertdialog", { name: "Delete budget?" });
-    await userEvent.click(within(dialog).getByRole("button", { name: "Delete budget" }));
+    await hold(within(dialog).getByRole("button", { name: "Delete budget" }));
     expect(await within(dialog).findByRole("alert")).toHaveTextContent("'budget' is being built");
     expect(push).not.toHaveBeenCalled();
   });

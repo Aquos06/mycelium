@@ -2,6 +2,7 @@
 
 // One thing that needs you: a question Main asked, a notification, a key that is missing.
 
+import { Spotlight } from "@/components/ui/Spotlight";
 import type { CSSProperties, ReactNode } from "react";
 import { DOMAIN, domainOf } from "@/lib/domains";
 import { hhmm } from "@/lib/format";
@@ -23,7 +24,7 @@ export function AttentionCard({
 }) {
   const d = DOMAIN[domainOf(subject)];
   return (
-    <div className="flex flex-col gap-3 rounded-[14px] border border-line bg-surface p-4" role="group" aria-label={title}>
+    <Spotlight className="flex flex-col gap-3 !p-4" role="group" aria-label={title}>
       <div className="flex items-center gap-2.5">
         <span
           className="flex size-7 items-center justify-center rounded-lg bg-[var(--glyph-soft)] font-mono text-[13px] font-medium text-[var(--glyph-c)]"
@@ -43,6 +44,6 @@ export function AttentionCard({
         </span>
       </div>
       {children}
-    </div>
+    </Spotlight>
   );
 }

@@ -16,7 +16,7 @@ import { MemoryNote } from "@/components/screens/MemoryNote";
 import { MemorySummary } from "@/components/screens/MemorySummary";
 import { mockBus } from "@/lib/mock";
 import { resetMockMemory } from "@/lib/mock/memory";
-import { renderScreen } from "./support";
+import { renderScreen, hold } from "./support";
 
 const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
 
@@ -51,19 +51,19 @@ describe("Memory", () => {
 
   it("lists the summaries of a period, newest first, each a link to it", async () => {
     renderScreen(<Memory />, mockBus.all());
-    await userEvent.click(screen.getByRole("tab", { name: "Days" }));
+    await userEvent.click(screen.getByRole("radio", { name: "Days" }));
     const days = screen.getByRole("list", { name: "days summaries" });
     const links = await within(days).findAllByRole("link");
     expect(links).toHaveLength(2);
     expect(links[0]).toHaveAttribute("href", `/memory/days/${yesterday}`);
     expect(links[0]).toHaveTextContent("dinner with mei");
-    await userEvent.click(screen.getByRole("tab", { name: "Weeks" }));
+    await userEvent.click(screen.getByRole("radio", { name: "Weeks" }));
     expect(await within(screen.getByRole("list", { name: "weeks summaries" })).findByRole("link")).toHaveTextContent(/^Week \d+, \d{4}/);
   });
 
   it("searches as Main recalls: what was opened, and why", async () => {
     renderScreen(<Memory />, mockBus.all());
-    await userEvent.click(screen.getByRole("tab", { name: "Search" }));
+    await userEvent.click(screen.getByRole("radio", { name: "Search" }));
     await userEvent.type(screen.getByRole("textbox", { name: "Search memory" }), "what did 小美 do yesterday");
     await userEvent.click(screen.getByRole("button", { name: /Search/ }));
     const found = await screen.findByLabelText("Recalled");
@@ -184,7 +184,7 @@ describe("MemoryNote, put right by hand", () => {
     const dialog = await screen.findByRole("alertdialog");
     expect(dialog).toHaveTextContent(".trash/");
     expect(router.replace).not.toHaveBeenCalled();
-    await userEvent.click(within(dialog).getByRole("button", { name: "Delete bike" }));
+    await hold(within(dialog).getByRole("button", { name: "Delete bike" }));
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/memory"));
   });
 

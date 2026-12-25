@@ -2,6 +2,7 @@
 
 // Home: a greeting and the composer, what needs you, today on the bus, what is alive, which senses are on.
 
+import BlurText from "@/components/reactbits/BlurText";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -93,7 +94,7 @@ export function Home() {
           </Link>
           <div className="flex flex-col items-center gap-2">
             <h1 className="text-[28px] leading-[1.1] font-semibold tracking-[-0.03em] md:text-[34px]">
-              {now ? `Good ${dayPart(new Date(now))}, ${name || "there"}` : `Hello, ${name || "there"}`}
+              <BlurText key={now ? "greeting" : "hello"} text={now ? `Good ${dayPart(new Date(now))}, ${name || "there"}` : `Hello, ${name || "there"}`} trigger="load" delay={70} blur={8} distance={10} />
             </h1>
             <span className="max-w-[560px] text-[15.5px] leading-normal text-pretty text-ink2">{summary}</span>
           </div>
@@ -103,7 +104,7 @@ export function Home() {
               <button
                 key={p}
                 type="button"
-                className="flex h-[30px] items-center rounded-[15px] bg-sunken px-3 text-[13px] text-ink2 hover:bg-hover hover:text-ink"
+                className="flex h-[30px] items-center rounded-full bg-sunken px-3 text-[13px] text-ink2 hover:bg-hover hover:text-ink active:scale-[0.97]"
                 onClick={() => void say(p)}
               >
                 {p}
@@ -160,7 +161,7 @@ export function Home() {
               <button
                 type="button"
                 aria-pressed={raw}
-                className={cn("ml-auto flex h-6 items-center rounded-xl bg-sunken px-[9px] font-mono text-[11.5px] text-ink2", raw && "bg-ink text-white")}
+                className={cn("ml-auto flex h-6 items-center rounded-xl bg-sunken px-[9px] font-mono text-[11.5px] text-ink2", raw && "bg-ink text-on-ink")}
                 onClick={() => setRaw((r) => !r)}
               >
                 raw bus

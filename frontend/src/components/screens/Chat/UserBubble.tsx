@@ -8,7 +8,7 @@ import { SentFile } from "@/components/ui/Attachments";
 
 export function UserBubble({ text, pending = false, attachments = [] }: { text: string; pending?: boolean; attachments?: Attachment[] }) {
   return (
-    <div className="flex flex-col items-end gap-1.5" data-kind="user">
+    <div className="flex animate-rise flex-col items-end gap-1.5" data-kind="user">
       {attachments.length > 0 && (
         <div className={cn("flex max-w-[75%] flex-wrap justify-end gap-1.5", pending && "opacity-70")}>
           {attachments.map((a) => (

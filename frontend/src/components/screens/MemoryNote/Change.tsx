@@ -11,6 +11,7 @@ import { ROUTES } from "@/lib/nav";
 import { useDeleteNote, useMergeNote, useNotes } from "@/lib/queries";
 import type { NoteReply } from "@/lib/schemas";
 import { Button } from "@/components/ui/Button";
+import { HoldConfirm } from "@/components/ui/HoldConfirm";
 import { ErrorLine, Label, Spinner } from "@/components/ui/Primitives";
 
 type Doing = "merge" | "delete" | null;
@@ -49,8 +50,8 @@ export function Change({ n }: { n: NoteReply }) {
       </Button>
       <AlertDialog.Root open={doing !== null} onOpenChange={(open) => !open && close()}>
         <AlertDialog.Portal>
-          <AlertDialog.Backdrop className="fixed inset-0 z-40 bg-night/30" />
-          <AlertDialog.Popup className="fixed top-1/2 left-1/2 z-50 flex w-[min(420px,calc(100vw-32px))] -translate-x-1/2 -translate-y-1/2 flex-col gap-3 rounded-card border border-line-strong bg-surface p-5 shadow-raised">
+          <AlertDialog.Backdrop className="fixed inset-0 z-40 animate-fade bg-night/25 backdrop-blur-[2px]" />
+          <AlertDialog.Popup className="fixed top-1/2 left-1/2 z-50 flex w-[min(420px,calc(100vw-32px))] -translate-x-1/2 -translate-y-1/2 animate-pop flex-col gap-3 rounded-[18px] bg-raised p-5 shadow-raised">
             <AlertDialog.Title className="m-0 text-[15px] font-medium">
               {doing === "merge" ? "Merge" : "Delete"} <span className="font-mono">{n.name}</span>
               {doing === "merge" ? " into another note" : "?"}
@@ -90,10 +91,16 @@ export function Change({ n }: { n: NoteReply }) {
               <Button size="sm" onClick={close} disabled={busy}>
                 Cancel
               </Button>
-              <Button size="sm" variant={doing === "delete" ? "danger" : "primary"} onClick={run} disabled={busy || (doing === "merge" && !into)}>
-                {busy && <Spinner className="border-white/40 border-t-white" />}
-                {doing === "merge" ? (busy ? "Merging…" : into ? `Merge into ${into}` : "Merge") : busy ? "Deleting…" : `Delete ${n.name}`}
-              </Button>
+              {doing === "delete" && !busy ? (
+                <HoldConfirm tone="danger" label={`Delete ${n.name}`} onConfirm={run}>
+                  Hold to delete
+                </HoldConfirm>
+              ) : (
+                <Button size="sm" variant={doing === "delete" ? "danger" : "primary"} onClick={run} disabled={busy || (doing === "merge" && !into)}>
+                  {busy && <Spinner className="border-white/40 border-t-white" />}
+                  {doing === "merge" ? (busy ? "Merging…" : into ? `Merge into ${into}` : "Merge") : "Deleting…"}
+                </Button>
+              )}
             </div>
           </AlertDialog.Popup>
         </AlertDialog.Portal>

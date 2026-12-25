@@ -27,7 +27,7 @@ export function AskCard({
   onAnswer: (choice: string) => void;
 }) {
   return (
-    <div className="overflow-hidden rounded-card border border-line-strong bg-surface shadow-card md:ml-[38px]" role="group" aria-label={text} data-kind="ask">
+    <div className="animate-rise overflow-hidden rounded-card border border-line bg-surface shadow-lift md:ml-[38px]" role="group" aria-label={text} data-kind="ask">
       <Markdown text={text} className="px-4 py-3.5 text-[15px] leading-normal text-pretty" />
       <OpenModule module={open} className="mx-4 mb-3.5" />
       <Blocks blocks={blocks} className="px-4 pb-3.5" />

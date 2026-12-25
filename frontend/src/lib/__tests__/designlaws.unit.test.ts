@@ -67,16 +67,43 @@ describe("the fixtures", () => {
 });
 
 describe("colour", () => {
+  // components/reactbits is React Bits' own source, installed as it is published (its defaults are its own):
+  // our components give it colours from lib/palette, which the next law holds to the tokens.
   it("comes from the tokens: no hex literal in a component", () => {
     const offenders = files("components/")
+      .filter((p) => !rel(p).startsWith("components/reactbits/"))
       .filter((p) => /#[0-9a-fA-F]{3,8}\b/.test(code(p)))
       .map(rel);
     expect(offenders).toEqual([]);
   });
 
-  it("lib/domains.ts carries the same hues as the tokens", () => {
-    const css = readFileSync(join(SRC, "app/globals.css"), "utf8");
-    const token = (name: string) => new RegExp(`--color-${name}:\\s*(#[0-9a-f]{6})`).exec(css)?.[1];
+  const css = readFileSync(join(SRC, "app/globals.css"), "utf8");
+  const [day, night] = css.split('[data-theme="dark"] {');
+  const token = (sheet: string, name: string) => new RegExp(`--color-${name}:\\s*(#[0-9a-f]{6})`).exec(sheet)?.[1];
+
+  it("lib/palette.ts names tokens that exist, and its sheen carries their values by day and by night", async () => {
+    const { TOKEN, SHEEN } = await import("@/lib/palette");
+    for (const ref of Object.values(TOKEN)) {
+      const name = /^var\(--color-([a-z0-9-]+)\)$/.exec(ref)?.[1];
+      expect(name && token(day, name), ref).toBeTruthy();
+    }
+    for (const [name, value] of Object.entries(SHEEN.light)) expect(token(day, name), name).toBe(value);
+    for (const [name, value] of Object.entries(SHEEN.dark)) expect(token(night, name), name).toBe(value);
+  });
+
+  it("lib/theme.ts gives the browser's chrome the surface's colour in each theme", async () => {
+    const { THEME_COLOR } = await import("@/lib/theme");
+    expect(THEME_COLOR.light).toBe(token(day, "surface"));
+    expect(THEME_COLOR.dark).toBe(token(night, "surface"));
+  });
+
+  it("night re-points only tokens that day declares", () => {
+    const names = (sheet: string) => [...sheet.matchAll(/^\s*(--(?:color|shadow)-[a-z0-9-]+):/gm)].map((m) => m[1]);
+    const declared = new Set(names(day));
+    expect(names(night.split("}")[0]).filter((n) => !declared.has(n))).toEqual([]);
+  });
+
+  it("lib/domains.ts names each domain's hue as its token", () => {
     const domains = code(join(SRC, "lib/domains.ts"));
     for (const [d, t] of [
       ["sense", "sense"],
@@ -87,7 +114,9 @@ describe("colour", () => {
       ["out", "out"],
       ["rpc", "rpc"],
     ]) {
-      expect(domains, d).toContain(`${d}: { c: "${token(t)}"`);
+      expect(domains, d).toContain(`${d}: { ...hue("${t}")`);
+      expect(token(day, t), t).toBeTruthy();
+      expect(token(day, `${t}-soft`), t).toBeTruthy();
     }
   });
 });

@@ -32,7 +32,7 @@ test.describe("shell", () => {
     await expect(rail.getByRole("link", { name: /garden/ })).toBeVisible();
     await rail.getByRole("link", { name: /garden/ }).hover();
     await rail.getByRole("button", { name: "Delete garden" }).click();
-    await dialog.getByRole("button", { name: "Delete garden" }).click();
+    await dialog.getByRole("button", { name: "Delete garden" }).click({ delay: 1600 }); // held down to confirm
     await expect(dialog).toBeHidden();
     await expect(rail.getByRole("link", { name: /garden/ })).toHaveCount(0);
     await expect(page).toHaveURL(/\/chat/); // another page was open: it stays
@@ -59,5 +59,23 @@ test.describe("shell", () => {
     expect(r?.status()).toBe(404);
     await page.getByRole("link", { name: "Back home" }).click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Hansen/);
+  });
+  test("⌘K opens the command palette, which goes where you type; the rail switches the theme and it is kept", async ({ page }, info) => {
+    test.skip(info.project.name === "mobile", "a keyboard's, and the rail's");
+    await page.goto("/");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark"); // the default
+    await page.getByRole("button", { name: /Go to/ }).click();
+    const palette = page.getByRole("dialog", { name: "Command palette" });
+    await expect(palette.getByRole("option", { name: /^Home/ })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(palette).toHaveCount(0);
+    await page.keyboard.press("ControlOrMeta+k");
+    await palette.getByRole("combobox").fill("gard");
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/modules\/garden$/);
+    await page.getByRole("button", { name: "Switch to the light theme" }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light"); // set before the first paint
   });
 });

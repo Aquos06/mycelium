@@ -2,47 +2,55 @@
 
 /* ─────────────────────────────────────────────────────────────────────────────
    MYCELIUM TOKENS — the design system (Mycelium Design System.dc.html) as Tailwind's theme.
-   Paper, not chrome. Colour means a place on the bus: the six domain hues map one-to-one to
+   Quiet, cool and precise: near-white surfaces, hairlines in place of boxes, one ink scale, depth from soft
+   layered shadows and translucent bars, and motion that is short and springy (the eases and keyframes below).
+   Colour means a place on the bus: the six domain hues map one-to-one to
    subject prefixes (lib/domains.ts) and are the only accents besides moss, the system's own.
    Every colour a component uses comes from here; a hex literal in a component is a design-law
    violation (lib/__tests__/designlaws.unit.test.ts).
+   `static`: every token is written out as a variable, used by a class or not. A domain's hue is only ever read as
+   var(--color-sense) from a style (lib/domains.ts), and Tailwind would otherwise drop it as unused.
    ───────────────────────────────────────────────────────────────────────────── */
-@theme {
+@theme static {
   --color-*: initial;
   --color-white: #ffffff;
   --color-transparent: transparent;
+  /* what is written on ink (a primary button, a tag): white by day, near-black by night, when ink is the light one */
+  --color-on-ink: #ffffff;
 
   /* surfaces */
-  --color-paper: #fbfaf7;
+  --color-paper: #fafafb;
   --color-surface: #ffffff;
-  --color-sidebar: #f6f5f1;
-  --color-sunken: #f4f3ef;
-  --color-hover: #eeede8;
-  --color-active: #eae8e3;
-  --color-night: #0f0f0e;
-  --color-night-raised: #1e1e1c;
+  --color-sidebar: #f7f7f8;
+  /* what floats over the page (the composer, a dialog, the command palette): the surface by day, a step lighter by night */
+  --color-raised: #ffffff;
+  --color-sunken: #f3f3f5;
+  --color-hover: #ececef;
+  --color-active: #e4e4e8;
+  --color-night: #0b0b0d;
+  --color-night-raised: #1b1b1f;
 
   /* hairlines */
-  --color-line: #eae8e3;
-  --color-line-strong: #dedbd3;
+  --color-line: #ebebee;
+  --color-line-strong: #dcdce1;
 
   /* ink, strongest → faintest */
-  --color-ink: #1a1a18;
-  --color-ink1: #3a3936;
-  --color-ink2: #5c5b56;
-  --color-ink3: #9a988f;
-  --color-ink4: #c2c0b8;
-  --color-on-night: #f2f1ec;
-  --color-on-night-soft: #a8a69e;
-  --color-on-night-faint: #8a8880;
+  --color-ink: #0f0f12;
+  --color-ink1: #2c2c31;
+  --color-ink2: #55555e;
+  --color-ink3: #8d8d98;
+  --color-ink4: #c3c3cb;
+  --color-on-night: #f4f4f6;
+  --color-on-night-soft: #a5a5af;
+  --color-on-night-faint: #85858f;
 
   /* moss: the system itself — running, live, the one action */
-  --color-moss: #2e7d4f;
-  --color-moss-deep: #1f5c39;
-  --color-moss-soft: #e8f2eb;
-  --color-moss-hover: #dcebe1;
-  --color-moss-glow: #6ec891;
-  --color-moss-spark: #dce7df;
+  --color-moss: #1f8a52;
+  --color-moss-deep: #16683d;
+  --color-moss-soft: #e6f4ec;
+  --color-moss-hover: #d7eddf;
+  --color-moss-glow: #5fd08f;
+  --color-moss-spark: #d5e9dc;
 
   /* states */
   --color-amber: #c2831c;
@@ -64,8 +72,8 @@
   --color-sys-soft: #eff0f1;
   --color-out: #d9573b;
   --color-out-soft: #fbebe6;
-  --color-rpc: #5c5b56;
-  --color-rpc-soft: #f4f3ef;
+  --color-rpc: #55555e;
+  --color-rpc-soft: #f3f3f5;
   --color-voice-chip: #1c2340;
   --color-voice-chip-text: #8fa6f0;
 
@@ -82,16 +90,26 @@
   --color-series-other: #b0b5bc;
 
   /* radius ladder: row · button · card · composer */
-  --radius-row: 6px;
-  --radius-btn: 8px;
-  --radius-card: 12px;
-  --radius-composer: 18px;
+  --radius-row: 8px;
+  --radius-btn: 9px;
+  --radius-card: 14px;
+  --radius-composer: 22px;
 
-  --shadow-raised: 0 1px 2px rgba(26, 26, 24, 0.04), 0 8px 24px rgba(26, 26, 24, 0.05);
-  --shadow-card: 0 1px 2px rgba(26, 26, 24, 0.04), 0 6px 20px rgba(26, 26, 24, 0.04);
-  --shadow-lift: 0 2px 10px rgba(26, 26, 24, 0.05);
-  --shadow-seg: 0 1px 2px rgba(26, 26, 24, 0.08);
-  --shadow-node: 0 1px 2px rgba(26, 26, 24, 0.05);
+  --shadow-raised: 0 0 0 1px rgba(15, 15, 18, 0.04), 0 2px 4px rgba(15, 15, 18, 0.04), 0 16px 40px -8px rgba(15, 15, 18, 0.12);
+  --shadow-card: 0 1px 1px rgba(15, 15, 18, 0.03), 0 4px 16px -4px rgba(15, 15, 18, 0.06);
+  --shadow-lift: 0 1px 2px rgba(15, 15, 18, 0.05), 0 8px 24px -8px rgba(15, 15, 18, 0.10);
+  --shadow-seg: 0 0 0 0.5px rgba(15, 15, 18, 0.06), 0 1px 2px rgba(15, 15, 18, 0.10);
+  --shadow-node: 0 1px 2px rgba(15, 15, 18, 0.06);
+  --shadow-focus: 0 0 0 1px rgba(15, 15, 18, 0.1), 0 4px 8px rgba(15, 15, 18, 0.05), 0 24px 56px -12px rgba(15, 15, 18, 0.18);
+
+  /* motion: one spring-like ease for things that move, one for things that fade; nothing longer than 0.5s */
+  --ease-spring: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-out-soft: cubic-bezier(0.23, 1, 0.32, 1);
+  --animate-rise: rise 0.5s var(--ease-spring) both;
+  --animate-fade: fade 0.3s var(--ease-out-soft) both;
+  --animate-pop: pop 0.28s var(--ease-spring) both;
+  --animate-slide-down: slide-down 0.32s var(--ease-spring) both;
+  --animate-fill: fill 0.9s var(--ease-spring) 0.15s both;
 
   --animate-pulse-soft: pulse-soft 2s ease-in-out infinite;
   --animate-spin-fast: spin 0.8s linear infinite;
@@ -107,6 +125,41 @@
       opacity: 0.3;
     }
   }
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+      filter: blur(4px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+      filter: none;
+    }
+  }
+  @keyframes fade {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes pop {
+    from {
+      opacity: 0;
+      scale: 0.96;
+    }
+  }
+  @keyframes slide-down {
+    from {
+      opacity: 0;
+      transform: translateY(-6px);
+    }
+  }
+  /* a meter fills from empty to its value */
+  @keyframes fill {
+    from {
+      transform: scaleX(0);
+    }
+  }
   @keyframes breathe {
     0%,
     100% {
@@ -118,12 +171,78 @@
   }
   @keyframes row-in {
     from {
-      background: #eef5f0;
+      background: var(--color-moss-soft);
     }
     to {
       background: transparent;
     }
   }
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   NIGHT — the same tokens after dark. <html data-theme="dark"> (lib/theme.ts sets it, before the first paint)
+   re-points every colour and shadow; a component never asks which theme it is in. Near-black grounds that step up
+   by a few points of lightness, hairlines that are barely there, an ink scale turned over, and the hues lifted so
+   they keep their contrast on the dark. Depth is an edge of light plus a deep shadow, since a soft grey shadow
+   does not show on black. The voice screen's night-* tokens are the same by day and by night.
+   ───────────────────────────────────────────────────────────────────────────── */
+[data-theme="dark"] {
+  color-scheme: dark;
+  --color-on-ink: #0d0e10;
+
+  --color-paper: #0c0d0f;
+  --color-surface: #101113;
+  --color-sidebar: #08090a;
+  --color-raised: #17181b;
+  --color-sunken: #18191c;
+  --color-hover: #1c1d21;
+  --color-active: #24262b;
+
+  --color-line: #1e2024;
+  --color-line-strong: #2d2f35;
+
+  --color-ink: #f7f8f8;
+  --color-ink1: #e2e4e8;
+  --color-ink2: #b2b6bf;
+  --color-ink3: #858a94;
+  --color-ink4: #4d5059;
+
+  --color-moss: #4cc38a;
+  --color-moss-deep: #7ddcab;
+  --color-moss-soft: #11261c;
+  --color-moss-hover: #173325;
+  --color-moss-glow: #5fd08f;
+  --color-moss-spark: #1f4230;
+
+  --color-amber: #e0a23a;
+  --color-amber-text: #ebb863;
+  --color-amber-soft: #2a2010;
+  --color-amber-line: #3f3117;
+  --color-red: #e5534b;
+  --color-red-text: #f47d76;
+  --color-red-soft: #2e1615;
+
+  --color-sense: #7d9bf7;
+  --color-sense-soft: #161c33;
+  --color-brain: #a68df0;
+  --color-brain-soft: #1e1933;
+  --color-build: #e0a23a;
+  --color-build-soft: #2a2010;
+  --color-sys: #9a9ea8;
+  --color-sys-soft: #1b1c20;
+  --color-out: #f08467;
+  --color-out-soft: #301a14;
+  --color-rpc: #b2b6bf;
+  --color-rpc-soft: #18191c;
+
+  --color-series-other: #5d616a;
+
+  --shadow-raised: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 4px 8px rgba(0, 0, 0, 0.3), 0 24px 56px -8px rgba(0, 0, 0, 0.7);
+  --shadow-card: 0 0 0 1px rgba(255, 255, 255, 0.04), 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-lift: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 8px 24px -8px rgba(0, 0, 0, 0.6);
+  --shadow-seg: 0 0 0 0.5px rgba(255, 255, 255, 0.12), 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-node: 0 1px 2px rgba(0, 0, 0, 0.5);
+  --shadow-focus: 0 0 0 1px rgba(255, 255, 255, 0.16), 0 4px 8px rgba(0, 0, 0, 0.3), 0 24px 56px -8px rgba(0, 0, 0, 0.7);
 }
 
 /* The fonts come from next/font (app/layout.tsx) as CSS variables on <html>. */
@@ -161,6 +280,37 @@
   body {
     @apply bg-surface text-ink font-sans text-[14px] leading-normal antialiased;
     overscroll-behavior: none;
+    letter-spacing: -0.006em;
+    font-feature-settings: "cv11", "ss01";
+    text-rendering: optimizeLegibility;
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--color-moss) 22%, transparent);
+  }
+  /* one focus ring everywhere, drawn only for the keyboard */
+  :focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--color-moss) 60%, transparent);
+    outline-offset: 2px;
+  }
+  /* controls ease between their states instead of snapping */
+  a,
+  button,
+  [role="button"],
+  input,
+  textarea,
+  select {
+    transition:
+      background-color 0.15s var(--ease-out-soft),
+      border-color 0.15s var(--ease-out-soft),
+      color 0.15s var(--ease-out-soft),
+      box-shadow 0.2s var(--ease-out-soft),
+      opacity 0.15s var(--ease-out-soft),
+      scale 0.15s var(--ease-out-soft);
+  }
+  /* thin, quiet scrollbars */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-line-strong) transparent;
   }
   a {
     @apply text-moss;
@@ -181,10 +331,40 @@
     *::after {
       animation-duration: 0.001s !important;
       animation-iteration-count: 1 !important;
+      transition-duration: 0.001s !important;
     }
   }
 }
 
 @utility text-pretty {
   text-wrap: pretty;
+}
+
+/* A bar that floats over what scrolls under it: translucent, blurred, a hairline below. */
+@utility glass {
+  background: color-mix(in srgb, var(--color-surface) 78%, transparent);
+  backdrop-filter: saturate(180%) blur(16px);
+  -webkit-backdrop-filter: saturate(180%) blur(16px);
+}
+
+/* Children arrive one after another (a page's sections, a grid's cards). */
+@utility stagger {
+  & > * {
+    animation: var(--animate-rise);
+  }
+  & > *:nth-child(2) {
+    animation-delay: 50ms;
+  }
+  & > *:nth-child(3) {
+    animation-delay: 100ms;
+  }
+  & > *:nth-child(4) {
+    animation-delay: 150ms;
+  }
+  & > *:nth-child(5) {
+    animation-delay: 200ms;
+  }
+  & > *:nth-child(n + 6) {
+    animation-delay: 250ms;
+  }
 }

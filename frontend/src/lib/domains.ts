@@ -1,6 +1,6 @@
 // Colour means a place on the bus (design system, 01 Color): six domain hues map one-to-one to subject
-// prefixes and are the only accents. The values are the same ones app/globals.css declares as tokens;
-// they live here too because a mark's colour is data (the subject decides it), not a class name.
+// prefixes and are the only accents. A mark's colour is data (the subject decides it), not a class name, so
+// each domain names its token here as a CSS variable: app/globals.css gives it its value, by day and by night.
 //
 // Also the reading of an event for the timeline: one plain sentence about what happened, the way you
 // would say it (replied this, remembered that, asked the planner model). The machine's side (subject,
@@ -8,15 +8,17 @@
 
 import type { BusEvent, Domain, Json } from "@/lib/schemas";
 
+const hue = (token: string) => ({ c: `var(--color-${token})`, soft: `var(--color-${token}-soft)` });
+
 export const DOMAIN: Record<Domain, { c: string; soft: string; name: string }> = {
-  sense: { c: "#3e63dd", soft: "#ebeffc", name: "Sense" },
-  brain: { c: "#7b5cd6", soft: "#f1edfb", name: "Brain" },
-  mod: { c: "#2e7d4f", soft: "#e8f2eb", name: "Module" },
-  build: { c: "#c2831c", soft: "#faf1e1", name: "Build" },
-  sys: { c: "#6b6f76", soft: "#eff0f1", name: "System" },
-  out: { c: "#d9573b", soft: "#fbebe6", name: "Out" },
-  trace: { c: "#7b5cd6", soft: "#f1edfb", name: "Trace" },
-  rpc: { c: "#5c5b56", soft: "#f4f3ef", name: "Request" },
+  sense: { ...hue("sense"), name: "Sense" },
+  brain: { ...hue("brain"), name: "Brain" },
+  mod: { ...hue("moss"), name: "Module" },
+  build: { ...hue("build"), name: "Build" },
+  sys: { ...hue("sys"), name: "System" },
+  out: { ...hue("out"), name: "Out" },
+  trace: { ...hue("brain"), name: "Trace" },
+  rpc: { ...hue("rpc"), name: "Request" },
 };
 
 export function domainOf(subject: string): Domain {

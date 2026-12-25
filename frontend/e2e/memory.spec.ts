@@ -28,12 +28,12 @@ test.describe("memory", () => {
     await expect(page.getByRole("region", { name: "Routines" })).toContainText("climbing");
     await expect(page.getByRole("region", { name: "People" })).toHaveCount(0);
 
-    await page.getByRole("tab", { name: "Days" }).click();
+    await page.getByRole("radio", { name: "Days" }).click();
     await page.getByRole("list", { name: "days summaries" }).getByRole("link").first().click();
     await expect(page.getByRole("region", { name: "What the notes got" })).toContainText("dinner with mei");
     await page.goBack();
 
-    await page.getByRole("tab", { name: "Search" }).click();
+    await page.getByRole("radio", { name: "Search" }).click();
     await page.getByRole("textbox", { name: "Search memory" }).fill("lunch with jason");
     await page.getByRole("button", { name: /Search/ }).click();
     await expect(page.getByLabel("Recalled")).toContainText("jason is named");
@@ -59,7 +59,7 @@ test.describe("memory", () => {
     await expect(page.getByRole("region", { name: "Facts" })).toContainText("lunch together at");
 
     await page.getByRole("button", { name: "Delete note…" }).click();
-    await page.getByRole("alertdialog").getByRole("button", { name: "Delete mei" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Delete mei" }).click({ delay: 1600 }); // held down to confirm
     await expect(page).toHaveURL(/\/memory$/);
     await expect(page.getByRole("region", { name: "Places" })).toBeVisible();
     await expect(page.getByRole("region", { name: "People" })).toHaveCount(0);

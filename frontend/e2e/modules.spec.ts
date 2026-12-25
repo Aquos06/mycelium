@@ -10,7 +10,7 @@ test.describe("modules", () => {
     await expect(grown.getByRole("link", { name: /budget/ })).toContainText("Growing");
     await expect(grown.getByRole("link", { name: /garden/ })).toContainText("Paused");
     await expect(page.getByRole("region", { name: "Core" }).getByRole("link", { name: /supervisor/ })).toContainText("Running");
-    await page.getByRole("tab", { name: "Core" }).click();
+    await page.getByRole("radio", { name: "Core" }).click();
     await expect(grown).toHaveCount(0);
   });
 
@@ -21,7 +21,7 @@ test.describe("modules", () => {
     await expect(data.getByRole("figure", { name: "Messages" })).toContainText("412");
     // a view over a range follows the page's control: its title says the range
     await expect(data.getByRole("figure", { name: "Sent · this month" })).toBeVisible();
-    await data.getByRole("tablist", { name: "Range" }).getByRole("tab", { name: "Year" }).click();
+    await data.getByRole("radiogroup", { name: "Range" }).getByRole("radio", { name: "Year" }).click();
     await expect(data.getByRole("figure", { name: "Sent · this year" })).toBeVisible();
     await expect(data.getByRole("img", { name: /Last 7 days/ })).toBeVisible();
     await expect(page.getByLabel("Wiring")).toContainText("mod.hello.message.counted");
@@ -30,7 +30,7 @@ test.describe("modules", () => {
     await page.getByRole("button", { name: "Logs" }).click();
     await expect(page.getByRole("region", { name: "Logs" })).toContainText("subscribed sense.chat");
     await page.getByRole("button", { name: "Pause" }).click();
-    await expect(page.getByRole("button", { name: "Sure? Pause" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Pause" })).toContainText("Keep holding"); // a tap is not enough
   });
 
   test("a grown module is deleted through its dialog, and leaves the list", async ({ page }) => {
@@ -38,7 +38,7 @@ test.describe("modules", () => {
     await page.getByRole("button", { name: "Delete", exact: true }).click(); // the rail has one per row too
     const dialog = page.getByRole("alertdialog", { name: "Delete garden?" });
     await expect(dialog).toContainText("its code stays in git, under the tag garden-v0.1.0-removed-…");
-    await dialog.getByRole("button", { name: "Delete garden" }).click();
+    await dialog.getByRole("button", { name: "Delete garden" }).click({ delay: 1600 }); // held down to confirm
     await expect(page).toHaveURL(/\/modules$/);
     const grown = page.getByRole("region", { name: "Grown" });
     await expect(grown.getByRole("link", { name: /hello/ })).toBeVisible();

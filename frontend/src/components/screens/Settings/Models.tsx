@@ -4,6 +4,7 @@
 // one dropdown: every model every one of its providers serves, grouped by provider. A pick makes that provider
 // the one that answers, on that model, and the gateway keeps it. The vendors are asked when the dropdown opens.
 
+import CountUp from "@/components/reactbits/CountUp";
 import { Popover } from "@base-ui/react/popover";
 import { ChevronDown } from "lucide-react";
 import { useState } from "react";
@@ -36,13 +37,13 @@ export function Models() {
             <span className="text-[14px] font-semibold">Monthly budget</span>
             <Mono className="text-[11.5px] text-ink3">budget_usd_month</Mono>
             <span className="ml-auto text-[20px] font-semibold tracking-[-0.02em]">
-              {usd(usage.usd)}{" "}
+              <CountUp to={usage.usd} prefix="$" decimals={2} duration={0.9} trigger="load" aria-label={usd(usage.usd)} />{" "}
               <small className="text-[13px] font-normal text-ink3">of {usage.budget_usd_month === null ? "no limit" : usd(usage.budget_usd_month)}</small>
             </span>
           </div>
           <div className="flex h-1.5 overflow-hidden rounded-[3px] bg-sunken">
             <div
-              className="bg-brain transition-[width] duration-500"
+              className="origin-left animate-fill rounded-[3px] bg-brain transition-[width] duration-500"
               style={{ width: usage.budget_usd_month ? `${Math.min(100, (usage.usd / usage.budget_usd_month) * 100).toFixed(1)}%` : "0%" }}
             />
           </div>
@@ -128,7 +129,7 @@ function Slot({ name, slot, set }: { name: string; slot: SlotInfo; set: SetConfi
 }
 
 const TRIGGER =
-  "flex h-10 w-full items-center gap-2 rounded-btn border border-line-strong bg-surface px-3 text-left enabled:cursor-pointer enabled:hover:bg-sidebar disabled:cursor-default";
+  "group flex h-10 w-full items-center gap-2 rounded-btn border border-line-strong bg-surface px-3 text-left enabled:cursor-pointer enabled:hover:bg-sidebar disabled:cursor-default";
 
 /** The slot's dropdown: what answers now on its face, and every provider's models behind it. */
 function ModelPicker({
@@ -175,13 +176,13 @@ function ModelPicker({
     >
       <Popover.Trigger className={TRIGGER} disabled={disabled} aria-label={`Model for ${title}`}>
         {face}
-        {busy ? <Spinner ink className="ml-auto" /> : <ChevronDown className="ml-auto size-4 shrink-0 text-ink3" aria-hidden="true" />}
+        {busy ? <Spinner ink className="ml-auto" /> : <ChevronDown className="ml-auto size-4 shrink-0 text-ink3 transition-transform duration-200 ease-spring group-data-[popup-open]:rotate-180" aria-hidden="true" />}
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner align="start" sideOffset={6} className="z-50">
           <Popover.Popup
             aria-label={`Models for ${title}`}
-            className="flex max-h-[min(460px,var(--available-height))] w-[min(600px,calc(100vw-32px))] flex-col overflow-hidden rounded-card border border-line-strong bg-surface shadow-raised outline-none"
+            className="flex max-h-[min(460px,var(--available-height))] w-[min(600px,calc(100vw-32px))] flex-col overflow-hidden origin-top animate-slide-down rounded-card border border-line-strong bg-raised shadow-raised outline-none"
           >
             <input
               type="search"
