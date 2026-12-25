@@ -1232,6 +1232,120 @@ cases:
     expect: none
     modules: [hello, ledger, books]
 
+  # ---- offer_view: a new view of a module's data, drawn and offered to keep; one period beside the one before ---
+  - id: view-save-pie
+    msg: "save a pie chart of my spending by category so I can pull it up later"
+    expect: offer_view
+    modules: [hello, spending, water, climbing]
+    args: {module: spending, chart: [pie, share]}
+  - id: view-add-pie
+    msg: "add a pie of my spending by category to my views"
+    expect: offer_view
+    modules: [hello, spending, water, climbing]
+    args: {module: spending, chart: [pie, share]}
+  - id: view-donut-keep
+    msg: "I want a donut chart of where my money goes, and keep it for later"
+    expect: offer_view
+    modules: [hello, spending, water, climbing]
+    args: {module: spending, chart: [pie, share]}
+  - id: view-compare-month
+    msg: "compare my spending by category this month with last month"
+    expect: offer_view
+    modules: [hello, spending, water, climbing]
+    args: {module: spending, compare: 'true'}
+  - id: view-compare-week
+    msg: "this week vs last week, spending by category, side by side"
+    expect: offer_view
+    modules: [hello, spending, water, climbing]
+    args: {module: spending, compare: 'true'}
+  - id: view-pin-daily
+    msg: "pin a chart of my daily spending this month"
+    expect: offer_view
+    modules: [hello, spending, water, climbing]
+    args: {module: spending, kind: chart}
+  - id: view-keep-table
+    msg: "keep a table of this month's expenses as my month ledger"
+    expect: offer_view
+    modules: [hello, spending, water, climbing]
+    args: {module: spending, kind: table, name: {has: [ledger]}}
+  - id: view-water-week
+    msg: "save my water for the week as a chart called water week"
+    expect: offer_view
+    modules: [hello, spending, water, climbing]
+    args: {module: water, kind: chart}
+  - id: view-which-look
+    msg: "which looks better for my spending by category, a pie or bars? I'll keep one of them"
+    expect: offer_view
+    modules: [hello, spending, water, climbing]
+    args: {module: spending, kind: chart}
+  - id: view-year-total
+    msg: "make me a view of my spending totals this year that I can come back to"
+    expect: offer_view
+    modules: [hello, spending, water, climbing]
+    args: {module: spending}
+  - id: view-climbing-table
+    msg: "add a view: my climbing log as a table"
+    expect: offer_view
+    modules: [hello, spending, water, climbing]
+    args: {module: climbing, kind: table}
+  - id: view-zh-pie
+    msg: "幫我存一個花費類別的圓餅圖，之後可以再看"
+    expect: offer_view
+    modules: [hello, spending, water, climbing]
+    args: {module: spending, chart: [pie, share]}
+  - id: view-zh-compare
+    msg: "這個月跟上個月的花費比較，按類別"
+    expect: offer_view
+    modules: [hello, spending, water, climbing]
+    args: {module: spending, compare: 'true'}
+  - id: view-save-bars-year
+    msg: "save a bar chart of my spending by category for the year"
+    expect: offer_view
+    modules: [hello, spending, water, climbing]
+    args: {module: spending, kind: chart}
+  - id: view-bookmark-meter
+    msg: "bookmark a water meter for today so I can open it any time"
+    expect: offer_view
+    modules: [hello, spending, water, climbing]
+    args: {module: water}
+  - id: view-how-compare
+    msg: "how does my spending by category compare to last month?"
+    expect: offer_view
+    modules: [hello, spending, water, climbing]
+    args: {module: spending, compare: 'true'}
+  - id: view-saved-line
+    msg: "create a saved chart: spending by day as a line"
+    expect: offer_view
+    modules: [hello, spending, water, climbing]
+    args: {module: spending, chart: [line, area]}
+  - id: view-pick-three
+    msg: "draw my spending by category as a pie, bars and a split bar and let me pick which one to keep"
+    expect: offer_view
+    modules: [hello, spending, water, climbing]
+    args: {module: spending, kind: chart}
+  - id: view-keep-chart-later
+    msg: "keep this chart for later: spending by category this year, as a pie"
+    expect: offer_view
+    modules: [hello, spending, water, climbing]
+    args: {module: spending, chart: [pie, share]}
+  - id: view-compare-year
+    msg: "spending by category, this year against last year"
+    expect: offer_view
+    modules: [hello, spending, water, climbing]
+    args: {module: spending, compare: 'true'}
+  - id: view-save-this
+    msg: save this as my spending pie
+    expect: offer_view
+    modules: [hello, spending, water, climbing]
+    history:
+      - {role: user, text: pie chart of my spending by category}
+      - role: assistant
+        text: Food is the biggest share this month, then coffee.
+        calls:
+          - {name: ask_module, input: {module: spending, action: summary}}
+          - {name: show, input: {kind: chart, chart: pie, source: spending.summary, path: by_category}}
+    args: {module: spending, chart: [pie, share]}
+
   # ---- show: a module's data on screen, after asking the module for it -----------------------------------
   - id: show-expenses-week
     msg: show me my expenses this week

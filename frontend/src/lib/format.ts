@@ -16,6 +16,14 @@ export function ago(iso: string, now = Date.now()): string {
   return hhmm(iso);
 }
 
+/** The day something happened, for a line that says when: "Dec 24", with its year when it is not this one. */
+export function dayOf(iso: string, now = Date.now()): string {
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return "";
+  const sameYear = d.getFullYear() === new Date(now).getFullYear();
+  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", ...(sameYear ? {} : { year: "numeric" }) });
+}
+
 /** How long something took or has been going: "42 s", "3 min", "1 h 5 min". Rounded half up and once, so 59.5
  *  minutes is "1 h", never "60 min", and it says what Main's duration() says (services/main/progress.py). */
 export function took(seconds: number): string {

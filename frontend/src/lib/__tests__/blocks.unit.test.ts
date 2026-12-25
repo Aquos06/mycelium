@@ -128,3 +128,14 @@ describe("a share's parts", () => {
     expect(parts([part("a", 0)]).map((p) => [p.share, p.percent])).toEqual([[0, "0%"]]);
   });
 });
+
+describe("arcs", () => {
+  it("lays a pie's parts round one ring, a gap between neighbours", async () => {
+    const { arcs } = await import("@/lib/blocks");
+    const ring = arcs([0.5, 0.3, 0.2, 0], 0.01);
+    expect(ring.map((a) => Number(a.offset.toFixed(2)))).toEqual([0, 0.5, 0.8, 1]);
+    expect(ring.map((a) => Number(a.length.toFixed(2)))).toEqual([0.49, 0.29, 0.19, 0]);
+    expect(arcs([1, 0])[0]).toEqual({ length: 1, offset: 0 }); // alone: the whole ring, no gap to leave
+    expect(arcs([0.999, 0.001], 0.01)[1].length).toBeGreaterThan(0); // smaller than the gap, still a sliver
+  });
+});

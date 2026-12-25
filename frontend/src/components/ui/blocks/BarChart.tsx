@@ -3,6 +3,7 @@
 // Amounts by a name (largest first, as Main ranked them) or by a day, as horizontal bars from one baseline: thin
 // (never past 24px), square at the baseline and rounded at the data end, the value at the tip in text ink. Every
 // value is printed, so no tooltip hides one. Two to four series stack their bars per row, in the legend's order.
+// A comparison's row (this period over the one before) says how far it moved, after the first bar's value.
 // `stacked`: the series of a row sit end to end in one bar instead, a 2px gap of the surface between them, the
 // row's sum at the tip; a segment says its own value on hover, and the table view has them all.
 
@@ -62,6 +63,7 @@ function StackedBars({ block }: { block: ChartBlock }) {
 function Bars({ block }: { block: ChartBlock }) {
   const top = Math.max(0, ...block.points.flatMap((p) => p.y.map((c) => num(c) ?? 0))) || 1;
   const many = block.series.length > 1;
+  const room = block.points.some((p) => p.change) ? "10rem" : LABEL_ROOM; // a comparison prints how far it moved too
   // one label column for every row, as wide as the longest name (up to 40%), so the bars share their baseline
   const longest = Math.max(4, ...block.points.map((p) => p.x.s.length));
   const style = { "--label": `${Math.min(20, longest) + 1}ch` } as CSSProperties;
@@ -84,7 +86,7 @@ function Bars({ block }: { block: ChartBlock }) {
                   <span
                     className="shrink-0 rounded-r-[4px]"
                     style={{
-                      width: v ? `max(2px, calc(${v / top} * (100% - ${LABEL_ROOM})))` : 0,
+                      width: v ? `max(2px, calc(${v / top} * (100% - ${room})))` : 0,
                       height: many ? 8 : 14,
                       background: seriesColor(si, block.series.length),
                     }}
@@ -94,6 +96,12 @@ function Bars({ block }: { block: ChartBlock }) {
                     {many && <span className="sr-only">{s.label}: </span>}
                     {p.y[si]?.s ?? "—"}
                   </span>
+                  {si === 0 && p.change && (
+                    <span className="shrink-0 text-[12px] whitespace-nowrap tabular-nums text-ink3" data-kind="change">
+                      <span className="sr-only">, changed by </span>
+                      {p.change.s}
+                    </span>
+                  )}
                 </span>
               );
             })}

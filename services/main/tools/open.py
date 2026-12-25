@@ -61,7 +61,8 @@ OPEN_MODULE = Tool(
         "Open a module's page beside the chat: all its views of its data (tables, charts, totals), kept up to date "
         "while Hansen keeps talking. For when he asks to open, pull up or see a module itself, its page, panel or "
         "dashboard. One question about its data is `show` or `ask_module`, not this; a page that should show "
-        "something else (another chart, another column) is `change_module`, and opening it changes nothing."
+        "another chart or table of data the module already gives is `offer_view`, one that needs data it does not "
+        "keep (another column) is `change_module`, and opening it changes nothing."
     ),
     args=OpenModuleArgs,
     handler=open_module,

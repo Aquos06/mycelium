@@ -22,6 +22,8 @@ import type {
   EventsPage,
   Health,
   Json,
+  KeptViews,
+  DeletedView,
   ListReply,
   ModuleRow,
   ModuleViews,
@@ -193,6 +195,104 @@ function mockPropose(text: string, thread: string, cause: string) {
   }, STREAM_STEP_MS);
 }
 
+// ---- views kept in chat (services/main/views.py, services/web/views) ------------------------------------------
+
+export const MOCK_SAVE_IT = "Save it";
+const num0 = (v: number) => ({ v, s: v.toLocaleString("en-US") });
+
+/** hello's messages by channel as a ring: what "a pie of my messages" draws, and what is kept of it. */
+const MOCK_PIE_BLOCK: Json = {
+  kind: "chart",
+  chart: "pie",
+  title: "Messages by channel",
+  x: { key: "channel", label: "Channel", format: "text", prefix: "", suffix: "" },
+  series: [{ key: "count", label: "Messages", format: "number", prefix: "", suffix: "" }],
+  points: [
+    ["web", 214],
+    ["telegram", 151],
+    ["voice", 47],
+  ].map(([c, n]) => ({ x: { v: c, s: String(c) }, y: [num0(Number(n))] })),
+  total: 3,
+  text: "",
+  module: "hello",
+};
+
+/** The same by channel, this month beside the one before: bars of two series, each with how far it moved. */
+const MOCK_COMPARE_BLOCK: Json = {
+  kind: "chart",
+  chart: "bar",
+  title: "By channel · this month vs last month",
+  x: { key: "channel", label: "Channel", format: "text", prefix: "", suffix: "" },
+  series: [
+    { key: "now", label: "This month", format: "number", prefix: "", suffix: "" },
+    { key: "before", label: "Last month", format: "number", prefix: "", suffix: "" },
+  ],
+  points: [
+    ["web", 214, 165, "+30%"],
+    ["telegram", 151, 188, "-20%"],
+    ["voice", 47, null, "new"],
+  ].map(([c, a, b, d]) => ({ x: { v: c, s: String(c) }, y: [num0(Number(a)), b === null ? { v: null, s: "—" } : num0(Number(b))], change: { v: null, s: String(d) } })),
+  total: 3,
+  text: "",
+  module: "hello",
+};
+
+type MockKept = KeptViews["views"][number];
+const seedKept = (): MockKept[] => [
+  { id: "by_channel", name: "By channel", module: "hello", look: "bar", compare: true, range: "month", created: minutesAgo(60 * 26), title: "By channel · this month vs last month", block: { ...MOCK_COMPARE_BLOCK, module: "" } as MockKept["block"], error: null }, // on a page, a block names no module: it is already there
+  { id: "beds", name: "Beds watered", module: "garden", look: "table", compare: false, range: null, created: minutesAgo(60 * 24 * 9), title: "Beds watered", block: null, error: "garden is not running: there is no one to ask" },
+];
+let mockKept: MockKept[] = seedKept();
+const mockOffers = new Map<string, MockKept>(); // a card's id -> the view it offers
+
+/** The kept views as they started: tests that keep or delete one begin from the same place. */
+export function resetMockViews(): void {
+  mockKept = seedKept();
+  mockOffers.clear();
+}
+
+export function mockKeptViews(): KeptViews {
+  return { views: mockKept.slice() };
+}
+
+export function mockDeleteKeptView(module: string, id: string): DeletedView {
+  if (!mockKept.some((v) => v.module === module && v.id === id)) throw new ApiError(404, `no kept view ${module}.${id}`);
+  mockKept = mockKept.filter((v) => !(v.module === module && v.id === id));
+  return { module, id };
+}
+
+/** "save a pie of my messages": Main draws it and asks whether to keep it (services/main/tools/view.py). */
+function mockOfferView(text: string, thread: string, cause: string) {
+  setTimeout(() => {
+    const card = env("main", cause);
+    mockBus.publish("trace.plan", { ...env("main", cause), channel: "web", thread, input: text, modules: ["hello"], tools: [{ name: "offer_view", ok: true }], rounds: 1, cost_usd: 0.0012, error: null, latency_ms: STREAM_STEP_MS });
+    mockOffers.set(String(card.id), { id: "messages_pie", name: "Messages pie", module: "hello", look: "pie", compare: false, range: null, created: new Date(now()).toISOString(), title: "Messages by channel", block: { ...MOCK_PIE_BLOCK, module: "" } as MockKept["block"], error: null });
+    mockBus.publish("out.ask", {
+      ...card,
+      channel: "web",
+      thread,
+      ref: card.id,
+      choices: [MOCK_SAVE_IT, "Not now"],
+      text: 'Web is a bit over half of your messages.\n\nKeep this as "Messages pie"? Then you can ask for it by name, and it stays under Views.',
+      blocks: [MOCK_PIE_BLOCK],
+    });
+  }, STREAM_STEP_MS);
+}
+
+/** A tap on that card: Save it keeps the view (it is under Views from then on); anything else leaves it. */
+function mockAnswerOffer(ref: string, thread: string, answer: string, cause: string): boolean {
+  const offered = mockOffers.get(ref);
+  if (!offered) return false;
+  mockOffers.delete(ref);
+  const saved = answer === MOCK_SAVE_IT && !mockKept.some((v) => v.module === offered.module && v.id === offered.id);
+  if (saved) mockKept = [...mockKept, offered];
+  setTimeout(() => {
+    const text = saved ? `Saved "${offered.name}". Ask me for it by name any time; it is under Views and on ${offered.module}'s page.` : "OK, not saved. Ask me again whenever you want to keep one.";
+    mockBus.publish("out.say", { ...env("main", cause), channel: "web", thread, text, blocks: [], open: "" });
+  }, STREAM_STEP_MS);
+  return true;
+}
+
 type Step = { text: string; state: "done" | "failed" | "active" | "pending"; since?: string };
 
 /** The builder's records, as rpc.build.get answers them: every build the mock ran, and any a test puts here. */
@@ -340,8 +440,9 @@ export function mockModuleViews(name: string, range: ViewRange | null = null): M
     running: true,
     declared: true,
     views: [
-      { id: "today", title: "Messages", request: "stats", error: null, range: null, block: { kind: "stats", title: "Messages", stats: [{ label: "Today", value: n(14) }, { label: "In all", value: n(412) }], text: "", module: "" } },
+      { kept: false, id: "today", title: "Messages", request: "stats", error: null, range: null, block: { kind: "stats", title: "Messages", stats: [{ label: "Today", value: n(14) }, { label: "In all", value: n(412) }], text: "", module: "" } },
       {
+        kept: false,
         id: "week",
         title: "Last 7 days",
         request: "stats",
@@ -360,6 +461,7 @@ export function mockModuleViews(name: string, range: ViewRange | null = null): M
         },
       },
       {
+        kept: false,
         id: "sent",
         title: `Sent · ${words}`,
         request: "stats",
@@ -367,7 +469,9 @@ export function mockModuleViews(name: string, range: ViewRange | null = null): M
         range: over,
         block: { kind: "stats", title: `Sent · ${words}`, stats: [{ label: "Messages", value: n(sent) }, { label: "Days with one", value: n(days) }], text: "", module: "" },
       },
-      { id: "senders", title: "By channel", request: "senders", error: "hello.senders did not answer (TimeoutError)", range: null, block: null },
+      { kept: false, id: "senders", title: "By channel", request: "senders", error: "hello.senders did not answer (TimeoutError)", range: null, block: null },
+      // after its own, the views kept for it in chat
+      ...mockKept.filter((v) => v.module === name && v.block).map((v) => ({ id: v.id, title: v.title, request: "stats", error: null, range: v.range, kept: true, block: v.block })),
     ],
   };
 }
@@ -409,6 +513,10 @@ export function mockSendChat(text: string, thread: string, attachments: Attachme
   mockBus.publish("sense.chat", { ...said, channel: "web", thread, text, ...(attachments.length ? { attachments } : {}) });
   if (/\btrack\b/i.test(text)) {
     mockPropose(text, thread, cause);
+    return { ok: true, id: cause, thread };
+  }
+  if (/\b(pie|donut)\b/i.test(text)) {
+    mockOfferView(text, thread, cause);
     return { ok: true, id: cause, thread };
   }
   const opens = /^\s*(open|pull up|bring up)\b.*\bhello\b/i.test(text) ? "hello" : null; // Main's `open_module`
@@ -472,6 +580,7 @@ export function mockSendChat(text: string, thread: string, attachments: Attachme
 export function mockFeedback(ref: string, thread: string, fields: { answer?: string; vote?: number }): Sent {
   const e = env("web");
   mockBus.publish("sense.feedback", { ...e, channel: "web", thread, ref, ...fields });
+  if (fields.answer && mockAnswerOffer(ref, thread, fields.answer, String(e.id))) return { ok: true, id: String(e.id), thread };
   if (fields.answer === MOCK_BUILD_IT) mockBuild(thread, String(e.id));
   return { ok: true, id: String(e.id), thread };
 }

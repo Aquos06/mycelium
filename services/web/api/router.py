@@ -10,6 +10,8 @@ so this file is the one place the whole URL surface can be read:
     PUT  /api/v1/keys/{env}        set a model key from the settings page (written to the keys file, never the bus)
     DELETE /api/v1/keys/{env}      forget it
     GET  /api/v1/modules/{name}/views   a module's page: its views, built from what it answers now
+    GET  /api/v1/views             the views kept in chat, each built from what its module answers now
+    DELETE /api/v1/views/{module}/{id}  take one away
     WS   /api/v1/events/ws         every new bus event
     POST /api/v1/rpc/{subject}     request/reply on any rpc.* subject
     GET  /api/v1/system/health     the gateway's state (and the app's login check)
@@ -27,6 +29,7 @@ from ..keys.router import router as keys_router
 from ..modules.router import router as modules_router
 from ..rpc.router import router as rpc_router
 from ..system.router import router as system_router
+from ..views.router import router as views_router
 from .schemas import ErrorResponse
 
 PREFIX = "/api/v1"
@@ -48,3 +51,4 @@ api_router.include_router(keys_router, prefix="/keys", tags=["keys"])
 api_router.include_router(modules_router, prefix="/modules", tags=["modules"])
 api_router.include_router(rpc_router, prefix="/rpc", tags=["rpc"])
 api_router.include_router(system_router, prefix="/system", tags=["system"])
+api_router.include_router(views_router, prefix="/views", tags=["views"])

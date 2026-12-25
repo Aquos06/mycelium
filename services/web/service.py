@@ -4,7 +4,7 @@ Subscribes to every event prefix (never rpc.*), keeps the last few hundred event
 opened, fans each new one out to the connected sockets, and turns what the app says into bus messages
 on channel "web": chat into sense.chat, an answer or a vote into sense.feedback. rpc() forwards a
 request/reply to any rpc.* subject and returns the responder's own reply; views() is a module's page (its views,
-built from what it answers now). Live stream.* frames (a reply
+built from what it answers now), kept_views() the views Hansen kept in chat (Main's), drawn the same way. Live stream.* frames (a reply
 as the model writes it) are fanned out the same way but never kept.
 
 set_key() / remove_key() are the one thing that does not go on the bus: a model key typed on the settings
@@ -36,6 +36,8 @@ from .modules.schemas import ModuleViews
 from .modules.views import module_views
 from .rpc.schemas import RpcIn
 from .schemas import CHANNEL
+from .views.kept import all_kept, delete_kept
+from .views.schemas import KeptViews
 
 log = logging.getLogger("mycelium.web")
 
@@ -244,3 +246,11 @@ class WebGateway:
         """A module's page: its views, each built from what the module answers now (modules/views.py)."""
         fmt = Formatter(currency=self.currency, zone=self.zone, today=datetime.now(self.zone).date())
         return await module_views(self.bus, name, fmt, self.rpc_timeout, over)
+
+    async def kept_views(self) -> KeptViews:
+        """The Views page: every view Hansen kept in chat, drawn from what its module answers now (views/kept.py)."""
+        fmt = Formatter(currency=self.currency, zone=self.zone, today=datetime.now(self.zone).date())
+        return await all_kept(self.bus, fmt, self.rpc_timeout)
+
+    async def delete_view(self, module: str, view_id: str) -> None:
+        await delete_kept(self.bus, module, view_id)

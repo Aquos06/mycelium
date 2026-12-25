@@ -280,6 +280,109 @@ def test_a_module_page_that_cannot_be_shown_says_why():
         assert client.get(f"{API}/modules/spending/views").status_code == 504  # no supervisor on the bus
 
 
+# ---- the views kept in chat: Main's, drawn here ----------------------------------------------------------------
+
+RANGED = {**SPENDING["requests"]["summary"], "params": {"from": "optional date", "to": "optional date"}}
+KEPT = [
+    {
+        "id": "spending_pie",
+        "name": "Spending pie",
+        "module": "spending",
+        "created": "2026-12-20T10:00:00+00:00",
+        "view": {"kind": "chart", "chart": "pie", "request": "summary", "path": "by_category", "title": "Spending pie"},
+    },
+    {
+        "id": "vs_last",
+        "name": "vs last",
+        "module": "spending",
+        "view": {
+            "kind": "chart",
+            "request": "summary",
+            "args": {"from": "$range_start", "to": "$range_end"},
+            "path": "by_category",
+            "title": "By category",
+            "compare": True,
+        },
+    },
+    {"id": "gone", "name": "Gone", "module": "ledger", "view": {"kind": "stats", "request": "summary"}},
+    {"id": "stale", "name": "Stale", "module": "spending", "view": {"kind": "stats", "request": "totals"}},
+]
+
+
+def _main(client, bus, kept):
+    """Main's side of the kept views, as it answers on the bus; returns what it was asked to delete."""
+    deleted = []
+
+    async def views(msg):
+        await msg.respond({"ok": True, "views": kept})
+
+    async def delete(msg):
+        key = (msg.data["module"], msg.data["id"])
+        if not any((k["module"], k["id"]) == key for k in kept):
+            await msg.respond({"ok": False, "error": f"no kept view {key[0]}.{key[1]}"})
+            return
+        deleted.append(key)
+        await msg.respond({"ok": True})
+
+    client.portal.call(bus.subscribe, "rpc.main.views", views)
+    client.portal.call(bus.subscribe, "rpc.main.view.delete", delete)
+    return deleted
+
+
+def test_the_views_page_draws_each_kept_view_or_says_why_not():
+    with _client() as (client, gw, bus):
+        asked = _module(client, bus, {**SPENDING, "requests": {**SPENDING["requests"], "summary": RANGED}})
+        _main(client, bus, KEPT)
+        body = client.get(f"{API}/views").json()
+        got = {v["id"]: v for v in body["views"]}
+        assert list(got) == ["spending_pie", "vs_last", "gone", "stale"]
+        pie = got["spending_pie"]
+        assert (pie["name"], pie["module"], pie["look"], pie["compare"], pie["range"]) == (
+            "Spending pie",
+            "spending",
+            "pie",
+            False,
+            None,
+        )
+        assert pie["block"]["chart"] == "pie" and pie["error"] is None
+        vs = got["vs_last"]
+        assert (vs["look"], vs["compare"], vs["range"], vs["title"]) == (
+            "bar",
+            True,
+            "month",
+            "By category · this month vs last month",
+        )
+        assert [s["label"] for s in vs["block"]["series"]] == ["This month", "Last month"]
+        assert got["gone"]["block"] is None and got["gone"]["error"] == "ledger is not running: there is no one to ask"
+        assert "no request 'totals'" in got["stale"]["error"]
+        assert len([d for s, d in asked if s.endswith(".summary")]) == 3  # the pie's, and the comparison's two periods
+
+
+def test_a_module_page_shows_the_views_kept_for_it_after_its_own():
+    views = {"week": {"title": "This week", "request": "summary", "args": {"from": "$week_start"}, "show": "stats"}}
+    with _client() as (client, gw, bus):
+        _module(client, bus, {**SPENDING, "views": views})
+        _main(client, bus, KEPT[:1])
+        body = client.get(f"{API}/modules/spending/views").json()
+        assert [(v["id"], v["kept"], v["block"]["kind"]) for v in body["views"]] == [
+            ("week", False, "stats"),
+            ("spending_pie", True, "chart"),
+        ]
+
+
+def test_a_kept_view_is_taken_away_through_main():
+    with _client() as (client, gw, bus):
+        deleted = _main(client, bus, KEPT)
+        r = client.delete(f"{API}/views/spending/spending_pie")
+        assert (r.status_code, r.json()) == (200, {"module": "spending", "id": "spending_pie"})
+        assert deleted == [("spending", "spending_pie")]
+        assert client.delete(f"{API}/views/spending/nothing").status_code == 404
+        assert client.delete(f"{API}/views/spending/Not-An-Id").status_code == 400
+    with _client() as (client, gw, bus):  # Main is not on the bus
+        assert client.get(f"{API}/views").status_code == 504
+        assert client.delete(f"{API}/views/spending/spending_pie").status_code == 504
+
+
 def test_the_token_gate_covers_every_api_route_and_the_socket_but_not_healthz():
     with _client(_settings(WEB_TOKEN="s3cret")) as (client, gw, bus):
         for method, path in (

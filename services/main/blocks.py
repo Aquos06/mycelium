@@ -13,8 +13,11 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from mycelium_sdk import RequestSpec
 from mycelium_sdk.blocks import Block, BlockSpec, ChartType, FieldArg, Formatter, Kind
 from mycelium_sdk.views import Range, View
+
+from .views import ViewOffer
 
 MAX_BLOCKS = 4  # under one reply
 
@@ -62,8 +65,9 @@ class ShowArgs(BaseModel):
     chart: ChartType = Field(
         default=ChartType.BAR,
         description=(
-            "chart only: bar for amounts by name · line or area for over time · share for how one total splits "
-            "into its parts · stacked for two to four numbers per name in one bar (what each total is made of)"
+            "chart only: bar for amounts by name · line or area for over time · share or pie for how one total "
+            "splits into its parts (pie when a pie or a donut is asked for) · stacked for two to four numbers per "
+            "name in one bar (what each total is made of)"
         ),
     )
     goal: float | None = Field(default=None, description="meter only: the goal when the data has none (2000 for 2 l)")
@@ -82,10 +86,13 @@ class ShowArgs(BaseModel):
 
 class TurnData(BaseModel):
     """What this turn has gathered for `show`: each module reply by `module.action` (the latest), the blocks shown
-    so far, the views of the running modules, and how values are written. And the module `open_module` opens."""
+    so far, the views of the running modules (their own, and the ones Hansen kept), and how values are written.
+    And the module `open_module` opens, and the view `offer_view` offers to keep."""
 
     replies: dict[str, dict[str, Any]] = Field(default_factory=dict)
     blocks: list[Block] = Field(default_factory=list)
     views: dict[str, dict[str, View]] = Field(default_factory=dict)  # module -> its views that can be shown
+    specs: dict[str, RequestSpec] = Field(default_factory=dict)  # `module.action` -> what describes that request
+    offer: ViewOffer | None = None  # what `offer_view` drew to keep: its card ends the turn
     formatter: Formatter = Field(default_factory=Formatter)
     open: str = ""  # the module whose page `open_module` opens beside the chat with the reply

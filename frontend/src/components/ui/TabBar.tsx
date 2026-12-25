@@ -1,6 +1,6 @@
 "use client";
 
-// Below md: the five places, as a bar at the bottom of the phone.
+// Below md: the six places, as a bar at the bottom of the phone.
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -24,7 +24,7 @@ export function TabBar() {
             key={t.id}
             href={href}
             aria-current={on ? "page" : undefined}
-            className={cn("flex h-11 flex-col items-center justify-center gap-0.5 rounded-row px-2 text-[11px] text-ink3 no-underline active:scale-95", on && "font-medium text-ink")}
+            className={cn("flex h-11 flex-col items-center justify-center gap-0.5 rounded-row px-1.5 text-[11px] text-ink3 no-underline active:scale-95", on && "font-medium text-ink")}
           >
             <Icon className="size-[18px]" strokeWidth={on ? 2 : 1.7} />
             {t.label}
