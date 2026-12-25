@@ -11,8 +11,10 @@ from fastapi import FastAPI
 
 from mycelium_sdk import NatsBus
 from mycelium_sdk.keys import KeyFile
+from mycelium_sdk.uploads import Uploads
 
 from .api.server import create_app
+from .convert import office_text
 from .service import WebGateway
 from .settings import WebSettings
 
@@ -29,6 +31,7 @@ def app() -> FastAPI:
         currency=s.currency.upper(),
         tz=s.tz,
         keys=KeyFile(s.keys_file) if s.keys_file else None,
+        uploads=Uploads(s.uploads_dir, convert=office_text) if s.uploads_dir else None,
     )
     return create_app(gateway, s)
 

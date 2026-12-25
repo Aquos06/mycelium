@@ -234,12 +234,13 @@ def test_the_runner_as_the_sealed_container_runs_it(tmp_path):
     report = read_report(p.stdout)
     assert report is not None and report.started and [c.ok for c in report.calls] == [True, False, True]
 
-    (d / "app" / "main.py").write_text("import pandas\n")  # an import that fails is a module that does not start
+    # an import that fails is a module that does not start (a name nothing installs: pandas is in the dev venv now)
+    (d / "app" / "main.py").write_text("import a_package_nobody_installed\n")
     p = subprocess.run(
         [sys.executable, "-m", "mycelium_sdk.trial"], cwd=d, env=env, capture_output=True, text=True, timeout=60
     )
     report = read_report(p.stdout)
-    assert report is not None and not report.started and "pandas" in report.error
+    assert report is not None and not report.started and "a_package_nobody_installed" in report.error
 
 
 def test_the_report_survives_long_requests_and_a_line_separator_in_one(tmp_path):

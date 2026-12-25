@@ -1062,6 +1062,25 @@ Rules:
   settings page (`PUT /api/v1/keys/{env}`; the web gateway writes the file on a volume the two share and tells
   the gateway to read it again with an empty `rpc.llm.keys.reload`). A key from the page wins over `.env`. No key
   is ever on the bus or in a reply, and no module and no generated code ever sees one.
+- A file attached to a chat message reaches the model the same way a key does: never on the bus (one NATS
+  message is 1 MB). The web gateway keeps what the browser uploads (`POST /api/v1/chat/uploads`, the body is the
+  file) on a volume it shares with the gateway, read-only there, and `sense.chat` carries only what the file is
+  (`attachments`: id, name, kind, size). Main puts each id in the planner's message as a `FileBlock` and keeps
+  what was attached on the thread's turn, so a follow-up can still be about it: every file of the latest message
+  is shown again with the next one (and with an answer to a question Main asked back), and the text and office
+  files of the latest message that had any stay for as long as they are the latest; older files are only named.
+  The gateway reads the file just before the vendor call: a picture as an image, a PDF as a document (Claude; an
+  OpenAI-shaped vendor is told one was attached), a text file as its words; a file that is gone becomes a line
+  saying so. An Excel, Word or PowerPoint file (10 MB) is read into markdown once, when it is uploaded, by
+  docling's office backends (`services/web/convert.py`: a table per sheet under the sheet's name, a hidden sheet
+  marked as one, no PDF pipeline and no models), in a process of its own with a time and a memory limit
+  (`office_child.py`), kept beside the file, and cut to 256 KB with a line saying it goes on; one that cannot be
+  opened, or is too much to read, is refused then. What a file is is read from its bytes: a picture (PNG, JPEG,
+  GIF, WebP), a PDF (10 MB), one of the three office formats, or text (256 KB; UTF-8, or UTF-16, Big5 or
+  Windows-1252 read into it), four to a message (`mycelium_sdk/uploads.py`). The limits are the vendor's, counted
+  as the file is sent (base64, a third larger): 3.75 MB a picture, which the app makes a larger photo fit before
+  uploading, and 20 MB of pictures and PDFs a message. A file taken off a message before it is sent is deleted
+  (`DELETE /api/v1/chat/uploads/{id}`); files of sent messages are kept, and nothing sweeps old ones yet.
 - `providers.yaml` is the seed. Settings changes two things per slot over `rpc.llm.config.set`: which
   provider is active, and which model a provider serves, picked from the vendor's own list
   (`rpc.llm.models`: Anthropic's Models API, `GET /models` on every OpenAI-shaped server). The choice is

@@ -6,6 +6,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useBus, type StreamText } from "@/lib/bus";
 import { fromEvents, here, merge, pendingTurn, stored, threads, type ChatItem } from "@/lib/chat";
+import type { Attachment } from "@/lib/schemas";
 import { useMounted, useNow, useStored } from "@/lib/hooks";
 import { useFeedback, useSendChat } from "@/lib/queries";
 
@@ -19,7 +20,7 @@ export interface Conversation {
   /** The reply being written for that message, once the first piece has arrived. */
   live: StreamText | undefined;
   votes: Record<string, number>;
-  say: (text: string) => Promise<void>;
+  say: (text: string, attachments?: Attachment[]) => Promise<void>;
   vote: (id: string, value: number) => void;
   answer: (ref: string, choice: string) => void;
 }
@@ -48,11 +49,12 @@ export function useConversation(thread: string): Conversation {
   const pendingId = now === null ? null : pendingTurn(items, now);
   const live = pendingId ? streams[pendingId] : undefined;
 
-  const say = async (text: string) => {
-    const r = await send.mutateAsync({ text, thread });
+  const say = async (text: string, attachments: Attachment[] = []) => {
+    const r = await send.mutateAsync({ text, thread, attachments });
     here.sent(r.id); // a reply to it may open a module's page (lib/chat: opening)
-    threads.touch(thread, text);
-    setPending((p) => [...p, { kind: "user", id: r.id, ts: new Date().toISOString(), text, pending: true }]);
+    threads.touch(thread, text || attachments.map((a) => a.name).join(", "));
+    const files = attachments.length ? { attachments } : {};
+    setPending((p) => [...p, { kind: "user", id: r.id, ts: new Date().toISOString(), text, pending: true, ...files }]);
   };
 
   const vote = (id: string, value: number) => {

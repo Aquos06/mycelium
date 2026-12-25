@@ -6,12 +6,26 @@ from typing import Literal
 
 from pydantic import Field, model_validator
 
+from mycelium_sdk.uploads import ID_RE, PER_MESSAGE
+
 from ..schemas import WebSchema
 
 
 class ChatIn(WebSchema):
     thread: str = Field(default="web", min_length=1, max_length=120)
-    text: str = Field(min_length=1, max_length=8000)
+    text: str = Field(default="", max_length=8000)
+    # ids of files uploaded first (POST /chat/uploads): the message carries what they are, never their bytes
+    attachments: list[str] = Field(default_factory=list, max_length=PER_MESSAGE)
+
+    @model_validator(mode="after")
+    def _something_said(self) -> ChatIn:
+        if not self.text.strip() and not self.attachments:
+            raise ValueError("a message or a file is needed")
+        if any(not ID_RE.match(a) for a in self.attachments):
+            raise ValueError("attachments are the ids POST /chat/uploads returned")
+        if len(set(self.attachments)) != len(self.attachments):
+            raise ValueError("the same file is attached twice")
+        return self
 
 
 class FeedbackIn(WebSchema):

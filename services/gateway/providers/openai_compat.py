@@ -5,6 +5,8 @@ Converts the Anthropic-shaped request to the OpenAI shape and the response back:
     system                      -> a leading {"role": "system"} message
     assistant tool_use blocks   -> message.tool_calls [{type: function, function: {name, arguments: json}}]
     user tool_result blocks     -> {"role": "tool", "tool_call_id", "content"}
+    a user's picture            -> one user message of parts: {"type": "image_url"} beside its {"type": "text"}
+    a user's PDF                -> a line saying one was attached: these vendors do not read a PDF in a message
     tools[].input_schema        -> tools[].function.parameters
     finish_reason               -> stop_reason (stop/tool_calls/length -> end_turn/tool_use/max_tokens)
 
@@ -51,8 +53,15 @@ def to_openai_messages(system: str, messages: list[dict[str, Any]]) -> list[dict
                 msg["tool_calls"] = calls
             out.append(msg)
         else:
+            # What a user said is one user message, however many blocks it came in (a file's words and the question
+            # about it, Main's note after his message): two user messages in a row is what a strict chat template
+            # refuses. With a picture in it the message is a list of parts, otherwise one string.
+            seen = any(b.get("type") in ("image", "document") for b in content)
+            parts: list[dict[str, Any]] = []
             for b in content:
-                if b.get("type") == "tool_result":
+                if b.get("type") in ("text", "image", "document"):
+                    parts.append(_part(b))
+                elif b.get("type") == "tool_result":
                     c = b.get("content")
                     out.append(
                         {
@@ -61,9 +70,22 @@ def to_openai_messages(system: str, messages: list[dict[str, Any]]) -> list[dict
                             "content": c if isinstance(c, str) else json.dumps(c, default=str),
                         }
                     )
-                elif b.get("type") == "text":
-                    out.append({"role": "user", "content": b.get("text", "")})
+            if parts and not seen:
+                out.append({"role": "user", "content": "\n\n".join(p["text"] for p in parts)})
+            elif parts:
+                out.append({"role": "user", "content": parts})
     return out
+
+
+def _part(block: dict[str, Any]) -> dict[str, Any]:
+    """One block of a user's message that has a file in it, as a chat-completions content part."""
+    if block.get("type") == "image":
+        src = block.get("source") or {}
+        return {"type": "image_url", "image_url": {"url": f"data:{src.get('media_type')};base64,{src.get('data')}"}}
+    if block.get("type") == "document":
+        name = block.get("title") or "a PDF"
+        return {"type": "text", "text": f"(A PDF was attached, {name}. This model cannot read a PDF: say so.)"}
+    return {"type": "text", "text": block.get("text", "")}
 
 
 def to_openai_tools(tools: list[dict[str, Any]]) -> list[dict[str, Any]]:

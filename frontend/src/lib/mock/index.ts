@@ -12,6 +12,7 @@
 import { ApiError, getToken, mockLockedRequested, unauthorized } from "@/lib/api/client";
 import { mockMemory } from "./memory";
 import type {
+  Attachment,
   BusEvent,
   CoderList,
   ConfigReply,
@@ -372,10 +373,40 @@ export function mockModuleViews(name: string, range: ViewRange | null = null): M
 }
 
 /** A turn: what you said lands now, the reply is written in pieces, then the plan and the reply land whole. */
-export function mockSendChat(text: string, thread: string): Sent {
+// Files attached in mock mode: kept in memory for the page's life, so the thread can show them again.
+const mockUploads = new Map<string, Blob>();
+
+/** What the gateway's upload route answers: what the file is, by its type here (the gateway reads its bytes). */
+export function mockUpload(file: File): Attachment {
+  const office = file.type.includes("officedocument");
+  const kind = file.type.startsWith("image/") ? "image" : file.type === "application/pdf" ? "pdf" : office ? "office" : "text";
+  if (kind === "text" && file.type && !/^text\/|json|xml|csv|yaml|markdown/.test(file.type))
+    throw new ApiError(422, "only a picture (PNG, JPEG, GIF, WebP), a PDF, an Excel, Word or PowerPoint file, or a text file can be attached");
+  const a: Attachment = {
+    id: (++ids).toString(16).padStart(32, "0"),
+    name: file.name || "file",
+    kind,
+    media_type: kind === "text" ? "text/plain" : file.type,
+    size: file.size || 1,
+  };
+  mockUploads.set(a.id, file);
+  return a;
+}
+
+export function mockForgetUpload(id: string): void {
+  mockUploads.delete(id);
+}
+
+export function mockUploaded(id: string): Blob {
+  const file = mockUploads.get(id);
+  if (!file) throw new ApiError(404, "that file is not here any more");
+  return file;
+}
+
+export function mockSendChat(text: string, thread: string, attachments: Attachment[] = []): Sent {
   const said = env("web");
   const cause = String(said.id);
-  mockBus.publish("sense.chat", { ...said, channel: "web", thread, text });
+  mockBus.publish("sense.chat", { ...said, channel: "web", thread, text, ...(attachments.length ? { attachments } : {}) });
   if (/\btrack\b/i.test(text)) {
     mockPropose(text, thread, cause);
     return { ok: true, id: cause, thread };
@@ -393,7 +424,9 @@ export function mockSendChat(text: string, thread: string): Sent {
         ? "500 ml to go today; Nov 5 was your low day."
         : asksForModules
           ? "Right now:\n- **hello** is running and counting messages\n- **budget** is still building\n- **garden** is paused"
-          : `Noted: “${text.slice(0, 80)}”. I remember it for you.`;
+          : attachments.length
+            ? `I can see ${attachments.map((a) => a.name).join(" and ")}.`
+            : `Noted: “${text.slice(0, 80)}”. I remember it for you.`;
   const request = id();
   const words = answer.split(" ");
   const pieces = [0, 1, 2, 3].map((i) => words.slice(Math.ceil((words.length * i) / 4), Math.ceil((words.length * (i + 1)) / 4)).join(" "));

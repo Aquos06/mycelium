@@ -46,6 +46,12 @@ class WebSettings(ServiceSettings):
         description="where a model key typed on the settings page is written (the model gateway's GATEWAY_KEYS, "
         "on a volume the two share); unset: keys are set in .env only",
     )
+    uploads_dir: Path | None = Field(
+        default=None,
+        validation_alias="WEB_UPLOADS_DIR",
+        description="where a file attached to a chat message is kept (the model gateway's GATEWAY_UPLOADS, on a "
+        "volume the two share); unset: nothing can be attached",
+    )
     # NoDecode: pydantic-settings would otherwise JSON-decode the env value (and refuse "a,b"); the validator splits it
     cors_origins: Annotated[list[str], NoDecode] = Field(
         default=DEV_ORIGINS,
@@ -58,7 +64,7 @@ class WebSettings(ServiceSettings):
     def _tz(cls, v: str) -> str:
         return timezone(v)
 
-    @field_validator("token", "keys_file", mode="before")
+    @field_validator("token", "keys_file", "uploads_dir", mode="before")
     @classmethod
     def _empty_means_open(cls, v: Any) -> Any:
         return None if isinstance(v, str) and not v.strip() else v

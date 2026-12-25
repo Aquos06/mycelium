@@ -1,6 +1,6 @@
 """Main on the bus.
 
-    sense.chat      {id, channel, thread, text}            -> recall, plan, reply on out.say (or out.ask), with
+    sense.chat      {id, channel, thread, text, attachments?} -> recall, plan, reply on out.say (or out.ask), with
                                                               the blocks `show` made from a module's data
     sense.feedback  {ref, answer} | {ref, vote}            -> an answer continues the thread; a vote is traced
     brain.observe                                          -> a module's notice or alert wakes Main (wake.py): told
@@ -53,6 +53,7 @@ from mycelium_sdk import (
     CompletionReply,
     CompletionRequest,
     Envelope,
+    FileBlock,
     Manifest,
     Message,
     NoAnswer,
@@ -83,6 +84,7 @@ from mycelium_sdk.build import (
     StartReply,
 )
 from mycelium_sdk.clock import next_daily, sleep_until
+from mycelium_sdk.uploads import PER_MESSAGE, Attachment
 from mycelium_sdk.views import View, is_write, views_of
 
 from .blocks import TurnData
@@ -348,13 +350,14 @@ class MainService:
     async def on_chat(self, msg: Message) -> None:
         data = msg.data
         text = str(data.get("text") or "").strip()
-        if not text:
+        files = _attached(data)
+        if not text and not files:
             return
         channel = str(data.get("channel") or data.get("source") or "unknown")
         thread_id = str(data.get("thread") or data.get("chat_id") or "default")
         await self._at_home(channel, thread_id)
         async with self._lock(channel, thread_id):
-            await self._turn(data, text, channel, thread_id)
+            await self._turn(data, text or NO_WORDS, channel, thread_id, files)
 
     async def on_feedback(self, msg: Message) -> None:
         data = msg.data
@@ -570,7 +573,7 @@ class MainService:
         turn, ctx = self._turn_tools(listed, channel, thread_id, self.clock(), None, read_only=True)
         modules = [_reads_only(m) for m in listed or []]
         prompt = checkin_prompt(today, self.tz, slot, channel, pack, modules, recall_error, reminders)
-        earlier = thread.messages(self.zone, calls=False) if thread else []
+        earlier = thread.messages(self.zone, calls=False, files=False) if thread else []
         messages = [*earlier, ChatMessage(role=Role.USER, content=prompt.user)]
         tool_log: list[ToolOutcome] = []
         llm_calls: list[LlmCall] = []
@@ -1172,8 +1175,15 @@ class MainService:
 
     # ---- one turn ------------------------------------------------------------------------
 
-    async def _turn(self, data: dict[str, Any], text: str, channel: str, thread_id: str) -> None:
+    async def _turn(
+        self, data: dict[str, Any], text: str, channel: str, thread_id: str, files: list[Attachment] | None = None
+    ) -> None:
+        """One message of Hansen's, answered. `files` are what he attached to it: the planner is shown them in this
+        turn (the gateway reads each by its id), and the thread keeps what they were, so the next message can
+        still be about them (Thread.messages says for how long: a picture is not sent again for ever)."""
         cause = data.get("id")
+        files = files or []
+        attached = f"\n[attached: {', '.join(f'{f.name} ({f.what})' for f in files)}]" if files else ""
         t0 = time.monotonic()
 
         thread = await self.store.load(channel, thread_id)
@@ -1194,7 +1204,7 @@ class MainService:
             self.today(),
             self.tz,
             channel,
-            text,
+            text + attached,
             pack,
             modules,
             recall_error,
@@ -1204,7 +1214,10 @@ class MainService:
             reminders=reminders,
         )
         gone = _gone_since(thread, offered, modules, channel, thread_id) if modules else ""
-        messages = [*thread.messages(self.zone), ChatMessage(role=Role.USER, content=gone + prompt.user)]
+        said: str | list[FileBlock | TextBlock] = gone + prompt.user
+        if files:  # the files first, then the words about them
+            said = [*(FileBlock(id=f.id, name=f.name) for f in files), TextBlock(text=gone + prompt.user)]
+        messages = [*thread.messages(self.zone), ChatMessage(role=Role.USER, content=said)]
 
         tool_log: list[ToolOutcome] = []
         llm_calls: list[LlmCall] = []
@@ -1338,7 +1351,7 @@ class MainService:
 
         await self.store.append(
             thread,
-            Turn(role=Role.USER, text=text, ts=str(data.get("ts") or out.ts), id=cause),
+            Turn(role=Role.USER, text=text + attached, ts=str(data.get("ts") or out.ts), id=cause, files=files),
             Turn(role=Role.ASSISTANT, text=saved, ts=out.ts, id=out.id, calls=_kept(tool_log)),
         )
         await self.bus.publish(
@@ -1566,6 +1579,22 @@ def _unbacked_reminder(text: str, tools: list[ToolOutcome]) -> str:
     if not REMINDER_CLAIM.search(said) or any(o.name == "remind" and o.ok for o in tools):
         return ""
     return REMIND_RECHECK
+
+
+NO_WORDS = "(no words, only what is attached)"  # a message that is a file alone
+
+
+def _attached(data: dict[str, Any]) -> list[Attachment]:
+    """The files a sense.chat names, as the web gateway described them; one that does not read as a file is left
+    out, and so is anything past what one message may carry."""
+    out: list[Attachment] = []
+    raw = data.get("attachments")
+    for item in raw if isinstance(raw, list) else []:
+        try:
+            out.append(Attachment.model_validate(item))
+        except ValidationError:
+            log.warning("sense.chat %s: an attachment that does not read as one, left out", data.get("id"))
+    return out[:PER_MESSAGE]
 
 
 def _noted(messages: list[ChatMessage], note: str) -> list[ChatMessage]:

@@ -136,6 +136,47 @@ export interface FetchOptions<T> {
   mockDelay?: number;
 }
 
+function bearer(): Record<string, string> {
+  const t = getToken();
+  return t ? { Authorization: `Bearer ${t}` } : {};
+}
+
+/** A refused call as an ApiError, in the gateway's own words when it gave any. */
+async function refused(res: Response): Promise<never> {
+  let error = `API ${res.status}: ${res.statusText}`;
+  try {
+    const j = (await res.json()) as { error?: unknown };
+    if (typeof j.error === "string") error = j.error;
+  } catch {
+    /* a non-JSON refusal: keep the status line */
+  }
+  if (res.status === 401) unauthorized();
+  throw new ApiError(res.status, error);
+}
+
+/** A file as the request's body, as it is (no form): what the gateway's upload route reads. */
+export async function apiUpload<T>(path: string, file: Blob, opts: Pick<FetchOptions<T>, "parse" | "mock">): Promise<T> {
+  if (MOCK && opts.mock) return delay(await opts.mock(), 120);
+  const res = await fetch(`${API_BASE}${path}`, {
+    method: "POST",
+    headers: { ...bearer(), "Content-Type": "application/octet-stream" },
+    cache: "no-store",
+    body: file,
+  });
+  if (!res.ok) return refused(res);
+  const body: unknown = await res.json();
+  return opts.parse ? parsed(opts.parse.schema, body, opts.parse.what) : (body as T);
+}
+
+/** Bytes the gateway keeps, with the token: an <img src> cannot send one, so a picture is fetched and shown
+ *  from an object URL. */
+export async function apiBlob(path: string, opts: { mock?: () => Promise<Blob> | Blob } = {}): Promise<Blob> {
+  if (MOCK && opts.mock) return opts.mock();
+  const res = await fetch(`${API_BASE}${path}`, { headers: bearer() });
+  if (!res.ok) return refused(res);
+  return res.blob();
+}
+
 export async function apiFetch<T>(path: string, opts: FetchOptions<T> = {}): Promise<T> {
   if (MOCK && opts.mock) return delay(await opts.mock(), opts.mockDelay ?? 120);
 
@@ -163,6 +204,7 @@ export async function apiFetch<T>(path: string, opts: FetchOptions<T> = {}): Pro
     throw new ApiError(res.status, error);
   }
 
+  if (res.status === 204) return undefined as T; // done, with nothing to say (a DELETE)
   const body: unknown = await res.json();
   return opts.parse ? parsed(opts.parse.schema, body, opts.parse.what) : (body as T);
 }

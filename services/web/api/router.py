@@ -3,6 +3,9 @@ so this file is the one place the whole URL surface can be read:
 
     POST /api/v1/chat              say something to Main
     POST /api/v1/chat/feedback     answer an out.ask, vote on an out.say
+    POST /api/v1/chat/uploads      keep a file to attach to a message (the body is the file; never the bus)
+    GET  /api/v1/chat/uploads/{id} that file again, for the thread to show
+    DELETE /api/v1/chat/uploads/{id} forget one taken off a message before it was sent
     GET  /api/v1/events            the recent bus events
     PUT  /api/v1/keys/{env}        set a model key from the settings page (written to the keys file, never the bus)
     DELETE /api/v1/keys/{env}      forget it

@@ -69,7 +69,7 @@ def test_post_chat_publishes_sense_chat_and_answers_the_envelope_id():
 def test_post_chat_refuses_an_empty_text_and_an_unknown_field_with_the_error_envelope():
     with _client() as (client, gw, bus):
         r = client.post(f"{API}/chat", json={"text": ""})
-        assert r.status_code == 422 and r.json()["ok"] is False and r.json()["error"].startswith("text:")
+        assert r.status_code == 422 and r.json()["ok"] is False and "a message or a file" in r.json()["error"]
         r = client.post(f"{API}/chat", json={"text": "hi", "channel": "telegram"})
         assert r.status_code == 422 and "channel" in r.json()["error"]
         assert bus.events("sense.chat") == []

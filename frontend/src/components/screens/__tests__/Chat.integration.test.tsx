@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -139,6 +139,84 @@ describe("Chat", () => {
     expect(await screen.findByText("coffee 85")).toBeInTheDocument();
     await waitFor(() => expect(mockBus.all().filter((e) => e.subject === "sense.chat")).toHaveLength(before + 1));
     await waitFor(() => expect(JSON.parse(window.localStorage.getItem("mycelium.threads") ?? "[]")[0]?.title).toBe("coffee 85"));
+  });
+
+  it("a picked file is attached, shown while it uploads, and sent with the message", async () => {
+    URL.createObjectURL = vi.fn(() => "blob:preview");
+    URL.revokeObjectURL = vi.fn();
+    renderScreen(<Chat thread="web" />, []);
+    const before = mockBus.all().filter((e) => e.subject === "sense.chat").length;
+    const receipt = new File(["png"], "receipt.png", { type: "image/png" });
+    await userEvent.upload(screen.getByLabelText("Choose files"), receipt);
+    const row = screen.getByLabelText("Attached files");
+    expect(within(row).getByText("receipt.png")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled(); // not before the gateway has the file
+    await waitFor(() => expect(screen.getByRole("button", { name: "Send" })).toBeEnabled()); // a file alone is a message
+    await userEvent.type(screen.getByRole("textbox", { name: "Message" }), "what did i buy?{Enter}");
+    await waitFor(() => {
+      const [sent] = mockBus.all().filter((e) => e.subject === "sense.chat").slice(before);
+      expect(sent.data.text).toBe("what did i buy?");
+      expect(sent.data.attachments).toMatchObject([{ name: "receipt.png", kind: "image", media_type: "image/png" }]);
+    });
+    await waitFor(() => expect(screen.queryByLabelText("Attached files")).not.toBeInTheDocument()); // the row empties
+    await waitFor(() => expect(document.querySelector("[data-kind=user] [data-file='receipt.png']")).not.toBeNull());
+    expect(within(document.querySelector("[data-kind=user]") as HTMLElement).getByText("what did i buy?")).toBeInTheDocument();
+  });
+
+  it("pasting a screenshot attaches it; pasting cells copied in Excel, which bring a picture of themselves, pastes the text", async () => {
+    URL.createObjectURL = vi.fn(() => "blob:preview");
+    URL.revokeObjectURL = vi.fn();
+    renderScreen(<Chat thread="web" />, []);
+    const box = screen.getByRole("textbox", { name: "Message" });
+    const shot = new File(["png"], "image.png", { type: "image/png" });
+    const paste = (text: string) =>
+      fireEvent.paste(box, { clipboardData: { files: [shot], getData: (type: string) => (type === "text/plain" ? text : "") } });
+    expect(paste("coffee\t85")).toBe(true); // not prevented: the browser pastes the text
+    expect(screen.queryByLabelText("Attached files")).not.toBeInTheDocument();
+    expect(paste("")).toBe(false);
+    expect(await within(await screen.findByLabelText("Attached files")).findByText("image.png")).toBeInTheDocument();
+  });
+
+  it("a file taken off the row before sending is forgotten by the gateway", async () => {
+    URL.createObjectURL = vi.fn(() => "blob:preview");
+    URL.revokeObjectURL = vi.fn();
+    const { mockUpload, mockUploaded } = await import("@/lib/mock");
+    renderScreen(<Chat thread="web" />, []);
+    await userEvent.upload(screen.getByLabelText("Choose files"), new File(["png"], "oops.png", { type: "image/png" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Send" })).toBeEnabled());
+    const kept = mockUpload(new File(["x"], "probe.txt", { type: "text/plain" })); // ids count up: ours is the one before
+    const mine = (parseInt(kept.id, 16) - 1).toString(16).padStart(32, "0");
+    expect(() => mockUploaded(mine)).not.toThrow();
+    await userEvent.click(screen.getByRole("button", { name: "Remove oops.png" }));
+    await waitFor(() => expect(() => mockUploaded(mine)).toThrow(/not here any more/));
+  });
+
+  it("a file the gateway refuses stays with its reason and holds the message until it is removed", async () => {
+    renderScreen(<Chat thread="web" />, []);
+    const before = mockBus.all().filter((e) => e.subject === "sense.chat").length;
+    await userEvent.upload(screen.getByLabelText("Choose files"), new File(["MZ"], "setup.exe", { type: "application/x-msdownload" }), {
+      applyAccept: false,
+    });
+    expect(await screen.findByText(/only a picture/)).toBeInTheDocument();
+    await userEvent.type(screen.getByRole("textbox", { name: "Message" }), "look{Enter}");
+    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+    expect(mockBus.all().filter((e) => e.subject === "sense.chat")).toHaveLength(before);
+    await userEvent.click(screen.getByRole("button", { name: "Remove setup.exe" }));
+    await userEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(mockBus.all().filter((e) => e.subject === "sense.chat")).toHaveLength(before + 1));
+  });
+
+  it("shows the files of a message the bus holds: a text file by name and size, with or without words", () => {
+    const list = { id: "a".repeat(32), name: "list.txt", kind: "text", media_type: "text/plain", size: 2048 };
+    const book = { id: "b".repeat(32), name: "expenses.xlsx", kind: "office", media_type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", size: 5120 };
+    renderScreen(<Chat thread="web" />, [
+      event("sense.chat", { ...envelope("u1"), channel: "web", thread: "web", text: "", attachments: [list, book] }),
+    ]);
+    const bubble = document.querySelector("[data-kind=user]") as HTMLElement;
+    expect(within(bubble).getByText("list.txt")).toBeInTheDocument();
+    expect(within(bubble).getByText("2 KB")).toBeInTheDocument();
+    expect(within(bubble).getByText("expenses.xlsx")).toBeInTheDocument();
+    expect(within(bubble).getByText("Excel · 5 KB")).toBeInTheDocument();
   });
 
   it("shows a build Main follows as one card: the rounds, the step it is on, the steps to come", () => {

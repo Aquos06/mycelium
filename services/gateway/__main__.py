@@ -13,6 +13,7 @@ import signal
 
 from mycelium_sdk import NatsBus, NatsKV
 from mycelium_sdk.keys import KeyFile
+from mycelium_sdk.uploads import Uploads
 
 from .schemas import GatewayConfig, KeyState
 from .service import GatewayService
@@ -28,7 +29,7 @@ async def main() -> None:
     bus = NatsBus(s.nats_url, name="gateway")
     await bus.connect()
     kv = await NatsKV(bus.nc, "gateway").open()
-    service = GatewayService(bus, config, kv, keys=KeyFile(s.keys))
+    service = GatewayService(bus, config, kv, keys=KeyFile(s.keys), uploads=Uploads(s.uploads))
     await service.start()
     for slot_name, slot in config.slots.items():
         providers = {n: f"{p.kind}/{p.model} key={p.key_state(service.env)}" for n, p in slot.providers.items()}
