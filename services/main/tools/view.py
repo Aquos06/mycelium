@@ -120,50 +120,43 @@ class OfferViewArgs(BaseModel):
         )
 
 
-async def offer_view(args: OfferViewArgs, ctx: ToolContext) -> dict[str, Any]:
+def new_view(name: str, module: str, sent: dict[str, Any], ctx: ToolContext) -> tuple[str, str]:
+    """The id a new view of `module` called `name` would have, or why there can be none now: a view is offered
+    already, the module is not running, the name is taken or names nothing, a day is written out in what it sends."""
     turn = ctx.turn
     if turn.offer is not None:
-        return {"ok": False, "error": "one view is offered already in this reply: its card comes first"}
+        return "", "one view is offered already in this reply: its card comes first"
     if ctx.modules is None:
-        return {"ok": False, "error": "the supervisor did not say which modules are running: tell Hansen, try later"}
-    if args.module not in ctx.modules:
-        running = ", ".join(sorted(ctx.modules)) or "none"
-        return {"ok": False, "error": f"no module {args.module!r} is running (running: {running})"}
-    vid = view_id(args.name)
+        return "", "the supervisor did not say which modules are running: tell Hansen, try later"
+    if module not in ctx.modules:
+        return "", f"no module {module!r} is running (running: {', '.join(sorted(ctx.modules)) or 'none'})"
+    vid = view_id(name)
     if not vid:
-        return {"ok": False, "error": f"{args.name!r} has no letters to name a view by: give it a name in words"}
-    if vid in (turn.views.get(args.module) or {}):
-        return {
-            "ok": False,
-            "error": (
-                f"{args.module} has a view {vid} already: `show` it by name ({args.module}.{vid}), or give this "
-                "one another name"
-            ),
-        }
-    if fixed := [f"{k}: {v}" for k, v in args.args.items() if isinstance(v, str) and ISO_DATE.match(v.strip())]:
-        return {
-            "ok": False,
-            "error": (
-                f"a day written out ({', '.join(fixed)}) would show the same days for ever: use a $ word "
-                "($today, $week_start, $month_start, $year_start, $7_days_ago, or $range_start / $range_end)"
-            ),
-        }
-    try:
-        view = args.view()
-    except ValueError as e:
-        return {"ok": False, "error": str(e)}
-    actions = ctx.modules[args.module]
-    specs = {a: s for a in actions if (s := turn.specs.get(f"{args.module}.{a}")) is not None}
-    if why := check(vid, view, actions, specs):
-        return {"ok": False, "error": why}
-    looks = [view]
-    if view.kind == Kind.CHART and not view.compare:
-        looks += [view.model_copy(update={"chart": c}) for c in dict.fromkeys(args.also) if c != view.chart]
-    if len(turn.blocks) + len(looks) > MAX_BLOCKS:
-        return {"ok": False, "error": f"no room under this reply for {len(looks)} more blocks ({MAX_BLOCKS} at most)"}
+        return "", f"{name!r} has no letters to name a view by: give it a name in words"
+    if vid in (turn.views.get(module) or {}):
+        return "", (
+            f"{module} has a view {vid} already: `show` it by name ({module}.{vid}), or give this one another name"
+        )
+    if fixed := [f"{k}: {v}" for k, v in sent.items() if isinstance(v, str) and ISO_DATE.match(v.strip())]:
+        return "", (
+            f"a day written out ({', '.join(fixed)}) would show the same days for ever: use a $ word "
+            "($today, $week_start, $month_start, $year_start, $7_days_ago, or $range_start / $range_end)"
+        )
+    return vid, ""
+
+
+def fits(vid: str, view: View, module: str, ctx: ToolContext) -> str | None:
+    """Why the module cannot show this view, or None: views.check against its requests as the supervisor lists them."""
+    actions = (ctx.modules or {}).get(module) or []
+    specs = {a: s for a in actions if (s := ctx.turn.specs.get(f"{module}.{a}")) is not None}
+    return check(vid, view, actions, specs)
+
+
+def asker(module: str, ctx: ToolContext) -> Any:
+    """`ask(action, args)` of a module for `draw`: its reply, or BlockError saying it did not answer or refused."""
 
     async def ask(action: str, payload: dict[str, Any]) -> dict[str, Any]:
-        source = f"{args.module}.{action}"
+        source = f"{module}.{action}"
         try:
             reply = await ctx.bus.request(f"rpc.mod.{source}", payload, timeout=10.0)
         except Exception as e:
@@ -172,6 +165,26 @@ async def offer_view(args: OfferViewArgs, ctx: ToolContext) -> dict[str, Any]:
             raise BlockError(f"{source}: {reply.get('error') or 'refused'}")
         return reply
 
+    return ask
+
+
+async def offer_view(args: OfferViewArgs, ctx: ToolContext) -> dict[str, Any]:
+    turn = ctx.turn
+    vid, error = new_view(args.name, args.module, args.args, ctx)
+    if error:
+        return {"ok": False, "error": error}
+    try:
+        view = args.view()
+    except ValueError as e:
+        return {"ok": False, "error": str(e)}
+    if why := fits(vid, view, args.module, ctx):
+        return {"ok": False, "error": why}
+    looks = [view]
+    if view.kind == Kind.CHART and not view.compare:
+        looks += [view.model_copy(update={"chart": c}) for c in dict.fromkeys(args.also) if c != view.chart]
+    if len(turn.blocks) + len(looks) > MAX_BLOCKS:
+        return {"ok": False, "error": f"no room under this reply for {len(looks)} more blocks ({MAX_BLOCKS} at most)"}
+    ask = asker(args.module, ctx)
     options, shown = [], []
     for i, look in enumerate(looks):
         try:

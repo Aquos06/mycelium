@@ -129,6 +129,7 @@ from .tools import (
     opened_in,
 )
 from .tools.lookup import SysList
+from .tools.page import MAX_PAGES
 from .tools.quiet import STAY_QUIET
 from .views import OfferStatus, SavedView, ViewStore
 from .wake import (
@@ -413,6 +414,12 @@ class MainService:
         elif await self.saved.get(picked.module, picked.id) is not None:
             reply = (
                 f'A view called "{picked.name}" was saved for {picked.module} meanwhile, so I kept that one as it is.'
+            )
+            offer.status = OfferStatus.DECLINED
+        elif picked.view.html and sum(1 for v in await self.saved.all() if v.view.html) >= MAX_PAGES:
+            reply = (
+                f"{MAX_PAGES} pages are kept already, which is all there is room for. Delete one on the Views page, "
+                "then ask me again."
             )
             offer.status = OfferStatus.DECLINED
         else:

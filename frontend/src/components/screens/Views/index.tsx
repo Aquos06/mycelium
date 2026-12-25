@@ -5,7 +5,7 @@
 // opens in place to the view itself, drawn from what its module answers now, with how to ask for it again and a
 // held button to take it away (its module keeps its data: only this way of seeing it goes).
 
-import { ChartColumn, ChartLine, ChartPie, ChevronDown, Gauge, GitCompareArrows, List, RefreshCw, Sigma, Table2, type LucideIcon } from "lucide-react";
+import { AppWindow, ChartColumn, ChartLine, ChartPie, ChevronDown, Gauge, GitCompareArrows, List, RefreshCw, Sigma, Table2, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { Blocks } from "@/components/ui/blocks";
@@ -33,6 +33,7 @@ const LOOKS: Record<string, { label: string; icon: LucideIcon }> = {
   stats: { label: "Stats", icon: Sigma },
   details: { label: "Details", icon: List },
   meter: { label: "Meter", icon: Gauge },
+  page: { label: "Page, written for it", icon: AppWindow },
 };
 
 const PERIOD: Record<string, [string, string]> = {

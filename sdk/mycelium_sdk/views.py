@@ -40,7 +40,19 @@ from typing import TYPE_CHECKING, Any
 
 from pydantic import Field, field_validator
 
-from .blocks import Block, BlockError, BlockSpec, ChartType, Formatter, Kind, build, compared
+from .blocks import (
+    MAX_HTML,
+    Block,
+    BlockError,
+    BlockSpec,
+    ChartType,
+    Formatter,
+    Kind,
+    build,
+    carried,
+    compared,
+    page,
+)
 
 if TYPE_CHECKING:
     from .manifest import Manifest, RequestSpec
@@ -104,6 +116,14 @@ class View(BlockSpec):
         description=(
             "a bar chart over a range, beside the range before it: this month's amounts by name next to last "
             "month's, each with how far it moved"
+        ),
+    )
+
+    html: str = Field(
+        default="",
+        description=(
+            "only on a view Hansen kept: a document written for what no block can draw. The view is then that "
+            "page, handed the request's reply (blocks.page), and `kind` plays no part"
         ),
     )
 
@@ -184,6 +204,8 @@ def _day(word: str, days: str | None, today: date) -> date:
 def problem(manifest: Manifest, view_id: str, view: View) -> str | None:
     """Why this view cannot be shown, or None: a request the module does not have, one that writes, an argument
     it does not take, one it needs and is not given, a path its reply does not have."""
+    if view.html:  # a document that runs in Hansen's browser is only ever one he asked for and chose to keep
+        return f"view {view_id!r}: a manifest's view is a block (`show`), never a page of its own"
     return check(view_id, view, manifest.requests, manifest.request_specs)
 
 
@@ -200,6 +222,10 @@ def check(view_id: str, view: View, requests: list[str], specs: Mapping[str, Req
             f"view {view_id!r}: `range: {view.range.value}` does nothing without $range_start or $range_end in "
             "`args`: use them, or drop `range`"
         )
+    if carried(view.html) > MAX_HTML:
+        return f"view {view_id!r}: its page is too long ({carried(view.html):,} of {MAX_HTML:,})"
+    if view.html and view.compare:
+        return f"view {view_id!r}: a page is handed one reply; `compare` is for a bar chart"
     if view.compare and not view.ranged:
         return (
             f"view {view_id!r}: `compare` sets a range beside the one before it, so it needs $range_start and "
@@ -263,6 +289,8 @@ async def draw(view: View, module: str, ask: Ask, fmt: Formatter) -> Block:
     if view.ranged and fmt.today is None:
         raise BlockError("a view over a range needs today's date, and there is none")
     args = resolve_args(view.args, fmt.today, view.range) if fmt.today else view.args
+    if view.html:
+        return page(view.html, await ask(view.request, args), view.path, view.title, source)
     if not view.compares or fmt.today is None:
         return build(view, await ask(view.request, args), fmt, source)
     earlier = resolve_args(view.args, fmt.today, view.range, previous=True)

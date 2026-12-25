@@ -122,7 +122,19 @@ export const meterBlockSchema = z.object({
 });
 export type MeterBlock = z.infer<typeof meterBlockSchema>;
 
-export const blockSchema = z.discriminatedUnion("kind", [tableBlockSchema, chartBlockSchema, statsBlockSchema, detailsBlockSchema, meterBlockSchema]);
+/** A page written for a view no block can draw: its document, and the module's data it is handed (lib/page.ts runs
+ *  it in a locked frame). */
+export const pageBlockSchema = z.object({
+  kind: z.literal("page"),
+  title: z.string().default(""),
+  html: z.string().min(1),
+  data: z.unknown().default(null),
+  text: z.string().default(""),
+  module: z.string().default(""), // whose data it is, when Main showed it in a chat
+});
+export type PageBlock = z.infer<typeof pageBlockSchema>;
+
+export const blockSchema = z.discriminatedUnion("kind", [tableBlockSchema, chartBlockSchema, statsBlockSchema, detailsBlockSchema, meterBlockSchema, pageBlockSchema]);
 export type Block = z.infer<typeof blockSchema>;
 
 /** A reply's blocks, each read on its own: one this app cannot read (a kind it does not know yet) is left out,

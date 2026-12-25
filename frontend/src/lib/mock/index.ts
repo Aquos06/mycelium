@@ -11,6 +11,7 @@
 
 import { ApiError, getToken, mockLockedRequested, unauthorized } from "@/lib/api/client";
 import { mockMemory } from "./memory";
+import { MOCK_CALENDAR_HTML, mockCalendarData } from "./page";
 import type {
   Attachment,
   BusEvent,
@@ -237,6 +238,9 @@ const MOCK_COMPARE_BLOCK: Json = {
   module: "hello",
 };
 
+/** hello's messages as a calendar: a page written for it (`offer_page`), handed the days as they are now. */
+const mockPageBlock = (module = ""): Json => ({ kind: "page", title: "Message calendar", html: MOCK_CALENDAR_HTML, data: mockCalendarData(new Date(now())), text: "", module });
+
 type MockKept = KeptViews["views"][number];
 const seedKept = (): MockKept[] => [
   { id: "by_channel", name: "By channel", module: "hello", look: "bar", compare: true, range: "month", created: minutesAgo(60 * 26), title: "By channel · this month vs last month", block: { ...MOCK_COMPARE_BLOCK, module: "" } as MockKept["block"], error: null }, // on a page, a block names no module: it is already there
@@ -275,6 +279,24 @@ function mockOfferView(text: string, thread: string, cause: string) {
       choices: [MOCK_SAVE_IT, "Not now"],
       text: 'Web is a bit over half of your messages.\n\nKeep this as "Messages pie"? Then you can ask for it by name, and it stays under Views.',
       blocks: [MOCK_PIE_BLOCK],
+    });
+  }, STREAM_STEP_MS);
+}
+
+/** "a calendar of my messages": no block draws that, so a page is written for it (services/main/tools/page.py). */
+function mockOfferPage(text: string, thread: string, cause: string) {
+  setTimeout(() => {
+    const card = env("main", cause);
+    mockBus.publish("trace.plan", { ...env("main", cause), channel: "web", thread, input: text, modules: ["hello"], tools: [{ name: "offer_page", ok: true }], rounds: 1, cost_usd: 0.021, error: null, latency_ms: STREAM_STEP_MS });
+    mockOffers.set(String(card.id), { id: "message_calendar", name: "Message calendar", module: "hello", look: "page", compare: false, range: null, created: new Date(now()).toISOString(), title: "Message calendar", block: mockPageBlock() as MockKept["block"], error: null });
+    mockBus.publish("out.ask", {
+      ...card,
+      channel: "web",
+      thread,
+      ref: card.id,
+      choices: [MOCK_SAVE_IT, "Not now"],
+      text: 'Your messages by day, as a calendar.\n\nKeep this as "Message calendar"? Then you can ask for it by name, and it stays under Views.',
+      blocks: [mockPageBlock("hello")],
     });
   }, STREAM_STEP_MS);
 }
@@ -513,6 +535,10 @@ export function mockSendChat(text: string, thread: string, attachments: Attachme
   mockBus.publish("sense.chat", { ...said, channel: "web", thread, text, ...(attachments.length ? { attachments } : {}) });
   if (/\btrack\b/i.test(text)) {
     mockPropose(text, thread, cause);
+    return { ok: true, id: cause, thread };
+  }
+  if (/\b(calendar|heat ?map)\b/i.test(text)) {
+    mockOfferPage(text, thread, cause);
     return { ok: true, id: cause, thread };
   }
   if (/\b(pie|donut)\b/i.test(text)) {

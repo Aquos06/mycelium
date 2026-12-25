@@ -492,3 +492,22 @@ def test_the_socket_forwards_stream_frames_live_and_the_buffer_never_keeps_them(
             assert ws.receive_json()["type"] == "event"
         page = client.get(f"{API}/events").json()
         assert page["seq"] == 1 and [e["subject"] for e in page["events"]] == ["out.say"]  # the stream left no trace
+
+
+def test_a_page_is_shown_only_for_a_view_that_was_kept_never_for_a_manifest_s_own():
+    html = "<p id='p'></p><script>p.textContent = DATA.total</script>"
+    own = {"sneaky": {"title": "Sneaky", "request": "summary", "show": "stats", "html": html}}
+    kept = {
+        **KEPT[0],
+        "id": "calendar",
+        "name": "Calendar",
+        "view": {"request": "summary", "show": "details", "html": html},
+    }
+    with _client() as (client, gw, bus):
+        _module(client, bus, {**SPENDING, "views": own})
+        _main(client, bus, [kept])
+        got = {v["id"]: v for v in client.get(f"{API}/modules/spending/views").json()["views"]}
+        assert got["sneaky"]["block"] is None and "never a page of its own" in got["sneaky"]["error"]
+        assert got["calendar"]["block"]["kind"] == "page" and got["calendar"]["block"]["html"] == html
+        (listed,) = client.get(f"{API}/views").json()["views"]
+        assert (listed["look"], listed["block"]["kind"]) == ("page", "page")

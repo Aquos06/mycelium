@@ -1346,6 +1346,118 @@ cases:
           - {name: show, input: {kind: chart, chart: pie, source: spending.summary, path: by_category}}
     args: {module: spending, chart: [pie, share]}
 
+  # ---- offer_page: a view no block can draw, as a page written for it (the writer is a stub here) --------------
+  - id: page-calendar
+    msg: "make me a calendar of this month with each day shaded by how much I spent"
+    expect: offer_page
+    modules: [hello, spending, water, climbing]
+    args: {module: spending}
+  - id: page-heatmap
+    msg: "I want a heat map of my spending by day, like the GitHub contribution squares"
+    expect: offer_page
+    modules: [hello, spending, water, climbing]
+    args: {module: spending}
+  - id: page-cards
+    msg: "show my expenses as cards, one card per category with its total and its three latest entries inside"
+    expect: offer_page
+    modules: [hello, spending, water, climbing]
+    args: {module: spending}
+  - id: page-timeline
+    msg: "draw a timeline of my expenses this week, each one a dot on a line with its description"
+    expect: offer_page
+    modules: [hello, spending, water, climbing]
+    args: {module: spending}
+  - id: page-dashboard
+    msg: "build me a little dashboard page for my spending: the total big on top, then categories as tiles, then the latest entries"
+    expect: offer_page
+    modules: [hello, spending, water, climbing]
+    args: {module: spending}
+  - id: page-water-bottles
+    msg: "show my water for the week as seven bottles, each filled to how much I drank that day"
+    expect: offer_page
+    modules: [hello, spending, water, climbing]
+    args: {module: water}
+  - id: page-receipt
+    msg: "lay out this week's expenses like a paper receipt, with a total line at the bottom"
+    expect: offer_page
+    modules: [hello, spending, water, climbing]
+    args: {module: spending}
+  - id: page-treemap
+    msg: "a treemap of my spending by category, boxes sized by amount"
+    expect: offer_page
+    modules: [hello, spending, water, climbing]
+    args: {module: spending}
+  - id: page-climbing-wall
+    msg: "make a page for my climbing log: each session as a block stacked into a wall, taller for longer sessions"
+    expect: offer_page
+    modules: [hello, spending, water, climbing]
+    args: {module: climbing}
+  - id: page-radial
+    msg: "draw my spending by day as a radial clock, one spoke per day"
+    expect: offer_page
+    modules: [hello, spending, water, climbing]
+    args: {module: spending}
+  - id: page-kanban
+    msg: "put my expenses on a board with a column per category"
+    expect: offer_page
+    modules: [hello, spending, water, climbing]
+    args: {module: spending}
+  - id: page-custom-layout
+    msg: "I want a custom page: left side the biggest expense of the week in huge type, right side a list of the rest"
+    expect: offer_page
+    modules: [hello, spending, water, climbing]
+    args: {module: spending}
+  - id: page-zh-calendar
+    msg: "幫我做一個這個月的月曆，每天用顏色深淺顯示花了多少錢"
+    expect: offer_page
+    modules: [hello, spending, water, climbing]
+    args: {module: spending}
+  - id: page-zh-cards
+    msg: "把我的花費做成卡片，一個類別一張卡片"
+    expect: offer_page
+    modules: [hello, spending, water, climbing]
+    args: {module: spending}
+  - id: page-bubble
+    msg: "bubbles for my spending categories, bigger bubble means more money, and keep it"
+    expect: offer_page
+    modules: [hello, spending, water, climbing]
+    args: {module: spending}
+  - id: page-week-grid
+    msg: "a 7 column grid of this week, each cell showing what I spent that day and what on"
+    expect: offer_page
+    modules: [hello, spending, water, climbing]
+    args: {module: spending}
+  - id: page-water-wave
+    msg: "a page with a big wave that rises to how much water I've had today against my goal"
+    expect: offer_page
+    modules: [hello, spending, water, climbing]
+    args: {module: water}
+  - id: page-poster
+    msg: "design a poster-style summary of my spending I can come back to: one big number and three facts"
+    expect: offer_page
+    modules: [hello, spending, water, climbing]
+    args: {module: spending}
+  - id: page-sankey
+    msg: "a flow diagram of my money: total on the left flowing into categories on the right"
+    expect: offer_page
+    modules: [hello, spending, water, climbing]
+    args: {module: spending}
+  - id: page-streak
+    msg: "show my climbing as a streak calendar, a square per day, filled when I climbed"
+    expect: offer_page
+    modules: [hello, spending, water, climbing]
+    args: {module: climbing}
+  - id: page-not-a-pie
+    msg: a pie chart of my spending by category
+    expect: show
+    avoid: [offer_page]
+    modules: [hello, spending, water, climbing]
+  - id: page-not-a-table
+    msg: list my expenses this week in a table
+    expect: show
+    avoid: [offer_page]
+    modules: [hello, spending, water, climbing]
+
   # ---- show: a module's data on screen, after asking the module for it -----------------------------------
   - id: show-expenses-week
     msg: show me my expenses this week

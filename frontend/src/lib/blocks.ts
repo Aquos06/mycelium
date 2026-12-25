@@ -104,7 +104,7 @@ export function seriesColor(i: number, count: number): string {
 /** On a page wide enough for two columns, which blocks take the whole row: a table and stats always (they want
  *  the width), and a chart, details or a meter left without a neighbour to share its row with. */
 export function fullRow(kinds: string[]): boolean[] {
-  const wide = (k: string) => k === "table" || k === "stats";
+  const wide = (k: string) => k === "table" || k === "stats" || k === "page";
   const out = kinds.map(wide);
   let run: number[] = [];
   const close = () => {

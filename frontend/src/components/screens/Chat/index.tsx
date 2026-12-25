@@ -13,7 +13,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { here, opening, threads } from "@/lib/chat";
 import { ROUTES } from "@/lib/nav";
 import { PanelContext, type Panel } from "@/lib/panel";
-import type { Attachment } from "@/lib/schemas";
+import type { Attachment, PageBlock } from "@/lib/schemas";
 import { Composer } from "@/components/ui/Composer";
 import { useThreads } from "@/components/ui/Sidebar";
 import { ChatHeader } from "./ChatHeader";
@@ -23,6 +23,7 @@ import { ModulePanel } from "./ModulePanel";
 import { Planning } from "./Planning";
 import { Thinking } from "./Thinking";
 import { Writing } from "./Writing";
+import { PagePanel } from "./PagePanel";
 import { useConversation } from "./useConversation";
 
 const NEAR_END = 80; // px from the end that still counts as reading the end
@@ -34,7 +35,17 @@ export function Chat({ thread }: { thread: string }) {
   const scroller = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const [module, setModule] = useState<string | null>(null);
-  const panel = useMemo<Panel>(() => ({ module, open: setModule, close: () => setModule(null) }), [module]);
+  const [page, setPage] = useState<PageBlock | null>(null);
+  const panel = useMemo<Panel>(
+    () => ({
+      module,
+      page,
+      open: (m) => (setPage(null), setModule(m)), // one thing beside the chat at a time
+      openPage: (p) => (setModule(null), setPage(p)),
+      close: () => (setModule(null), setPage(null)),
+    }),
+    [module, page],
+  );
 
   // a reply of Main's that opens a module's page does so once, when it answers what you sent from here; closing
   // it then is yours
@@ -42,6 +53,7 @@ export function Chat({ thread }: { thread: string }) {
   const [opened, setOpened] = useState(() => here.opened(thread));
   if (opens && opens.id !== opened) {
     setOpened(opens.id);
+    setPage(null);
     setModule(opens.module);
   }
   useEffect(() => {
@@ -111,6 +123,7 @@ export function Chat({ thread }: { thread: string }) {
           </div>
         </div>
         {module && <ModulePanel key={module} name={module} onClose={panel.close} />}
+        {page && <PagePanel page={page} onClose={panel.close} />}
       </div>
     </PanelContext.Provider>
   );
