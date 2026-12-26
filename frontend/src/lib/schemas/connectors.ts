@@ -25,8 +25,26 @@ export const connectorSchema = z.object({
 });
 export type Connector = z.infer<typeof connectorSchema>;
 
+/** A service whose MCP server is known (mycelium_sdk.connector_catalog): picked from a list, no address to find.
+ *  `ready` false: it cannot be added yet, and `note` says why. */
+export const knownConnectorSchema = z.object({
+  name: z.string(),
+  title: z.string(),
+  about: z.string().default(""),
+  group: z.string().default(""),
+  url: z.string(),
+  auth: connectorAuthSchema.catch("oauth").default("oauth"),
+  note: z.string().default(""),
+  ready: z.boolean().default(true),
+});
+export type KnownConnector = z.infer<typeof knownConnectorSchema>;
+
 /** GET /connectors. `oauth`: this gateway can run a sign-in (it knows its own public address). */
-export const connectorsSchema = z.object({ connectors: z.array(connectorSchema).default([]), oauth: z.boolean().default(false) });
+export const connectorsSchema = z.object({
+  connectors: z.array(connectorSchema).default([]),
+  oauth: z.boolean().default(false),
+  catalog: z.array(knownConnectorSchema).default([]),
+});
 export type Connectors = z.infer<typeof connectorsSchema>;
 
 /** PUT / PATCH /connectors/{name} */

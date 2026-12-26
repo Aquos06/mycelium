@@ -1,0 +1,302 @@
+# The services whose MCP server is known: picked from the list under Settings, Connectors, or named to Main
+# ("connect my Strava"), with no address to look up. Edit this file to add, change or remove one: the web app and
+# Main read it again when it changes, with no rebuild. (Main's own hint of the names is refreshed when it restarts.)
+#
+# An entry:
+#   name    what the connector is called when added: 2 to 31 small letters, digits or _, starting with a letter
+#   title   as shown on the page
+#   about   what it is for, in a few words
+#   url     the MCP server's address (https://)
+#   auth    oauth (signs in on the service's page; the default), token (a pasted token) or none (an open server)
+#   note    what to know before adding it (optional)
+#   ready   false: the service only lets in an app registered with it by hand, which mycelium cannot use yet. It is
+#           listed greyed out, and `note` says why (one is written for you when left out)
+#   also    other names people call it by (optional)
+#
+# An entry that is not valid is left out and logged; the rest still load. Each address here was asked on 2026-12-26
+# without signing in: it answered as an MCP server, and its sign-in said whether an unknown app may register itself.
+# Nothing was signed in to, so "ready" means "should work": a service can still turn an unknown app away.
+
+
+- group: Health
+  services:
+    - name: strava
+      title: "Strava"
+      about: "your activities, routes and training"
+      url: https://mcp.strava.com/mcp
+      note: "needs a Strava subscription; Strava may turn away an app it does not know"
+    - {name: hevy, title: "Hevy", about: "your workouts", url: https://mcp.hevy.com/mcp, ready: false}
+
+- group: Notes and tasks
+  services:
+    - {name: notion, title: "Notion", about: "pages, notes and databases", url: https://mcp.notion.com/mcp}
+    - {name: todoist, title: "Todoist", about: "tasks and projects", url: https://ai.todoist.net/mcp}
+    - {name: ticktick, title: "TickTick", about: "tasks and habits", url: https://mcp.ticktick.com, also: [tick_tick]}
+    - {name: linear, title: "Linear", about: "issues and projects", url: https://mcp.linear.app/mcp}
+    - name: atlassian
+      title: "Atlassian"
+      about: "Jira issues and Confluence pages"
+      url: https://mcp.atlassian.com/v2/mcp
+      also: [jira, confluence]
+    - {name: clickup, title: "ClickUp", about: "tasks and docs", url: https://mcp.clickup.com/mcp}
+    - name: monday
+      title: "monday.com"
+      about: "boards and items"
+      url: https://mcp.monday.com/mcp
+      also: [monday_com]
+    - {name: airtable, title: "Airtable", about: "bases and records", url: https://mcp.airtable.com/mcp}
+    - {name: evernote, title: "Evernote", about: "your notes", url: https://mcp.evernote.com/mcp}
+    - {name: readwise, title: "Readwise", about: "highlights and saved reading", url: https://mcp2.readwise.io/mcp}
+    - name: raindrop
+      title: "Raindrop"
+      about: "bookmarks"
+      url: https://api.raindrop.io/rest/v2/ai/mcp
+      also: [raindrop_io]
+    - {name: asana, title: "Asana", about: "tasks and projects", url: https://mcp.asana.com/v2/mcp, ready: false}
+
+- group: Mail, calendar and files
+  services:
+    - {name: calendly, title: "Calendly", about: "scheduling links and bookings", url: https://mcp.calendly.com}
+    - {name: dropbox, title: "Dropbox", about: "your files", url: https://mcp.dropbox.com/mcp}
+    - {name: egnyte, title: "Egnyte", about: "company files", url: https://mcp-server.egnyte.com/mcp}
+    - name: cloudinary
+      title: "Cloudinary"
+      about: "pictures and video you host"
+      url: https://asset-management.mcp.cloudinary.com/mcp
+    - name: gmail
+      title: "Gmail"
+      about: "your mail"
+      url: https://gmailmcp.googleapis.com/mcp/v1
+      ready: false
+      note: "needs an app registered with Google (a Cloud project with the Gmail MCP API on) first, which mycelium cannot use yet"
+      also: [google_mail]
+    - name: google_calendar
+      title: "Google Calendar"
+      about: "your calendar"
+      url: https://calendarmcp.googleapis.com/mcp/v1
+      ready: false
+      note: "needs an app registered with Google (a Cloud project with the Calendar MCP API on) first, which mycelium cannot use yet"
+      also: [calendar, gcal]
+    - name: google_drive
+      title: "Google Drive"
+      about: "your files"
+      url: https://drivemcp.googleapis.com/mcp/v1
+      ready: false
+      note: "needs an app registered with Google (a Cloud project with the Drive MCP API on) first, which mycelium cannot use yet"
+      also: [drive]
+    - {name: box, title: "Box", about: "your files", url: https://mcp.box.com, ready: false}
+
+- group: Meetings and messages
+  services:
+    - {name: granola, title: "Granola", about: "meeting notes", url: https://mcp.granola.ai/mcp}
+    - {name: fathom, title: "Fathom", about: "meeting recordings and summaries", url: https://api.fathom.ai/mcp}
+    - name: fireflies
+      title: "Fireflies"
+      about: "meeting transcripts"
+      url: https://api.fireflies.ai/mcp
+      also: [fireflies_ai]
+    - {name: otter, title: "Otter", about: "meeting transcripts", url: https://mcp.otter.ai/mcp, also: [otter_ai]}
+    - {name: read_ai, title: "Read AI", about: "meeting reports", url: https://api.read.ai/mcp, also: [readai]}
+    - {name: tldv, title: "tl;dv", about: "meeting recordings and notes", url: https://mcp.tldv.io/mcp, also: [tl_dv]}
+    - name: circleback
+      title: "Circleback"
+      about: "meeting notes and action items"
+      url: https://circleback.ai/api/mcp
+    - {name: intercom, title: "Intercom", about: "customer conversations", url: https://mcp.intercom.com/mcp}
+    - {name: resend, title: "Resend", about: "email your apps send", url: https://mcp.resend.com/mcp}
+    - {name: slack, title: "Slack", about: "channels and messages", url: https://mcp.slack.com/mcp, ready: false}
+    - {name: discord, title: "Discord", about: "servers and messages", url: https://mcp.discord.com/mcp, ready: false}
+    - name: zoom
+      title: "Zoom"
+      about: "meetings and recordings"
+      url: https://mcp.zoom.us/mcp/zoom/streamable
+      ready: false
+
+- group: Code
+  services:
+    - name: github
+      title: "GitHub"
+      about: "repositories, issues and pull requests"
+      url: https://api.githubcopilot.com/mcp/
+      auth: token
+      note: "takes a personal access token, made under GitHub's Settings, Developer settings"
+    - {name: gitlab, title: "GitLab", about: "projects, issues and merge requests", url: https://gitlab.com/api/v4/mcp}
+    - {name: sentry, title: "Sentry", about: "errors and performance of your apps", url: https://mcp.sentry.dev/mcp}
+    - {name: vercel, title: "Vercel", about: "projects and deployments", url: https://mcp.vercel.com}
+    - {name: netlify, title: "Netlify", about: "sites and deploys", url: https://netlify-mcp.netlify.app/mcp}
+    - name: cloudflare
+      title: "Cloudflare"
+      about: "Workers, storage and databases"
+      url: https://bindings.mcp.cloudflare.com/mcp
+      also: [cloudflare_workers]
+    - {name: railway, title: "Railway", about: "projects and deployments", url: https://mcp.railway.com}
+    - {name: supabase, title: "Supabase", about: "databases and projects", url: https://mcp.supabase.com/mcp}
+    - {name: neon, title: "Neon", about: "Postgres databases", url: https://mcp.neon.tech/mcp}
+    - name: prisma
+      title: "Prisma Postgres"
+      about: "Postgres databases"
+      url: https://mcp.prisma.io/mcp
+      also: [prisma_postgres]
+    - name: huggingface
+      title: "Hugging Face"
+      about: "models, datasets and papers"
+      url: https://huggingface.co/mcp
+      also: [hf, hugging_face]
+    - {name: replicate, title: "Replicate", about: "running models", url: https://mcp.replicate.com/sse}
+    - {name: buildkite, title: "Buildkite", about: "builds and pipelines", url: https://mcp.buildkite.com/mcp}
+    - {name: semgrep, title: "Semgrep", about: "code scanning", url: https://mcp.semgrep.ai/mcp}
+    - {name: jam, title: "Jam", about: "bug reports", url: https://mcp.jam.dev/mcp}
+    - name: launchdarkly
+      title: "LaunchDarkly"
+      about: "feature flags"
+      url: https://mcp.launchdarkly.com/mcp/launchdarkly
+    - name: datadog
+      title: "Datadog"
+      about: "logs, metrics and traces"
+      url: https://mcp.datadoghq.com/api/unstable/mcp-server/mcp
+    - {name: grafana, title: "Grafana", about: "dashboards and alerts", url: https://mcp.grafana.com/mcp}
+    - {name: honeycomb, title: "Honeycomb", about: "traces and queries", url: https://mcp.honeycomb.io/mcp}
+    - {name: render, title: "Render", about: "services and deploys", url: https://mcp.render.com/mcp, ready: false}
+    - name: pagerduty
+      title: "PagerDuty"
+      about: "incidents and on-call"
+      url: https://mcp.pagerduty.com/mcp
+      ready: false
+
+- group: Search and reference
+  services:
+    - {name: exa, title: "Exa", about: "web search", url: https://mcp.exa.ai/mcp, auth: none}
+    - {name: tavily, title: "Tavily", about: "web search", url: https://mcp.tavily.com/mcp}
+    - name: firecrawl
+      title: "Firecrawl"
+      about: "reading and crawling web pages"
+      url: https://mcp.firecrawl.dev/v2/mcp-oauth
+    - {name: apify, title: "Apify", about: "collecting data from websites", url: https://mcp.apify.com}
+    - name: context7
+      title: "Context7"
+      about: "current documentation for code libraries"
+      url: https://mcp.context7.com/mcp
+      auth: none
+    - name: deepwiki
+      title: "DeepWiki"
+      about: "questions about public GitHub repositories"
+      url: https://mcp.deepwiki.com/mcp
+      auth: none
+    - name: microsoft_learn
+      title: "Microsoft Learn"
+      about: "Microsoft's documentation"
+      url: https://learn.microsoft.com/api/mcp
+      auth: none
+      also: [ms_learn]
+    - name: aws_knowledge
+      title: "AWS Knowledge"
+      about: "AWS documentation"
+      url: https://knowledge-mcp.global.api.aws
+      auth: none
+      also: [aws, aws_docs]
+    - name: cloudflare_docs
+      title: "Cloudflare Docs"
+      about: "Cloudflare's documentation"
+      url: https://docs.mcp.cloudflare.com/mcp
+      auth: none
+    - name: wolfram
+      title: "Wolfram"
+      about: "computation and facts"
+      url: https://agenttools.wolfram.com/mcp
+      auth: none
+      also: [wolfram_alpha]
+    - name: pubmed
+      title: "PubMed"
+      about: "medical and life-science papers"
+      url: https://pubmed.mcp.claude.com/mcp
+      auth: none
+
+- group: Money
+  services:
+    - {name: stripe, title: "Stripe", about: "payments, customers and invoices", url: https://mcp.stripe.com}
+    - {name: paypal, title: "PayPal", about: "payments and invoices", url: https://mcp.paypal.com/mcp}
+    - {name: square, title: "Square", about: "sales, items and customers", url: https://mcp.squareup.com/mcp}
+    - {name: mercury, title: "Mercury", about: "business bank accounts", url: https://mcp.mercury.com/mcp}
+    - {name: ramp, title: "Ramp", about: "company spending", url: https://ramp-mcp-remote.ramp.com/mcp}
+    - {name: gusto, title: "Gusto", about: "payroll", url: https://mcp.api.gusto.com/anthropic}
+    - name: alphavantage
+      title: "Alpha Vantage"
+      about: "stock, currency and economic data"
+      url: https://mcp.alphavantage.co/mcp
+      also: [alpha_vantage]
+    - name: tradingview
+      title: "TradingView"
+      about: "charts, screeners and watchlists"
+      url: https://mcp.tradingview.com/mcp
+    - {name: morningstar, title: "Morningstar", about: "investment research", url: https://mcp.morningstar.com/mcp}
+    - {name: coingecko, title: "CoinGecko", about: "crypto prices", url: https://mcp.api.coingecko.com/mcp, auth: none}
+    - {name: xero, title: "Xero", about: "accounting", url: https://mcp.xero.com/mcp, ready: false}
+    - {name: wise, title: "Wise", about: "transfers and balances", url: https://mcp.wise.com/mcp, ready: false}
+
+- group: Design and sites
+  services:
+    - {name: canva, title: "Canva", about: "your designs", url: https://mcp.canva.com/mcp}
+    - name: figma
+      title: "Figma"
+      about: "design files"
+      url: https://mcp.figma.com/mcp
+      note: "Figma may turn away an app it does not know"
+    - {name: miro, title: "Miro", about: "boards", url: https://mcp.miro.com/}
+    - {name: gamma, title: "Gamma", about: "presentations", url: https://mcp.gamma.app/mcp}
+    - {name: webflow, title: "Webflow", about: "sites and their content", url: https://mcp.webflow.com/mcp}
+    - {name: wix, title: "Wix", about: "sites and their content", url: https://mcp.wix.com/mcp}
+    - name: wordpress
+      title: "WordPress.com"
+      about: "sites and posts"
+      url: https://public-api.wordpress.com/wpcom/v2/mcp/v1
+      also: [wordpress_com]
+    - {name: sanity, title: "Sanity", about: "content of your sites", url: https://mcp.sanity.io}
+    - {name: contentful, title: "Contentful", about: "content of your sites", url: https://mcp.contentful.com/mcp}
+
+- group: Work
+  services:
+    - name: zapier
+      title: "Zapier"
+      about: "actions in the apps Zapier reaches"
+      url: https://mcp.zapier.com/api/mcp/mcp
+    - {name: make, title: "Make", about: "your automations", url: https://mcp.make.com}
+    - {name: attio, title: "Attio", about: "contacts and deals", url: https://mcp.attio.com/mcp}
+    - {name: close, title: "Close", about: "leads and deals", url: https://mcp.close.com/mcp}
+    - {name: clay, title: "Clay", about: "people and company research", url: https://api.clay.com/v3/mcp}
+    - {name: typeform, title: "Typeform", about: "forms and answers", url: https://api.typeform.com/mcp}
+    - {name: tally, title: "Tally", about: "forms and answers", url: https://api.tally.so/mcp}
+    - {name: jotform, title: "Jotform", about: "forms and answers", url: https://mcp.jotform.com}
+    - {name: mailchimp, title: "Mailchimp", about: "mailing lists and campaigns", url: https://mcp.mailchimp.com/mcp}
+    - {name: klaviyo, title: "Klaviyo", about: "email and SMS campaigns", url: https://mcp.klaviyo.com/mcp}
+    - {name: posthog, title: "PostHog", about: "product analytics", url: https://mcp.posthog.com/mcp}
+    - {name: amplitude, title: "Amplitude", about: "product analytics", url: https://mcp.amplitude.com/mcp}
+    - {name: mixpanel, title: "Mixpanel", about: "product analytics", url: https://mcp.mixpanel.com/mcp}
+    - {name: ahrefs, title: "Ahrefs", about: "search rankings and backlinks", url: https://api.ahrefs.com/mcp/mcp}
+    - {name: similarweb, title: "Similarweb", about: "website traffic", url: https://mcp.similarweb.com}
+    - {name: bitly, title: "Bitly", about: "short links", url: https://api-ssl.bitly.com/v4/mcp}
+    - {name: indeed, title: "Indeed", about: "job listings", url: https://mcp.indeed.com/claude/mcp}
+    - name: hubspot
+      title: "HubSpot"
+      about: "contacts, deals and tickets"
+      url: https://mcp.hubspot.com
+      ready: false
+    - name: docusign
+      title: "Docusign"
+      about: "agreements and signatures"
+      url: https://mcp.docusign.com/mcp
+      ready: false
+
+- group: Travel and home
+  services:
+    - {name: kiwi, title: "Kiwi.com", about: "flight search", url: https://mcp.kiwi.com, auth: none, also: [kiwi_com]}
+    - name: lastminute
+      title: "lastminute.com"
+      about: "flight search"
+      url: https://mcp.lastminute.com/mcp
+      auth: none
+    - {name: trivago, title: "trivago", about: "hotel search", url: https://mcp.trivago.com/mcp, auth: none}
+    - name: instacart
+      title: "Instacart"
+      about: "recipes and shopping lists"
+      url: https://mcp.instacart.com/mcp
+      auth: none

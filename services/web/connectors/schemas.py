@@ -6,6 +6,7 @@ from typing import Literal
 
 from pydantic import Field, SecretStr
 
+from mycelium_sdk.connector_catalog import Known, catalog
 from mycelium_sdk.connectors import URL_MAX, Auth, ConnectorInfo
 from mycelium_sdk.keys import KEY_MAX
 
@@ -33,6 +34,7 @@ class ConnectorsOut(WebSchema):
     ok: Literal[True] = True
     connectors: list[ConnectorInfo] = Field(default_factory=list)
     oauth: bool = False  # this gateway can run a sign-in (it knows its own public address)
+    catalog: list[Known] = Field(default_factory=lambda: list(catalog()))  # services whose address is known
 
 
 class Removed(WebSchema):
