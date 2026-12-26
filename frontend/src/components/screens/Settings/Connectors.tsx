@@ -6,7 +6,7 @@
 import { ChevronDown } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { connectorError, useChangeConnector, useConnectors, useRemoveConnector } from "@/lib/queries";
-import type { Connect, Connector, ConnectorAuth } from "@/lib/schemas";
+import type { Connect, Connector, ConnectorAuth, KnownConnector } from "@/lib/schemas";
 import { hostOf } from "@/lib/signin";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/Button";
@@ -22,6 +22,7 @@ const AUTH: { id: ConnectorAuth; label: string }[] = [
   { id: "none", label: "None" },
 ];
 const NAME = /^[a-z][a-z0-9_]{1,30}$/;
+const SEARCH_FROM = 12; // a longer list of known services gets a search box and scrolls
 
 export function Connectors() {
   const { data, error, isPending } = useConnectors();
@@ -29,6 +30,7 @@ export function Connectors() {
   const [adding, setAdding] = useState<Connect | null>(null);
   const list = data?.connectors ?? [];
   const added = adding !== null && list.some((c) => c.name === adding.name && c.state === "ok");
+  const note = adding && data?.catalog.find((k) => k.name === adding.name && k.url === adding.url)?.note;
   return (
     <>
       <Heading
@@ -43,13 +45,16 @@ export function Connectors() {
           <Row key={c.name} c={c} open={open === c.name} onToggle={() => setOpen(open === c.name ? null : c.name)} />
         ))}
       </Card>
-      <Heading title="Add one" lead="Its name is what you and Main call it. The address is the service's MCP server." level={2} />
+      <Heading title="Add one" lead="Pick a service, or give the address of any MCP server. You can also ask in chat: “connect my Strava”." level={2} />
       <Card className="flex flex-col gap-3 p-[18px]">
+        <Known catalog={data?.catalog ?? []} taken={list.map((c) => c.name)} picked={adding?.name ?? null} onPick={setAdding} />
+        <span className="text-[12.5px] text-ink2">Or any other, by its address. Its name is what you and Main call it.</span>
         <AddForm taken={list.map((c) => c.name)} onNamed={setAdding} />
         {adding && !added && (
           <div className="flex flex-col gap-2 border-t border-sunken pt-3">
             <span className="text-[12.5px] text-ink2">
-              What you type or sign in to goes to <strong className="font-medium text-ink">{hostOf(adding.url)}</strong>.
+              <span className="font-mono text-[12.5px] text-ink">{adding.name}</span>: what you type or sign in to goes to <strong className="font-medium text-ink">{hostOf(adding.url)}</strong>.
+              {note && <> It {note}.</>}
             </span>
             <ConnectorSignIn want={adding} />
           </div>
@@ -61,6 +66,56 @@ export function Connectors() {
         sent back to this page. A tool that only reads runs when Main asks; one that changes something there runs only after you allow it here.
       </Note>
     </>
+  );
+}
+
+/** The services whose address is known, by what they are for. One that is added already, or cannot be yet, is
+ *  shown and cannot be picked. */
+function Known({ catalog, taken, picked, onPick }: { catalog: KnownConnector[]; taken: string[]; picked: string | null; onPick: (c: Connect) => void }) {
+  const [find, setFind] = useState("");
+  if (catalog.length === 0) return null;
+  const words = find.toLowerCase().split(/\s+/).filter(Boolean);
+  const shown = catalog.filter((k) => words.every((w) => `${k.title} ${k.name} ${k.about} ${k.group}`.toLowerCase().includes(w)));
+  const groups = [...new Set(shown.map((k) => k.group))];
+  return (
+    <div className="flex flex-col gap-3" role="group" aria-label="Known services">
+      {catalog.length > SEARCH_FROM && (
+        <input aria-label="Find a service" type="search" placeholder={`Find among ${catalog.length} services`} value={find} onChange={(e) => setFind(e.target.value)} autoComplete="off" spellCheck={false} className={cn(FIELD, "w-full sm:w-[280px]")} />
+      )}
+      {shown.length === 0 && <span className="text-[12.5px] text-ink2">None by that name. Any MCP server can still be added by its address, below.</span>}
+      <div className={cn("flex flex-col gap-3", catalog.length > SEARCH_FROM && "max-h-[420px] overflow-y-auto pr-1")}>
+      {groups.map((g) => (
+        <div key={g} className="flex flex-col gap-1.5">
+          <span className="text-[11.5px] font-medium tracking-wide text-ink3 uppercase">{g}</span>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {shown
+              .filter((k) => k.group === g)
+              .map((k) => {
+                const have = taken.includes(k.name);
+                const off = have || !k.ready;
+                return (
+                  <button
+                    key={k.name}
+                    type="button"
+                    disabled={off}
+                    aria-pressed={picked === k.name}
+                    title={k.ready ? k.url : `It ${k.note}`}
+                    onClick={() => onPick({ name: k.name, url: k.url, auth: k.auth })}
+                    className="flex min-h-[52px] flex-col items-start justify-center gap-0.5 rounded-row border border-line px-3 py-2 text-left enabled:hover:bg-hover disabled:opacity-55 aria-pressed:border-ink3 aria-pressed:bg-sunken"
+                  >
+                    <span className="flex w-full items-center gap-2 text-[13.5px] font-medium">
+                      {k.title}
+                      {(have || !k.ready) && <span className="ml-auto text-[11.5px] font-normal text-ink3">{have ? "Added" : "Not yet"}</span>}
+                    </span>
+                    <span className="text-[12px] leading-snug text-ink2">{k.ready ? k.about : "Needs your own registered app first"}</span>
+                  </button>
+                );
+              })}
+          </div>
+        </div>
+      ))}
+      </div>
+    </div>
   );
 }
 

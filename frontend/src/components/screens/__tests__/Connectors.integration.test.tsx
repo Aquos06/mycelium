@@ -75,6 +75,32 @@ describe("Settings, Connectors", () => {
     expect(mockConnectors().connectors.some((c) => c.name === "github")).toBe(false);
   });
 
+  it("a known service is picked from the list, with no address to find; one that cannot be added yet says so", async () => {
+    renderScreen(<Settings tab="connectors" />, []);
+    const known = await screen.findByRole("group", { name: "Known services" });
+    expect(within(known).getByRole("button", { name: /Gmail.*Not yet/ })).toBeDisabled();
+    await userEvent.click(within(known).getByRole("button", { name: /GitHub/ }));
+    expect(screen.getByText("api.githubcopilot.com")).toBeInTheDocument();
+    expect(screen.getByText(/takes a personal access token/)).toBeInTheDocument();
+    await userEvent.type(await screen.findByLabelText("github token"), TOKEN);
+    await userEvent.click(screen.getByRole("button", { name: "Connect" }));
+    expect(await screen.findByText("github is connected. It is in the list above.")).toBeInTheDocument();
+    expect(await within(known).findByRole("button", { name: /GitHub.*Added/ })).toBeDisabled();
+  });
+
+  it("a long list of known services is searched by name or by what it is for", async () => {
+    renderScreen(<Settings tab="connectors" />, []);
+    const known = await screen.findByRole("group", { name: "Known services" });
+    const find = within(known).getByLabelText("Find a service");
+    await userEvent.type(find, "meeting");
+    expect(within(known).getByRole("button", { name: /Granola/ })).toBeInTheDocument();
+    expect(within(known).queryByRole("button", { name: /GitHub/ })).not.toBeInTheDocument();
+    await userEvent.clear(find);
+    await userEvent.type(find, "no such thing");
+    expect(within(known).getByText(/None by that name/)).toBeInTheDocument();
+    expect(within(known).queryAllByRole("button")).toHaveLength(0);
+  });
+
   it("says so when a name is taken or is not one", async () => {
     renderScreen(<Settings tab="connectors" />, []);
     const form = await screen.findByRole("form", { name: "Add a connector" });

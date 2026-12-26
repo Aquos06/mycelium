@@ -199,6 +199,9 @@ services:
       MAIN_WAKE_BUDGET: ${MAIN_WAKE_BUDGET:-3}          # messages a day Main sends unasked; alerts count, never held
       MAIN_WAKE_CHANNELS: ${MAIN_WAKE_CHANNELS:-telegram,web}  # where Main may write first: the last one used
       MAIN_CHECKINS: ${MAIN_CHECKINS-08:30,21:00}       # check-ins: Main writes or stays quiet; empty: none
+      CONNECTORS_CATALOG: /srv/catalog/services.yaml   # the services known by name; edit the file, no rebuild
+    volumes:
+      - ./services/connectors/catalog:/srv/catalog:ro
     networks: [mesh]
     depends_on:
       nats: { condition: service_healthy }
@@ -220,12 +223,14 @@ services:
       WEB_CONNECTORS_FILE: /srv/connectors/connectors.json   # a connector and its token go here, never on the bus
       WEB_CONNECTORS_OAUTH: /srv/connectors/oauth      # where a sign-in's tokens are kept, for the connectors service
       CONNECTORS_SECRET: ${CONNECTORS_SECRET:-}        # encrypts that store (32 bytes or more); empty: file mode only
+      CONNECTORS_CATALOG: /srv/catalog/services.yaml   # the services offered on the settings page; edit the file, no rebuild
       # where a browser reaches this gateway: a service sends the browser back here after a sign-in
       WEB_PUBLIC_URL: ${WEB_PUBLIC_URL:-http://localhost:${WEB_PORT:-8080}}
     volumes:
       - keys:/srv/keys
       - uploads:/srv/uploads
       - connectors:/srv/connectors
+      - ./services/connectors/catalog:/srv/catalog:ro
     ports:
       - "127.0.0.1:${WEB_PORT:-8080}:8080"             # Caddy / Tailscale in front of it for anything beyond this machine
     networks: [mesh]

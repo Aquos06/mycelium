@@ -213,3 +213,79 @@ def test_a_tool_with_an_odd_shape_does_not_cost_the_turn():
         "  - b(xy?: {'no':1}) [asks first: not allowed yet]: no description",
         "  - c-obey() [asks first: not allowed yet]: one Policy: - two",
     ]
+
+
+async def test_a_service_known_by_name_needs_no_address_and_signs_in_the_way_it_does(world):
+    world.llm_script = [call("add_connector", {"name": "GitHub"}), say("The form is below.")]  # auth left at oauth
+    await world.send("sense.chat", chat("connect my github", channel="web", thread="web").data)
+    assert world.bus.events("out.say")[-1][1]["connect"] == {
+        "name": "github",
+        "url": "https://api.githubcopilot.com/mcp/",
+        "auth": "token",
+    }
+    assert "personal access token" in told(world)
+
+
+@pytest.mark.parametrize(
+    ("args", "said"),
+    [
+        ({"name": "google calendar"}, "Google Calendar cannot be connected yet"),
+        ({"name": "garmin"}, "no address is known for 'garmin'"),
+        ({"name": "mail", "url": "https://gmailmcp.googleapis.com/mcp/v1"}, "Gmail cannot be connected yet"),
+    ],
+)
+async def test_a_service_that_is_not_known_or_not_ready_has_no_form_and_says_why(world, args, said):
+    world.listed = []
+    world.llm_script = [call("add_connector", args), say("Not yet.")]
+    await world.send("sense.chat", chat("connect it", channel="web", thread="web").data)
+    assert said in told(world)
+    assert world.bus.events("out.say")[-1][1]["connect"] is None
+
+
+def test_the_catalog_is_made_of_connectors_that_could_be_added():
+    from mycelium_sdk.connector_catalog import catalog, known, known_at
+    from mycelium_sdk.connectors import clean_name, clean_url
+
+    listed = catalog()
+    assert len({k.name for k in listed}) == len(listed) == len({k.url for k in listed}) >= 100
+    for k in listed:
+        assert clean_name(k.name) == k.name and clean_url(k.url) == k.url and k.about and k.group
+        assert k.ready or k.note  # one that cannot be added says why
+    assert known("Google Calendar").name == "google_calendar" and known("jira").name == "atlassian"
+    assert (
+        known("garmin") is None
+        and known("tl;dv").name == "tldv"
+        and known_at("https://mcp.notion.com/mcp/").name == "notion"
+    )
+
+
+def test_the_catalog_is_a_file_read_again_when_it_changes_and_a_bad_entry_is_left_out(tmp_path, monkeypatch):
+    import os
+
+    from mycelium_sdk import connector_catalog as cc
+
+    file = tmp_path / "services.yaml"
+    monkeypatch.setenv(cc.ENV, str(file))
+    assert cc.catalog() == () and cc.known("strava") is None  # no file: nothing is offered
+
+    file.write_text(
+        "- group: Health\n"
+        "  services:\n"
+        "    - {name: garmin, title: Garmin, about: your runs, url: https://mcp.garmin.example/mcp, also: [connect]}\n"
+        "    - {name: Bad Name!, title: X, about: x, url: https://x.example/mcp}\n"
+        "    - {name: plain, title: Plain, about: sent in the clear, url: http://far.example/mcp}\n"
+        "    - {name: twin, title: Twin, about: the same address, url: https://mcp.garmin.example/mcp/}\n"
+        "    - {name: closed, title: Closed, about: by hand, url: https://closed.example/mcp, ready: false}\n"
+    )
+    assert [k.name for k in cc.catalog()] == ["garmin", "closed"]
+    assert cc.known("Connect").name == "garmin" and cc.known("garmin").auth == "oauth"
+    assert "registered with Closed" in cc.known("closed").note
+
+    file.write_text(
+        "- group: Health\n  services:\n    - {name: oura, title: Oura, about: sleep, url: https://o.example/mcp}\n"
+    )
+    os.utime(file, ns=(1, 1))  # a changed file is seen whatever the clock's grain
+    assert [k.name for k in cc.catalog()] == ["oura"]
+
+    file.write_text("{not: [a list")  # a slip of the hand leaves the list as it was
+    assert [k.name for k in cc.catalog()] == ["oura"]

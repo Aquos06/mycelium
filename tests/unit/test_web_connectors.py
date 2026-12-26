@@ -174,6 +174,14 @@ def test_a_sign_in_for_an_address_a_connector_no_longer_has_is_forgotten(tmp_pat
         assert fake.deleted == ["https://a.example/mcp", "https://b.example/mcp"]
 
 
+def test_the_page_is_given_the_services_whose_address_is_known(tmp_path):
+    with _client(tmp_path) as (client, *_):
+        catalog = {k["name"]: k for k in client.get(f"{API}/connectors").json()["catalog"]}
+        assert catalog["strava"]["url"] == "https://mcp.strava.com/mcp" and catalog["strava"]["ready"] is True
+        assert catalog["github"]["auth"] == "token"
+        assert catalog["gmail"]["ready"] is False and "Google" in catalog["gmail"]["note"]
+
+
 def test_a_secret_too_short_is_refused_when_the_gateway_starts():
     with pytest.raises(ValueError, match="shorter than 32 bytes"):
         WebSettings(_env_file=None, CONNECTORS_SECRET="hunter2")

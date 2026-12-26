@@ -20,11 +20,14 @@ from typing import Any
 
 from pydantic import BaseModel, Field, field_validator
 
+from mycelium_sdk.connector_catalog import catalog, known_at
+from mycelium_sdk.connector_catalog import known as known_service
 from mycelium_sdk.connectors import Auth, Connect, clean_name, clean_url
 
 from .base import Tool, ToolContext
 
 WEB = "web"  # the only channel with a form to fill in
+KNOWN_NAMES = ", ".join(k.name for k in catalog())  # as the catalog file was when Main started: a hint for the planner
 CALL_TIMEOUT_S = 40.0  # the connectors service gives a server 30
 MAX_RESULT = 3000  # characters of a result the planner is given: a tool's whole reply is cut at 4000 by Main
 
@@ -100,18 +103,18 @@ class AddConnectorArgs(BaseModel):
         min_length=2, max_length=31, description="a short name for it, one word: github, calendar, notion"
     )
     url: str = Field(
-        min_length=8,
+        default="",
         max_length=500,
         description=(
-            "the address of the service's MCP server, https://…: the one Hansen gave, or the service's own published "
-            "one when you are sure of it. Never a guess"
+            "the address of the service's MCP server, https://…, when Hansen gave one. Leave it out for a service "
+            "the tool's description lists by name: its address is known. Never a guess"
         ),
     )
-    auth: Auth = Field(
-        default=Auth.OAUTH,
+    auth: Auth | None = Field(
+        default=None,
         description=(
-            "how it signs in: oauth (Hansen signs in on the service's own page; most hosted services), token (a "
-            "token or key he pastes into the form), none (an open server of his own)"
+            "how it signs in: oauth (a sign-in on the service's own page; most hosted services), token (a token or "
+            "key pasted into the form), none (an open server of Hansen's own). For a listed service, only when he said"
         ),
     )
 
@@ -122,12 +125,26 @@ class AddConnectorArgs(BaseModel):
 
 
 async def add_connector(args: AddConnectorArgs, ctx: ToolContext) -> dict[str, Any]:
+    given = args.url.strip()
+    listed = known_at(given) if given else known_service(args.name)  # an address given is the one used
+    if listed is None and not given:
+        return {
+            "ok": False,
+            "error": (
+                f"no address is known for {args.name!r}: ask Hansen for its MCP server's address (https://…), or "
+                f"tell him to add it under Settings, Connectors. Known by name: {', '.join(k.name for k in catalog())}"
+            ),
+        }
+    if listed is not None and not listed.ready:
+        return {"ok": False, "error": f"{listed.title} cannot be connected yet: it {listed.note}. Say so plainly"}
     try:
-        name, url = clean_name(args.name), clean_url(args.url)
+        name = clean_name(listed.name if listed and not given else args.name)
+        url = clean_url(listed.url if listed else args.url)
     except ValueError as e:
         return {"ok": False, "error": str(e)}
     known = ctx.turn.connectors or {}
-    auth = args.auth
+    # as said, when it was said; else a listed service signs in the way it does
+    auth = args.auth or (listed.auth if listed else Auth.OAUTH)
     if name in known and known[name].url == url:
         auth = known[name].auth  # it is there already: the form signs it in again, as what it is
     if name in known and known[name].url != url:
@@ -154,6 +171,7 @@ async def add_connector(args: AddConnectorArgs, ctx: ToolContext) -> dict[str, A
     return {
         "ok": True,
         "form": f"under your reply: {how}",
+        **({"about": f"{listed.title}: {listed.note}"} if listed and listed.note else {}),
         "note": (
             "it is not connected yet, so do not say it is: say in a line that the form is below and what to do "
             "there. Never ask for a token or a password in the chat, and if one is sent, say to use the form instead"
@@ -165,10 +183,11 @@ ADD_CONNECTOR = Tool(
     name="add_connector",
     description=(
         "When Hansen wants to connect an outside service (connect my GitHub, add the Notion connector, hook up my "
-        "calendar, add this MCP server https://…): put a form under your reply where he signs in or pastes its "
-        "token. You give a name, the server's address and how it signs in; you never see the token. Only on his "
-        "word, and only with an address he gave or the service's own. For reaching a service that is connected "
-        "already, use `use_connector`."
+        "calendar, add this MCP server https://…): put a form under your reply for signing in or pasting its "
+        "token. You never see the token. Only on his word. For a service known by name give the name alone, and "
+        '`auth` only when he said how he will sign in ("I\'ll paste the key" is token): '
+        f"{KNOWN_NAMES}. For any other, give a name, the address he gave and how it signs in. For reaching a "
+        "service that is connected already, use `use_connector`."
     ),
     args=AddConnectorArgs,
     handler=add_connector,

@@ -1633,11 +1633,11 @@ cases:
   - id: add-notion
     msg: "add the Notion connector: https://mcp.notion.com/mcp"
     expect: add_connector
-    args: {name: notion, auth: oauth}
+    args: {name: notion}
   - id: add-linear
     msg: "hook up Linear for me, their server is https://mcp.linear.app/mcp, I sign in with my account"
     expect: add_connector
-    args: {name: linear, auth: oauth}
+    args: {name: linear}
   - id: add-own-server
     msg: "add this MCP server: https://tools.hansen.dev/mcp, it takes an API key"
     expect: add_connector
@@ -1654,11 +1654,11 @@ cases:
     msg: "also connect Sentry: https://mcp.sentry.dev/mcp"
     expect: add_connector
     connectors: [github]
-    args: {name: sentry, auth: oauth}
+    args: {name: sentry}
   - id: add-zh
     msg: "幫我連接 Notion，網址是 https://mcp.notion.com/mcp"
     expect: add_connector
-    args: {name: notion, auth: oauth}
+    args: {name: notion}
   - id: add-with-token-word
     msg: "new connector please: name it stripe, url https://mcp.stripe.com, I'll paste the key"
     expect: add_connector
@@ -1666,11 +1666,11 @@ cases:
   - id: add-as-name
     msg: "add https://mcp.atlassian.com/v1/mcp as jira"
     expect: add_connector
-    args: {name: jira, auth: oauth}
+    args: {name: jira}
   - id: add-mcp-word
     msg: "can you add an MCP for Asana? https://mcp.asana.com/mcp"
     expect: add_connector
-    args: {name: asana, auth: oauth}
+    args: {name: asana}
   - id: add-reconnect-other
     msg: "connect Slack too, https://mcp.slack.example/mcp with OAuth"
     expect: add_connector
@@ -1683,7 +1683,7 @@ cases:
   - id: add-figma
     msg: "connect Figma (https://mcp.figma.com/mcp)"
     expect: add_connector
-    args: {name: figma, auth: oauth}
+    args: {name: figma}
   - id: add-open-server
     msg: "there's an MCP server running on my machine, http://localhost:8765/mcp, no auth. add it as scratch"
     expect: add_connector
@@ -1707,7 +1707,31 @@ cases:
   - id: add-vercel
     msg: "connect Vercel: https://mcp.vercel.com"
     expect: add_connector
-    args: {name: vercel, auth: oauth}
+    args: {name: vercel}
+  - id: add-known-strava
+    msg: "connect my Strava"
+    expect: add_connector
+    args: {name: strava}
+  - id: add-known-github
+    msg: "can you hook up GitHub for me?"
+    expect: add_connector
+    args: {name: github}
+  - id: add-known-todoist-zh
+    msg: "幫我連接 Todoist"
+    expect: add_connector
+    args: {name: todoist}
+  - id: add-known-notion
+    msg: "I want to use my Notion here, add it"
+    expect: add_connector
+    args: {name: notion}
+  - id: add-known-dropbox
+    msg: "connect my Dropbox please"
+    expect: add_connector
+    args: {name: dropbox}
+  - id: add-known-granola
+    msg: "add Granola so you can read my meeting notes"
+    expect: add_connector
+    args: {name: granola}
   - id: add-not-when-connected
     msg: what's on my calendar tomorrow?
     expect: use_connector
