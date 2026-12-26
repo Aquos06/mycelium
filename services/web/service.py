@@ -30,6 +30,7 @@ from mycelium_sdk.uploads import MESSAGE_MAX, Attachment, FileKind, UploadError,
 from mycelium_sdk.views import Range
 
 from .chat.schemas import ChatIn, FeedbackIn, Sent
+from .connectors.store import Connectors
 from .events.schemas import BusEvent, StreamEvent
 from .keys.schemas import KeyStatus
 from .modules.schemas import ModuleViews
@@ -78,7 +79,9 @@ class WebGateway:
         tz: str = "UTC",
         keys: KeyFile | None = None,
         uploads: Uploads | None = None,
+        connectors: Connectors | None = None,
     ) -> None:
+        self.connectors = connectors  # outside services (connectors/store.py); None: not offered
         self.bus = bus
         self.uploads = uploads  # files attached to a message: kept here, read by the model gateway; None: not offered
         self.keys = keys  # the file the model gateway reads its settings-page keys from; None: not offered

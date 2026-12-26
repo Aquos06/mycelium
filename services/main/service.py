@@ -88,6 +88,7 @@ from mycelium_sdk.uploads import PER_MESSAGE, Attachment
 from mycelium_sdk.views import View, check, is_write, views_of
 
 from .blocks import TurnData
+from .connectors import connectors
 from .progress import as_text, ended, running
 from .prompt import checkin_prompt, planner_prompt
 from .proposals import Proposal, ProposalKind, ProposalStatus, ProposalStore
@@ -1268,8 +1269,8 @@ class MainService:
         t0 = time.monotonic()
 
         thread = await self.store.load(channel, thread_id)
-        (pack, recall_error), modules, offered, reminders = await asyncio.gather(
-            self._recall(text), self._modules(), self._offered(), self._reminder_list()
+        (pack, recall_error), modules, offered, reminders, connected = await asyncio.gather(
+            self._recall(text), self._modules(), self._offered(), self._reminder_list(), connectors(self.bus)
         )
         now = self.clock()
         heard = Heard(
@@ -1280,6 +1281,7 @@ class MainService:
             before=thread.recent(),
         )
         turn, ctx = self._turn_tools(modules, channel, thread_id, now, cause, heard=heard)
+        turn.connectors = connected
         modules = modules or []
         prompt = planner_prompt(
             self.today(),
@@ -1293,6 +1295,7 @@ class MainService:
             thread=thread_id,
             now=now.astimezone(self.zone).time(),
             reminders=reminders,
+            connectors=connected,
         )
         gone = _gone_since(thread, offered, modules, channel, thread_id) if modules else ""
         said: str | list[FileBlock | TextBlock] = gone + prompt.user
@@ -1418,6 +1421,7 @@ class MainService:
                     ref=out.id,
                     blocks=blocks,
                     open=turn.open,
+                    connect=turn.connect,
                 ),
             )
             saved = f"{question}\n[choices: {' / '.join(asked.choices)}]"
@@ -1434,6 +1438,7 @@ class MainService:
                     text=reply_text,
                     blocks=blocks,
                     open="" if error else turn.open,
+                    connect=None if error else turn.connect,
                 ),
             )
             saved = reply_text
@@ -1746,7 +1751,8 @@ def _done_reply(tools: list[ToolOutcome]) -> str:
 
 
 def _kept_something(o: ToolOutcome) -> bool:
-    """A call that saved something: `remember`, `correct`, or a module request that writes (`expenses.add`). A reminder is not
+    """A call that saved something: `remember`, `correct`, a module request that writes (`expenses.add`), or a
+    connector's tool that changes something there ("I've added it to your calendar"). A reminder is not
     one: "saved your appointment" after only a `remind` is asked again, so the plan reaches memory."""
     if not o.ok:
         return False
@@ -1754,6 +1760,8 @@ def _kept_something(o: ToolOutcome) -> bool:
         return True
     if o.name == "correct":
         return not o.result.get("removed")  # taking a fact out saved nothing
+    if o.name == "use_connector":
+        return bool(o.result.get("changed"))  # a connector's tool that changes something there ran
     return o.name == "ask_module" and isinstance(o.args, AskModuleArgs) and is_write(o.args.action)
 
 

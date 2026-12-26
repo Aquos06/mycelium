@@ -123,6 +123,27 @@ class FixtureModule(BaseModel):
         return list(self.requests)
 
 
+class FixtureConnector(BaseModel):
+    """An outside service as the connectors service would list it, and what every tool of it answers."""
+
+    url: str
+    tools: dict[str, dict[str, Any]] = Field(min_length=1)  # name -> {description, params, reads, allowed}
+    reply: str = ""
+
+    def info(self, name: str) -> dict[str, Any]:
+        tools = [
+            {
+                "name": t,
+                "description": spec.get("description", ""),
+                "params": spec.get("params") or {},
+                "reads": bool(spec.get("reads")),
+                "allowed": bool(spec.get("reads") or spec.get("allowed")),
+            }
+            for t, spec in self.tools.items()
+        ]
+        return {"name": name, "url": self.url, "auth": "oauth", "state": "ok", "tools": tools}
+
+
 class ArgCheck(BaseModel):
     """`equals`: the value is one of these; `has`: its text contains one of these. Case-insensitive."""
 
@@ -193,6 +214,7 @@ class Case(BaseModel):
     avoid: list[str] = Field(default_factory=list)  # tools that must not be called
     pack: list[str] = Field(default_factory=list)  # names under `notes`
     modules: list[str] | None = None  # names under `modules`; None: the suite's default_modules
+    connectors: list[str] = Field(default_factory=list)  # names under `connectors`: the outside services connected
     retired: list[str] = Field(default_factory=list)  # modules the supervisor lists as retired (built, then removed)
     history: list[HistoryTurn] = Field(default_factory=list)
     proposals: list[FixtureProposal] = Field(default_factory=list)
@@ -214,6 +236,7 @@ class Suite(BaseModel):
     tz: str = "Asia/Taipei"
     modules: dict[str, FixtureModule] = Field(default_factory=dict)
     default_modules: list[str] = Field(default_factory=list)
+    connectors: dict[str, FixtureConnector] = Field(default_factory=dict)
     notes: dict[str, NoteLine] = Field(default_factory=dict)
     reminders: dict[str, FixtureReminder] = Field(default_factory=dict)
     cases: list[Case] = Field(min_length=1)
@@ -235,6 +258,8 @@ class Suite(BaseModel):
                 raise ValueError(f"{c.id}: no modules {missing}")
             if len(self.modules_for(c)) < len(self.default_modules if c.modules is None else c.modules):
                 raise ValueError(f"{c.id}: two fixtures of one module")
+            if missing := [n for n in c.connectors if n not in self.connectors]:
+                raise ValueError(f"{c.id}: no connectors {missing}")
             if missing := [r for r in c.reminders if r not in self.reminders]:
                 raise ValueError(f"{c.id}: no reminders {missing}")
         return self
@@ -295,6 +320,7 @@ class StubStack:
     def __init__(self, suite: Suite, case: Case) -> None:
         self.pack = suite.pack_for(case)
         self.modules = suite.modules_for(case)
+        self.connectors = {n: suite.connectors[n] for n in case.connectors}
         self.retired = case.retired
         self.lines = {Path(n.note).stem: n for n in suite.notes.values()}  # slug -> the note, as a pack line
         self.paths = {slug: n.note for slug, n in self.lines.items()}  # slug -> the note's path
@@ -314,6 +340,8 @@ class StubStack:
         await bus.subscribe("rpc.sys.list", self._list)
         await bus.subscribe("rpc.build.list", self._builds)  # propose_module and change_module check it is not building
         await bus.subscribe("rpc.mod.>", self._module)
+        await bus.subscribe("rpc.conn.list", self._connectors)
+        await bus.subscribe("rpc.conn.call", self._connector_call)
 
     async def _recall(self, msg: Message) -> None:
         # Main's own recall of the whole message comes first and gets the case's pack; every later one (the `recall`
@@ -360,6 +388,19 @@ class StubStack:
 
     async def _builds(self, msg: Message) -> None:
         await msg.respond({"ok": True, "builds": []})
+
+    async def _connectors(self, msg: Message) -> None:
+        await msg.respond({"ok": True, "connectors": [c.info(n) for n, c in self.connectors.items()]})
+
+    async def _connector_call(self, msg: Message) -> None:
+        c = self.connectors.get(str(msg.data.get("connector") or ""))
+        tool = (c.tools if c else {}).get(str(msg.data.get("tool") or ""))
+        if c is None or tool is None:
+            await msg.respond({"ok": False, "error": "no such connector or tool"})
+        elif not (tool.get("reads") or tool.get("allowed")):
+            await msg.respond({"ok": False, "error": "it changes something there, and Hansen has not allowed it"})
+        else:
+            await msg.respond({"ok": True, "text": c.reply, "cut": False})
 
     async def _module(self, msg: Message) -> None:
         _, _, name, action = (msg.subject.split(".", 3) + ["", "", "", ""])[:4]

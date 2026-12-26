@@ -12,6 +12,7 @@ import {
   type Attachment,
   type Block,
   type BusEvent,
+  type Connect,
   type Json,
   type BuildRecord,
   type PlanTrace,
@@ -23,7 +24,7 @@ import { readStored, writeStored } from "@/lib/storage";
 
 export type ChatItem =
   | { kind: "user"; id: string; ts: string; text: string; pending?: boolean; attachments?: Attachment[] }
-  | { kind: "assistant"; id: string; ts: string; text: string; cause: string | null; blocks?: Block[]; open?: string } // open: a module's page this reply opens
+  | { kind: "assistant"; id: string; ts: string; text: string; cause: string | null; blocks?: Block[]; open?: string; connect?: Connect } // open: a module's page this reply opens; connect: a connector to add, with a form
   | {
       kind: "ask";
       id: string;
@@ -35,6 +36,7 @@ export type ChatItem =
       answered: string | null;
       blocks?: Block[]; // what the question is about: a module's data (none in a thread stored before blocks)
       open?: string; // a module's page this card opens, as on a reply
+      connect?: Connect; // a connector to add, with its form, as on a reply
     }
   | { kind: "trace"; id: string; ts: string; cause: string | null; trace: PlanTrace }
   | {
@@ -160,6 +162,7 @@ export function fromEvents(events: BusEvent[], thread: string): ChatItem[] {
             cause: m.data.cause,
             blocks: m.data.blocks,
             ...(m.data.open ? { open: m.data.open } : {}),
+            ...(m.data.connect ? { connect: m.data.connect } : {}),
           });
         break;
       }
@@ -177,6 +180,7 @@ export function fromEvents(events: BusEvent[], thread: string): ChatItem[] {
             answered: null,
             blocks: m.data.blocks,
             ...(m.data.open ? { open: m.data.open } : {}),
+            ...(m.data.connect ? { connect: m.data.connect } : {}),
           });
         break;
       }

@@ -11,6 +11,7 @@ export * from "./chat";
 export * from "./rpc";
 export * from "./modules";
 export * from "./views";
+export * from "./connectors";
 export * from "./gateway";
 export * from "./builder";
 export * from "./memory";

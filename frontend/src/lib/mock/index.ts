@@ -11,6 +11,8 @@
 
 import { ApiError, getToken, mockLockedRequested, unauthorized } from "@/lib/api/client";
 import { mockMemory } from "./memory";
+
+export * from "./connectors";
 import { MOCK_CALENDAR_HTML, mockCalendarData } from "./page";
 import type {
   Attachment,
@@ -283,6 +285,25 @@ function mockOfferView(text: string, thread: string, cause: string) {
   }, STREAM_STEP_MS);
 }
 
+/** "connect my GitHub": Main names the connector and a form goes under its reply (services/main/tools/connector.py).
+ *  Notion signs in on its own page; anything else here takes a token. */
+function mockAddConnector(text: string, thread: string, cause: string) {
+  const notion = /notion/i.test(text);
+  const connect = notion ? { name: "notion", url: "https://mcp.notion.com/mcp", auth: "oauth" } : { name: "github", url: "https://api.githubcopilot.com/mcp/", auth: "token" };
+  setTimeout(() => {
+    mockBus.publish("trace.plan", { ...env("main", cause), channel: "web", thread, input: text, modules: [], tools: [{ name: "add_connector", ok: true }], rounds: 2, cost_usd: 0.0031, error: null, latency_ms: STREAM_STEP_MS });
+    mockBus.publish("out.say", {
+      ...env("main", cause),
+      channel: "web",
+      thread,
+      text: notion ? "The form for Notion is below: sign in on Notion's own page and it is connected." : "The form for GitHub is below. Paste a token there, not here in the chat: it goes straight to where it is kept.",
+      blocks: [],
+      open: "",
+      connect,
+    });
+  }, STREAM_STEP_MS);
+}
+
 /** "a calendar of my messages": no block draws that, so a page is written for it (services/main/tools/page.py). */
 function mockOfferPage(text: string, thread: string, cause: string) {
   setTimeout(() => {
@@ -535,6 +556,10 @@ export function mockSendChat(text: string, thread: string, attachments: Attachme
   mockBus.publish("sense.chat", { ...said, channel: "web", thread, text, ...(attachments.length ? { attachments } : {}) });
   if (/\btrack\b/i.test(text)) {
     mockPropose(text, thread, cause);
+    return { ok: true, id: cause, thread };
+  }
+  if (/\b(connect|hook up)\b/i.test(text)) {
+    mockAddConnector(text, thread, cause);
     return { ok: true, id: cause, thread };
   }
   if (/\b(calendar|heat ?map)\b/i.test(text)) {

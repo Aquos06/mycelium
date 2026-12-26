@@ -45,7 +45,7 @@ describe("the network", () => {
       const inside = /from "@\/lib\/(api|queries|schemas)\/[^"]+"/.test(code(p));
       // lib/mock reads the token store straight from client.ts: going through the barrel would import
       // lib/api, whose thunks import lib/mock, a cycle at module load.
-      return inside && !r.startsWith("lib/api/") && !r.startsWith("lib/queries/") && !r.startsWith("lib/schemas/") && r !== "lib/mock/index.ts";
+      return inside && !r.startsWith("lib/api/") && !r.startsWith("lib/queries/") && !r.startsWith("lib/schemas/") && !r.startsWith("lib/mock/");
     }).map(rel);
     expect(offenders).toEqual([]);
   });

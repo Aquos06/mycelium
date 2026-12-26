@@ -2,6 +2,7 @@
 // the bus messages a conversation is assembled from (services/main/schemas.py), read off the socket.
 
 import { z } from "zod";
+import { connectSchema } from "./connectors";
 import { blocksSchema, envelopeSchema } from "./vocabulary";
 
 export const sentSchema = z.object({
@@ -38,6 +39,7 @@ export const saySchema = envelopeSchema.extend({
   text: z.string().default(""),
   blocks: blocksSchema,
   open: z.string().default(""), // a module whose page opens beside the chat when this arrives (`open_module`)
+  connect: connectSchema.nullable().catch(null).default(null), // a connector to add: its form goes under the reply
 });
 export type Say = z.infer<typeof saySchema>;
 

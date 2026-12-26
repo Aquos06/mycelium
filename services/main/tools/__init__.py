@@ -22,6 +22,7 @@ Adding a tool is one argument model, one async handler and one Tool(...) in the 
 from .ask import ASK, AskArgs
 from .base import Heard, Tool, ToolContext, ToolOutcome, ToolRegistry, ToolSpec, input_schema, validation_message
 from .change import CHANGE_MODULE, ChangeArgs
+from .connector import ADD_CONNECTOR, USE_CONNECTOR, AddConnectorArgs, UseConnectorArgs
 from .delete import DELETE_MODULE, DeleteArgs
 from .memory import (
     CORRECT,
@@ -60,6 +61,8 @@ __all__ = [
     "DeleteArgs",
     "OpenModuleArgs",
     "OfferViewArgs",
+    "UseConnectorArgs",
+    "AddConnectorArgs",
     "OfferPageArgs",
     "ProposeArgs",
     "RemindArgs",
@@ -90,6 +93,8 @@ def default_tools() -> ToolRegistry:
         OFFER_VIEW,
         OFFER_PAGE,
         OPEN_MODULE,
+        USE_CONNECTOR,
+        ADD_CONNECTOR,
         ASK,
         PROPOSE_MODULE,
         CHANGE_MODULE,

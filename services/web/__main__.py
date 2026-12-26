@@ -10,10 +10,12 @@ import uvicorn
 from fastapi import FastAPI
 
 from mycelium_sdk import NatsBus
+from mycelium_sdk.connectors import ConnectorFile
 from mycelium_sdk.keys import KeyFile
 from mycelium_sdk.uploads import Uploads
 
 from .api.server import create_app
+from .connectors.store import Connectors
 from .convert import office_text
 from .service import WebGateway
 from .settings import WebSettings
@@ -32,6 +34,15 @@ def app() -> FastAPI:
         tz=s.tz,
         keys=KeyFile(s.keys_file) if s.keys_file else None,
         uploads=Uploads(s.uploads_dir, convert=office_text) if s.uploads_dir else None,
+        connectors=Connectors(
+            bus,
+            ConnectorFile(s.connectors_file),
+            oauth_dir=s.connectors_oauth,
+            secret=s.connectors_secret,
+            public_url=s.public_url,
+        )
+        if s.connectors_file
+        else None,
     )
     return create_app(gateway, s)
 

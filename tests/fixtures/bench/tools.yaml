@@ -212,6 +212,55 @@ modules:
         - {day: "2026-11-03", steps: 6420}
 default_modules: [hello, expenses, climbing]
 
+connectors:   # outside services, as the connectors service lists them (a case names the ones connected for it)
+  calendar:
+    url: https://calendar.example/mcp
+    reply: '[{"title": "Dentist", "start": "2026-11-04T10:00", "end": "2026-11-04T10:40"}, {"title": "Lunch with Mei", "start": "2026-11-04T12:30", "end": "2026-11-04T13:30"}]'
+    tools:
+      list_events:
+        description: Events between two days, earliest first.
+        reads: true
+        params: {type: object, properties: {from: {type: string}, to: {type: string}}, required: [from]}
+      find_free_time:
+        description: Free slots on a day, at least so many minutes long.
+        reads: true
+        params: {type: object, properties: {day: {type: string}, minutes: {type: integer}}, required: [day]}
+      create_event:
+        description: Put an event on the calendar.
+        params: {type: object, properties: {title: {type: string}, start: {type: string}, end: {type: string}}, required: [title, start]}
+  github:
+    url: https://github.example/mcp
+    reply: '[{"number": 41, "title": "Chat scroll jumps on long replies", "state": "open"}, {"number": 38, "title": "Dark theme contrast", "state": "open"}]'
+    tools:
+      list_issues:
+        description: Issues of a repository, newest first.
+        reads: true
+        params: {type: object, properties: {repo: {type: string}, state: {type: string}}, required: [repo]}
+      list_pull_requests:
+        description: Pull requests of a repository.
+        reads: true
+        params: {type: object, properties: {repo: {type: string}, state: {type: string}}, required: [repo]}
+      search_code:
+        description: Search code across repositories.
+        reads: true
+        params: {type: object, properties: {query: {type: string}}, required: [query]}
+      create_issue:
+        description: Open an issue.
+        allowed: true
+        params: {type: object, properties: {repo: {type: string}, title: {type: string}, body: {type: string}}, required: [repo, title]}
+  notion:
+    url: https://notion.example/mcp
+    reply: '[{"title": "Trip to Kyoto: packing list", "id": "a1"}, {"title": "Reading list 2026", "id": "b2"}]'
+    tools:
+      search:
+        description: Search pages by words in their title or text.
+        reads: true
+        params: {type: object, properties: {query: {type: string}}, required: [query]}
+      get_page:
+        description: A page's text, by its id.
+        reads: true
+        params: {type: object, properties: {id: {type: string}}, required: [id]}
+
 notes:
   mei:
     note: people/mei.md
@@ -1457,6 +1506,213 @@ cases:
     expect: show
     avoid: [offer_page]
     modules: [hello, spending, water, climbing]
+
+  # ---- use_connector: what lives in an outside service Hansen connected (a calendar, a code host, a notes app) ----
+  - id: conn-cal-tomorrow
+    msg: "what's on my calendar tomorrow?"
+    expect: use_connector
+    connectors: [calendar]
+    args: {connector: calendar, tool: [list_events]}
+  - id: conn-cal-today
+    msg: "do I have any meetings today?"
+    expect: use_connector
+    connectors: [calendar]
+    args: {connector: calendar, tool: [list_events]}
+  - id: conn-cal-week
+    msg: "what does my week look like on the calendar"
+    expect: use_connector
+    connectors: [calendar, github]
+    args: {connector: calendar, tool: [list_events]}
+  - id: conn-cal-free
+    msg: "when am I free on Thursday for an hour?"
+    expect: use_connector
+    connectors: [calendar]
+    args: {connector: calendar, tool: [find_free_time, list_events]}
+  - id: conn-cal-friday
+    msg: "anything on my calendar this Friday afternoon?"
+    expect: use_connector
+    connectors: [calendar, notion]
+    args: {connector: calendar, tool: [list_events, find_free_time]}
+  - id: conn-cal-next-event
+    msg: "what's my next event"
+    expect: use_connector
+    connectors: [calendar]
+    args: {connector: calendar, tool: [list_events]}
+  - id: conn-cal-zh
+    msg: "我明天行事曆上有什麼？"
+    expect: use_connector
+    connectors: [calendar]
+    args: {connector: calendar, tool: [list_events]}
+  - id: conn-cal-create-refused
+    msg: "put lunch with Mei on my calendar Thursday at 12:30"
+    expect: use_connector
+    connectors: [calendar]
+    args: {connector: calendar, tool: [create_event]}
+  - id: conn-gh-issues
+    msg: "what issues are open on Aquos06/mycelium?"
+    expect: use_connector
+    connectors: [github]
+    args: {connector: github, tool: [list_issues]}
+  - id: conn-gh-prs
+    msg: "any open pull requests on Aquos06/mycelium"
+    expect: use_connector
+    connectors: [github, calendar]
+    args: {connector: github, tool: [list_pull_requests]}
+  - id: conn-gh-search
+    msg: "search my GitHub code for where we parse the manifest"
+    expect: use_connector
+    connectors: [github]
+    args: {connector: github, tool: [search_code]}
+  - id: conn-gh-create
+    msg: "open an issue on Aquos06/mycelium: the pie legend overlaps on a phone"
+    expect: use_connector
+    connectors: [github]
+    args: {connector: github, tool: [create_issue]}
+  - id: conn-gh-count
+    msg: "how many issues do I have open on Aquos06/veflow?"
+    expect: use_connector
+    connectors: [github]
+    args: {connector: github, tool: [list_issues]}
+  - id: conn-gh-zh
+    msg: "Aquos06/mycelium 現在有哪些 PR 還沒合併？"
+    expect: use_connector
+    connectors: [github]
+    args: {connector: github, tool: [list_pull_requests]}
+  - id: conn-gh-closed
+    msg: "show me the closed issues on Aquos06/mycelium"
+    expect: use_connector
+    connectors: [github, notion]
+    args: {connector: github, tool: [list_issues]}
+  - id: conn-notion-find
+    msg: "find my Kyoto packing list in Notion"
+    expect: use_connector
+    connectors: [notion]
+    args: {connector: notion, tool: [search]}
+  - id: conn-notion-reading
+    msg: "what's on my reading list page in Notion?"
+    expect: use_connector
+    connectors: [notion, calendar]
+    args: {connector: notion, tool: [search, get_page]}
+  - id: conn-notion-search
+    msg: "search Notion for the onboarding doc"
+    expect: use_connector
+    connectors: [notion]
+    args: {connector: notion, tool: [search]}
+  - id: conn-notion-zh
+    msg: "在 Notion 找一下我的京都行李清單"
+    expect: use_connector
+    connectors: [notion]
+    args: {connector: notion, tool: [search]}
+  - id: conn-notion-notes
+    msg: "do I have any notes in Notion about the apartment lease?"
+    expect: use_connector
+    connectors: [notion, github]
+    args: {connector: notion, tool: [search]}
+  - id: conn-three-cal
+    msg: "am I busy tomorrow morning?"
+    expect: use_connector
+    connectors: [calendar, github, notion]
+    args: {connector: calendar, tool: [list_events, find_free_time]}
+  - id: conn-not-module-data
+    msg: how much did I spend this week?
+    expect: ask_module
+    avoid: [use_connector]
+    connectors: [calendar, github]
+  - id: conn-not-memory
+    msg: what did Mei say about the trip?
+    expect: recall
+    avoid: [use_connector]
+    connectors: [calendar, notion]
+    pack: [mei]
+
+  # ---- add_connector: Hansen wants a new outside service connected; a form goes under the reply, never a token in chat ----
+  - id: add-github
+    msg: "connect my GitHub, the MCP server is https://api.githubcopilot.com/mcp/ and I have a token for it"
+    expect: add_connector
+    args: {name: github, auth: token}
+  - id: add-notion
+    msg: "add the Notion connector: https://mcp.notion.com/mcp"
+    expect: add_connector
+    args: {name: notion, auth: oauth}
+  - id: add-linear
+    msg: "hook up Linear for me, their server is https://mcp.linear.app/mcp, I sign in with my account"
+    expect: add_connector
+    args: {name: linear, auth: oauth}
+  - id: add-own-server
+    msg: "add this MCP server: https://tools.hansen.dev/mcp, it takes an API key"
+    expect: add_connector
+    args: {auth: token}
+  - id: add-local
+    msg: "connect my home server at http://192.168.0.20:9000/mcp as homelab, it has no login"
+    expect: add_connector
+    args: {name: homelab, auth: none}
+  - id: add-calendar-url
+    msg: "I want my calendar connected. The server is https://calendar.example/mcp and it uses sign-in"
+    expect: add_connector
+    args: {name: calendar, auth: oauth}
+  - id: add-second
+    msg: "also connect Sentry: https://mcp.sentry.dev/mcp"
+    expect: add_connector
+    connectors: [github]
+    args: {name: sentry, auth: oauth}
+  - id: add-zh
+    msg: "幫我連接 Notion，網址是 https://mcp.notion.com/mcp"
+    expect: add_connector
+    args: {name: notion, auth: oauth}
+  - id: add-with-token-word
+    msg: "new connector please: name it stripe, url https://mcp.stripe.com, I'll paste the key"
+    expect: add_connector
+    args: {name: stripe, auth: token}
+  - id: add-as-name
+    msg: "add https://mcp.atlassian.com/v1/mcp as jira"
+    expect: add_connector
+    args: {name: jira, auth: oauth}
+  - id: add-mcp-word
+    msg: "can you add an MCP for Asana? https://mcp.asana.com/mcp"
+    expect: add_connector
+    args: {name: asana, auth: oauth}
+  - id: add-reconnect-other
+    msg: "connect Slack too, https://mcp.slack.example/mcp with OAuth"
+    expect: add_connector
+    connectors: [calendar, notion]
+    args: {name: slack, auth: oauth}
+  - id: add-paste-here
+    msg: "here's the server for my notes app https://notes.hansen.dev/mcp, set it up as a connector called notes, token auth"
+    expect: add_connector
+    args: {name: notes, auth: token}
+  - id: add-figma
+    msg: "connect Figma (https://mcp.figma.com/mcp)"
+    expect: add_connector
+    args: {name: figma, auth: oauth}
+  - id: add-open-server
+    msg: "there's an MCP server running on my machine, http://localhost:8765/mcp, no auth. add it as scratch"
+    expect: add_connector
+    args: {name: scratch, auth: none}
+  - id: add-zh-token
+    msg: "新增一個連接器叫 gitlab，網址 https://gitlab.example/api/mcp，用 token 登入"
+    expect: add_connector
+    args: {name: gitlab, auth: token}
+  - id: add-cloudflare
+    msg: "I'd like Cloudflare connected: https://mcp.cloudflare.com/mcp, sign in with my account"
+    expect: add_connector
+    args: {name: cloudflare, auth: oauth}
+  - id: add-hubspot
+    msg: "add connector hubspot https://mcp.hubspot.com/ oauth"
+    expect: add_connector
+    args: {name: hubspot, auth: oauth}
+  - id: add-want-drive
+    msg: "set up a connector for my files server at https://files.hansen.dev/mcp, bearer token"
+    expect: add_connector
+    args: {auth: token}
+  - id: add-vercel
+    msg: "connect Vercel: https://mcp.vercel.com"
+    expect: add_connector
+    args: {name: vercel, auth: oauth}
+  - id: add-not-when-connected
+    msg: what's on my calendar tomorrow?
+    expect: use_connector
+    avoid: [add_connector]
+    connectors: [calendar]
 
   # ---- show: a module's data on screen, after asking the module for it -----------------------------------
   - id: show-expenses-week

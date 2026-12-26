@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import { Card, Mono, Note } from "@/components/ui/Primitives";
 import { Title, Topbar } from "@/components/ui/Topbar";
 import { Builder } from "./Builder";
+import { Connectors } from "./Connectors";
 import { ENV, TABS, type EnvRow } from "./env";
 import { Keys } from "./Keys";
 import { Models } from "./Models";
@@ -23,7 +24,7 @@ export function Settings({ tab }: { tab: SettingsTab }) {
     <>
       <Topbar>
         <Title>Settings</Title>
-        <Mono className="pl-1 text-[11.5px] text-ink3">{tab === "builder" ? "rpc.build.coders · rpc.build.default" : "rpc.llm.config · rpc.llm.usage"}</Mono>
+        <Mono className="pl-1 text-[11.5px] text-ink3">{tab === "builder" ? "rpc.build.coders · rpc.build.default" : tab === "connectors" ? "rpc.conn.list" : "rpc.llm.config · rpc.llm.usage"}</Mono>
       </Topbar>
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         <nav
@@ -54,6 +55,7 @@ export function Settings({ tab }: { tab: SettingsTab }) {
           <div key={tab} className="stagger flex max-w-[820px] flex-col gap-8 px-4 pt-5 pb-16 md:px-8 md:pt-8 md:pb-20">
             {tab === "models" && <Models />}
             {tab === "keys" && <Keys />}
+            {tab === "connectors" && <Connectors />}
             {tab === "builder" && <Builder />}
             {env && (
               <>

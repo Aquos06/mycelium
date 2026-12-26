@@ -33,6 +33,7 @@ interface Command {
 const SETTINGS_LABEL: Record<(typeof SETTINGS_TABS)[number], string> = {
   models: "Models",
   keys: "API keys",
+  connectors: "Connectors",
   builder: "Builder",
   memory: "Memory",
   assistant: "Assistant",
