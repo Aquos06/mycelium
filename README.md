@@ -154,6 +154,7 @@ services/            supervisor, tracer, telegram
 services/memory/     vault (markdown notes) + index + recall + nightly consolidation; rpc.memory.*: schemas/, index/, events/ like the gateway
 services/gateway/    model gateway; rpc.llm.*: schemas/ (config, wire shapes, usage, traces), providers/ (claude, openai_compat), service.py
 services/main/       the planner: thread (KV) + recall pack -> tools/ (pydantic args + handler each) -> out.say / out.ask, trace.plan
+services/connectors/ outside services as MCP servers; rpc.conn.*: lists their tools, runs the ones that read or were allowed
 template/            new-module template + CONTRACT.md
 modules/             hand-written modules (hello, the example every coder is shown)
 grown/               grown modules, their own git repo (gitignored; GROWN_DIR)

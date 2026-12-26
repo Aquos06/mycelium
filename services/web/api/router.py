@@ -6,6 +6,12 @@ so this file is the one place the whole URL surface can be read:
     POST /api/v1/chat/uploads      keep a file to attach to a message (the body is the file; never the bus)
     GET  /api/v1/chat/uploads/{id} that file again, for the thread to show
     DELETE /api/v1/chat/uploads/{id} forget one taken off a message before it was sent
+    GET  /api/v1/connectors        the connectors (outside services), each with its state and tools
+    PUT  /api/v1/connectors/{name} add one, or change its address or token (written to a file, never the bus)
+    PATCH /api/v1/connectors/{name} pause or resume it; allow or stop a tool that changes things
+    DELETE /api/v1/connectors/{name} remove it and forget its token or sign-in
+    POST /api/v1/connectors/{name}/oauth  an address to open to sign in at the service
+    GET  /api/v1/connectors/oauth/…  the two steps of that sign-in the browser makes itself (outside the token gate)
     GET  /api/v1/events            the recent bus events
     PUT  /api/v1/keys/{env}        set a model key from the settings page (written to the keys file, never the bus)
     DELETE /api/v1/keys/{env}      forget it
@@ -24,6 +30,7 @@ from __future__ import annotations
 from fastapi import APIRouter
 
 from ..chat.router import router as chat_router
+from ..connectors.router import router as connectors_router
 from ..events.router import router as events_router
 from ..keys.router import router as keys_router
 from ..modules.router import router as modules_router
@@ -46,6 +53,7 @@ api_router = APIRouter(
 )
 
 api_router.include_router(chat_router, prefix="/chat", tags=["chat"])
+api_router.include_router(connectors_router, prefix="/connectors", tags=["connectors"])
 api_router.include_router(events_router, prefix="/events", tags=["events"])
 api_router.include_router(keys_router, prefix="/keys", tags=["keys"])
 api_router.include_router(modules_router, prefix="/modules", tags=["modules"])

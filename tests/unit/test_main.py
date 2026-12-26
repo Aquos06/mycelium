@@ -192,6 +192,8 @@ def test_tool_specs_are_generated_from_the_argument_models():
         "offer_view",
         "offer_page",
         "open_module",
+        "use_connector",
+        "add_connector",
         "ask",
         "propose_module",
         "change_module",

@@ -17,7 +17,7 @@ VENV ?= $(ROOT)/.venv
 BIN := $(VENV)/bin
 PY ?= python3
 COMPOSE ?= docker compose --project-directory $(ROOT)
-BACKEND := nats postgres tracer supervisor memory gateway main builder web
+BACKEND := nats postgres tracer supervisor memory gateway connectors main builder web
 # the native gateway's port: 8080 is the compose one
 PORT ?= 8081
 SERVICE ?=

@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 
 from mycelium_sdk import RequestSpec
 from mycelium_sdk.blocks import Block, BlockSpec, ChartType, FieldArg, Formatter, Kind
+from mycelium_sdk.connectors import Connect, ConnectorInfo
 from mycelium_sdk.views import Range, View
 
 from .views import ViewOffer
@@ -96,3 +97,5 @@ class TurnData(BaseModel):
     offer: ViewOffer | None = None  # what `offer_view` drew to keep: its card ends the turn
     formatter: Formatter = Field(default_factory=Formatter)
     open: str = ""  # the module whose page `open_module` opens beside the chat with the reply
+    connectors: dict[str, ConnectorInfo] | None = None  # the outside services connected; None: the service is silent
+    connect: Connect | None = None  # the connector `add_connector` put a form for under the reply

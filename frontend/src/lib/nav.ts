@@ -4,7 +4,7 @@
 //   /views            the views kept in chat
 //   /memory           notes, days, search                    /memory/notes/<name>   one note
 //   /memory/days/<2026-10-14>, /memory/weeks/<2026-W42>, /memory/months/<2026-10>   one summary
-//   /settings/<tab>   models | keys | builder | memory | assistant | system | web
+//   /settings/<tab>   models | keys | connectors | builder | memory | assistant | system | web
 //   /voice            the voice screen (⌘J)    /login     the token
 
 import { Boxes, Brain, ChartPie, House, MessageCircle, SlidersHorizontal, type LucideIcon } from "lucide-react";
@@ -24,7 +24,7 @@ export const ROUTES = {
   login: "/login",
 } as const;
 
-export const SETTINGS_TABS = ["models", "keys", "builder", "memory", "assistant", "system", "web"] as const;
+export const SETTINGS_TABS = ["models", "keys", "connectors", "builder", "memory", "assistant", "system", "web"] as const;
 export type SettingsTab = (typeof SETTINGS_TABS)[number];
 
 export interface Tab {

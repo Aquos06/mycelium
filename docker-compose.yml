@@ -169,6 +169,22 @@ services:
       nats: { condition: service_healthy }
     restart: unless-stopped
 
+  connectors:               # the one service that calls an outside service (an MCP server) for Main
+    build: { context: ., dockerfile: services/connectors/Dockerfile }
+    image: ${REGISTRY:-mycelium}/connectors:${IMAGE_TAG:-dev}
+    environment:
+      NATS_URL: nats://core:${NATS_CORE_PASSWORD:?set NATS_CORE_PASSWORD in .env}@nats:4222
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      CONNECTORS_FILE: /srv/connectors/connectors.json   # written by web (a token typed there), read here
+      CONNECTORS_OAUTH: /srv/connectors/oauth            # web signs in, this service uses and refreshes the tokens
+      CONNECTORS_SECRET: ${CONNECTORS_SECRET:-}
+    volumes:
+      - connectors:/srv/connectors
+    networks: [mesh]
+    depends_on:
+      nats: { condition: service_healthy }
+    restart: unless-stopped
+
   main:
     build: { context: ., dockerfile: services/main/Dockerfile }
     image: ${REGISTRY:-mycelium}/main:${IMAGE_TAG:-dev}
@@ -201,9 +217,15 @@ services:
       WEB_TZ: ${MAIN_TZ:-${MEMORY_TZ:-Asia/Taipei}}    # "today" for a view's dates, as Main's
       WEB_KEYS_FILE: /srv/keys/keys.json               # a model key typed on the settings page goes here, never on the bus
       WEB_UPLOADS_DIR: /srv/uploads                    # a file attached to a chat message is kept here, never on the bus
+      WEB_CONNECTORS_FILE: /srv/connectors/connectors.json   # a connector and its token go here, never on the bus
+      WEB_CONNECTORS_OAUTH: /srv/connectors/oauth      # where a sign-in's tokens are kept, for the connectors service
+      CONNECTORS_SECRET: ${CONNECTORS_SECRET:-}        # encrypts that store (32 bytes or more); empty: file mode only
+      # where a browser reaches this gateway: a service sends the browser back here after a sign-in
+      WEB_PUBLIC_URL: ${WEB_PUBLIC_URL:-http://localhost:${WEB_PORT:-8080}}
     volumes:
       - keys:/srv/keys
       - uploads:/srv/uploads
+      - connectors:/srv/connectors
     ports:
       - "127.0.0.1:${WEB_PORT:-8080}:8080"             # Caddy / Tailscale in front of it for anything beyond this machine
     networks: [mesh]
@@ -360,5 +382,6 @@ volumes:
   vault:
   keys:
   uploads:
+  connectors:
   ollama-models:
   hf-cache:

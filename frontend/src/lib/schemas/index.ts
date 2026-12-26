@@ -3,6 +3,7 @@
 // written twice. Import `@/lib/schemas`, never a file inside it: the barrel is the public surface.
 
 export * from "./vocabulary";
+export * from "./connectors";
 export * from "./events";
 export * from "./system";
 export * from "./chat";

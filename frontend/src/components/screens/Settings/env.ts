@@ -6,6 +6,7 @@ import type { SettingsTab } from "@/lib/nav";
 export const TABS: { id: SettingsTab; label: string; svc: string }[] = [
   { id: "models", label: "Models", svc: "gateway" },
   { id: "keys", label: "API keys", svc: ".env secrets" },
+  { id: "connectors", label: "Connectors", svc: "connectors" },
   { id: "builder", label: "Builder", svc: "builder" },
   { id: "memory", label: "Memory", svc: "memory" },
   { id: "assistant", label: "Assistant", svc: "main" },

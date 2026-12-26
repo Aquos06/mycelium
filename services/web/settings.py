@@ -52,6 +52,37 @@ class WebSettings(ServiceSettings):
         description="where a file attached to a chat message is kept (the model gateway's GATEWAY_UPLOADS, on a "
         "volume the two share); unset: nothing can be attached",
     )
+    connectors_file: Path | None = Field(
+        default=None,
+        validation_alias="WEB_CONNECTORS_FILE",
+        description="where a connector and its token are written (the connectors service's CONNECTORS_FILE, on a "
+        "volume the two share); unset: no connectors",
+    )
+    connectors_oauth: Path | None = Field(
+        default=None,
+        validation_alias="WEB_CONNECTORS_OAUTH",
+        description="the OAuth store the two share (CONNECTORS_OAUTH): this gateway signs in, that service uses it",
+    )
+    connectors_secret: str = Field(
+        default="",
+        validation_alias="CONNECTORS_SECRET",
+        description="encrypts that store (32 bytes or more); the same in both",
+        repr=False,
+    )
+
+    @field_validator("connectors_secret")
+    @classmethod
+    def _secret_long_enough(cls, v: str) -> str:
+        if v and len(v.encode()) < 32:
+            raise ValueError("CONNECTORS_SECRET is shorter than 32 bytes: make it longer, or leave it empty")
+        return v
+
+    public_url: str | None = Field(
+        default=None,
+        validation_alias="WEB_PUBLIC_URL",
+        description="the address a browser reaches this gateway at (https://host, no path): where a service sends "
+        "the browser back after a sign-in; unset: no connector can sign in with OAuth",
+    )
     # NoDecode: pydantic-settings would otherwise JSON-decode the env value (and refuse "a,b"); the validator splits it
     cors_origins: Annotated[list[str], NoDecode] = Field(
         default=DEV_ORIGINS,
@@ -64,7 +95,9 @@ class WebSettings(ServiceSettings):
     def _tz(cls, v: str) -> str:
         return timezone(v)
 
-    @field_validator("token", "keys_file", "uploads_dir", mode="before")
+    @field_validator(
+        "token", "keys_file", "uploads_dir", "connectors_file", "connectors_oauth", "public_url", mode="before"
+    )
     @classmethod
     def _empty_means_open(cls, v: Any) -> Any:
         return None if isinstance(v, str) and not v.strip() else v

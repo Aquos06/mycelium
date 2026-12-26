@@ -21,6 +21,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException  # the base: the router's own 404 is one of these, fastapi's subclass it
 
+from ..connectors.store import OAUTH_PATH
 from ..service import WebGateway
 from ..settings import WebSettings
 from .deps import authorized, bearer_from_header, origin_allowed
@@ -64,7 +65,11 @@ def create_app(gw: WebGateway, settings: WebSettings) -> FastAPI:
         if request.url.path.startswith(GATE):
             if not origin_allowed(settings, request.headers.get("origin"), request.headers.get("host")):
                 return refusal(403, "this origin is not one the app is served from (WEB_CORS_ORIGINS)")
-            if not authorized(settings, bearer_from_header(request.headers.get("authorization", ""))):
+            # a sign-in's two browser steps carry no login: a ticket good once and a cookie stand in (connectors/store.py)
+            signing_in = request.method == "GET" and request.url.path.startswith(OAUTH_PATH + "/")
+            if not signing_in and not authorized(
+                settings, bearer_from_header(request.headers.get("authorization", ""))
+            ):
                 return refusal(401, "a bearer token is required (WEB_TOKEN)")
         return await call_next(request)
 

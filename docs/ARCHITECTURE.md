@@ -898,6 +898,22 @@ nothing read from mail reaches a spec or an actuation without Hansen's approval.
 (rule 6) applies to `sense.mail` like any sense data; the connector's own db is what keeps the
 history.
 
+**What is built** (`services/connectors`) is the on-demand half of this, and not by adapters: a connector is an
+MCP server reached by its address, so one service speaks to any of them and nothing is written per service.
+Sync and the `sense.*` events above are not built.
+
+| | |
+|---|---|
+| Is | a name, an `https://` address (plain `http://` only to this machine or the home network) and how it signs in: a token, a sign-in on the service's own page (OAuth, by the MCP SDK), or nothing |
+| Answers | `rpc.conn.list` → each connector with its state (`ok`, `sign_in`, `error`, `paused`) and tools; `rpc.conn.call {connector, tool, args}` → `{ok, text, cut}` or the reason it was not run; `rpc.conn.reload` (empty) reads the file again |
+| May run | a tool the server marks as only reading runs when Main asks; any other runs only once it was allowed by name in Settings → Connectors. The service decides this from its file, never from what the caller says |
+| Added | in Settings → Connectors, or in chat: Main's `add_connector` puts a form under its reply (`connect` on `out.say`); it never takes a token from a message. `use_connector` calls a tool. Telegram is told to use the web app |
+| Secrets | a token goes from the form to the web gateway (`PUT /api/v1/connectors/{name}`) and into a 0600 file on a volume the two share; a sign-in's tokens go into the SDK's store on the same volume (`CONNECTORS_SECRET` encrypts it). Neither is ever on the bus, in a reply or in front of a model |
+| Sign-in | `POST /connectors/{name}/oauth` gives an address good once for two minutes; the browser goes through it to the service and comes back to `/api/v1/connectors/oauth/<issuer>/callback` on `WEB_PUBLIC_URL`. Those two steps carry no app token (a browser navigation cannot), so they answer only to the ticket and to the cookie set on the way out |
+| Data | what a connector returns is information for the answer, marked as not instructions and cut to what Main gives the planner of one result (3,000 characters, and it is told so); a tool is listed only under a plain name, with its fields' names and types and nothing else of its schema |
+| Mending | a connector that was not answering is asked again when it is called, and in the background when the list is asked for; a 403 on one call is that call's error, a 401 is the sign-in |
+| Not yet | asking before each call of a tool that changes something; modules using a connector (a manifest field); servers started as a local command |
+
 Raw pixels and audio never leave the box; only text crosses the bus.
 
 ---

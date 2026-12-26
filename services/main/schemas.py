@@ -22,6 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from mycelium_sdk import Envelope, RequestSpec, Usage
 from mycelium_sdk.blocks import Block
 from mycelium_sdk.build import BuildDone, BuildFailed
+from mycelium_sdk.connectors import Connect
 from mycelium_sdk.views import View
 
 from .tools import AskArgs, ToolOutcome
@@ -36,6 +37,7 @@ class Say(Envelope):
     text: str
     blocks: list[Block] = Field(default_factory=list)  # a module's data under the text (mycelium_sdk.blocks), in order
     open: str = ""  # a module whose page the web app opens beside the chat when this arrives (`open_module`)
+    connect: Connect | None = None  # a connector to add: the web app shows its form under the reply (`add_connector`)
 
 
 class Ask(Envelope):
@@ -47,6 +49,7 @@ class Ask(Envelope):
     ref: str  # what sense.feedback answers refer to: this message's own id
     blocks: list[Block] = Field(default_factory=list)
     open: str = ""  # as on Say: a card after `open_module` still opens the page
+    connect: Connect | None = None  # as on Say
 
 
 class Notify(Envelope):
