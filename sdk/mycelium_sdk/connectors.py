@@ -162,10 +162,26 @@ def oauth_app(directory: str | Path, redirect_uri: str | None = None, secret: st
     """The MCP SDK's OAuth client over the store both services share. The web gateway gives the address the browser
     comes back to; the connectors service gives none, since it only uses and refreshes what is stored. Imported
     here, not at the top: a module's image has the SDK without `mcp`."""
-    from mcp.client.oauth import FileOAuthStore, OAuthApp
+    from mcp.client.oauth import FileOAuthStore, OAuthApp, ServerSettings
+
+    from .connector_catalog import known_at
+
+    async def settings(ctx: Any) -> Any:
+        """A known service whose sign-in describes itself wrongly (Strava: it names itself by another address than
+        its server points to, and does not say it takes PKCE) is let through, for that server alone: the catalog
+        says which, and how. Every other server keeps the SDK's refusals."""
+        listed = known_at(ctx.server_url)
+        if listed is None or not (listed.lenient_issuer or listed.assume_pkce):
+            return None
+        return ServerSettings(
+            skip_issuer_metadata_validation=listed.lenient_issuer, assume_pkce_support=listed.assume_pkce
+        )
 
     return OAuthApp(
-        "mycelium", store=FileOAuthStore(directory, encryption_key=secret or None), redirect_uri=redirect_uri
+        "mycelium",
+        store=FileOAuthStore(directory, encryption_key=secret or None),
+        redirect_uri=redirect_uri,
+        server_settings=settings,
     )
 
 

@@ -178,8 +178,10 @@ services:
       CONNECTORS_FILE: /srv/connectors/connectors.json   # written by web (a token typed there), read here
       CONNECTORS_OAUTH: /srv/connectors/oauth            # web signs in, this service uses and refreshes the tokens
       CONNECTORS_SECRET: ${CONNECTORS_SECRET:-}
+      CONNECTORS_CATALOG: /srv/catalog/services.yaml     # which known service's sign-in is let through as it is
     volumes:
       - connectors:/srv/connectors
+      - ./services/connectors/catalog:/srv/catalog:ro
     networks: [mesh]
     depends_on:
       nats: { condition: service_healthy }
