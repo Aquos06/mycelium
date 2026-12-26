@@ -1,14 +1,18 @@
 "use client";
 
-// The 48px bar over a screen: a crumb, a title, and the screen's own controls on the right.
+// The 48px bar over a screen: a crumb, a title, the screen's own controls on the right, and last the theme button.
 
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { ThemeToggle } from "./ThemeToggle";
 
 export function Topbar({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <header className={cn("glass relative z-10 flex h-12 shrink-0 items-center gap-2 border-b border-line px-6", className)}>{children}</header>
+    <header className={cn("glass relative z-10 flex h-12 shrink-0 items-center gap-2 border-b border-line px-6", className)}>
+      <div className="flex min-w-0 flex-1 items-center gap-2">{children}</div>
+      <ThemeToggle />
+    </header>
   );
 }
 

@@ -4,7 +4,7 @@
 // builder grew can be deleted from its row: the trash shows on hover (always on a touch screen) and opens the dialog
 // that says what happens to it.
 
-import { Moon, Search, Sun, Trash2 } from "lucide-react";
+import { Search, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -16,7 +16,6 @@ import { ROUTES, TABS, tabForPath, threadOf } from "@/lib/nav";
 import { deletable, useMissingKeys, useModules } from "@/lib/queries";
 import type { ModuleRow } from "@/lib/schemas";
 import { statusOf } from "@/lib/status";
-import { useTheme } from "@/lib/use-theme";
 import { cn } from "@/lib/utils";
 import { DeleteModuleDialog, type DeleteTarget } from "./DeleteModuleDialog";
 import { Logo } from "./Logo";
@@ -42,7 +41,6 @@ export function Sidebar({ onSearch }: { onSearch?: () => void }) {
   const { modules } = mods;
   const missing = useMissingKeys();
   const threads = useThreads();
-  const { theme, setChoice } = useTheme();
 
   const alive = modules.filter((m) => statusOf(m) === "running").length;
   const counts = useMemo(() => {
@@ -143,15 +141,6 @@ export function Sidebar({ onSearch }: { onSearch?: () => void }) {
               {sensesOn} {sensesOn === 1 ? "sense" : "senses"} on
             </span>
           </div>
-          <button
-            type="button"
-            onClick={() => setChoice(theme === "dark" ? "light" : "dark")}
-            aria-label={theme === "dark" ? "Switch to the light theme" : "Switch to the dark theme"}
-            title={theme === "dark" ? "Light theme" : "Dark theme"}
-            className="ml-auto flex size-7 shrink-0 items-center justify-center rounded-row text-ink3 hover:bg-hover hover:text-ink active:scale-95"
-          >
-            {theme === "dark" ? <Sun className="size-[15px]" strokeWidth={1.9} /> : <Moon className="size-[15px]" strokeWidth={1.9} />}
-          </button>
         </div>
       </div>
       <DeleteModuleDialog
