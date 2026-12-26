@@ -553,3 +553,21 @@ def test_ask_module_args_accept_the_prefixed_request_name_the_prompt_shows():
     assert AskModuleArgs(module="hello", action="stats").action == "stats"
     with pytest.raises(ValidationError):
         AskModuleArgs(module="hello", action="other.stats")  # a different module's request is not a slip
+
+
+async def test_a_call_the_reply_ran_out_of_room_in_is_not_run_and_the_planner_is_told(world):
+    """A reply cut at its token cap ends inside its last call, whose arguments are missing or half there: the calls
+    before it run, that one does not reach the module, and what goes back says to make it again."""
+    whole = {"module": "expenses", "action": "summary", "args": {"month": "2026-10"}}
+    cut = {**call("ask_module", whole), "stop_reason": "max_tokens"}
+    cut["tool_calls"] = [
+        {"id": "t1", "name": "ask_module", "input": whole},
+        {"id": "t2", "name": "ask_module", "input": {}},  # as a provider hands over a call it never saw the end of
+    ]
+    world.llm_script = [cut, say("NT$4,210 so far.")]
+    await world.send("sense.chat", chat("how much this month, and last?").data)
+    assert world.module_calls == [("rpc.mod.expenses.summary", {"month": "2026-10"})]
+    results = world.llm_requests[1]["messages"][-1]["content"]
+    assert [r["tool_use_id"] for r in results] == ["t1", "t2"]
+    assert "cut off" in results[1]["content"] and "cut off" not in results[0]["content"]
+    assert world.bus.events("out.say")[-1][1]["text"] == "NT$4,210 so far."

@@ -158,6 +158,12 @@ M = TypeVar("M", bound=BaseModel)
 MODEL_DOWN_REPLY = "I can't reach my model right now, so I can't answer this yet. I kept your message."
 MODEL_SLOW_REPLY = "My model took too long to answer this time, so I stopped. I kept your message: ask me again."
 OUT_OF_ROUNDS = "planner did not finish"
+# what goes back for a call the reply ran out of room in the middle of: its arguments are missing or half there
+CUT_OFF = (
+    "this call was cut off before it was whole (the reply ran out of room), so it was not run and nothing was done "
+    "by it. The calls before it in the same step did run. Make this one again, with fewer calls in one step"
+)
+MAX_TOKENS = "max_tokens"  # a reply's stop_reason when it ran out of room
 BUILD_IT = "Build it"
 CHANGE_IT = "Change it"
 DELETE_IT = "Delete it"
@@ -676,8 +682,12 @@ class MainService:
             content += [ToolUse(id=c.id, name=c.name, input=c.input) for c in r.tool_calls]
             messages.append(ChatMessage(role=Role.ASSISTANT, content=content))
             results = []
+            cut = r.tool_calls[-1].id if r.stop_reason == MAX_TOKENS else None
             for c in r.tool_calls:
-                outcome = await self.checkin_tools.call(c.name, c.input, ctx)
+                if c.id == cut:  # the reply ran out of room inside this call: half its arguments, so not run
+                    outcome = ToolOutcome(name=c.name, input=c.input, result={"ok": False, "error": CUT_OFF})
+                else:
+                    outcome = await self.checkin_tools.call(c.name, c.input, ctx)
                 tool_log.append(outcome)
                 results.append(outcome.tool_result(c.id, MAX_TOOL_RESULT_CHARS))
                 if c.name == STAY_QUIET.name:  # its choice, whatever its arguments
@@ -1341,8 +1351,12 @@ class MainService:
             messages.append(ChatMessage(role=Role.ASSISTANT, content=content))
 
             results = []
+            cut = r.tool_calls[-1].id if r.stop_reason == MAX_TOKENS else None
             for c in r.tool_calls:
-                outcome = await self.tools.call(c.name, c.input, ctx)
+                if c.id == cut:  # the reply ran out of room inside this call: half its arguments, so not run
+                    outcome = ToolOutcome(name=c.name, input=c.input, result={"ok": False, "error": CUT_OFF})
+                else:
+                    outcome = await self.tools.call(c.name, c.input, ctx)
                 if asked is None and proposed is None:  # the first valid `ask` or proposal ends the turn
                     if isinstance(outcome.args, AskArgs):
                         asked = outcome.args

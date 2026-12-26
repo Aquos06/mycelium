@@ -18,16 +18,19 @@ planner:
   claude:
     kind: claude
     model: claude-sonnet-5-5
+    max_tokens: 4096        # a step that writes several records (a week of a plan) does not fit the default 1024
     price_in_per_m: 2.0
     price_out_per_m: 10.0
   openai:
     kind: openai            # OPENAI_API_KEY
     model: gpt-5-mini
+    max_tokens: 4096
     price_in_per_m: 0.25
     price_out_per_m: 2.0
   ollama:
     kind: ollama            # http://ollama:11434/v1, no key; docker compose --profile local
     model: qwen2.5:14b
+    max_tokens: 4096
   vllm:
     kind: vllm              # no key; a reasoning model spends tokens thinking before it answers, hence max_tokens
     endpoint: ${VLLM_ENDPOINT:-http://vllm:8000/v1}
