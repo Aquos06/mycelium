@@ -27,6 +27,7 @@ opencode:
   not_kinds: [openai]      # run.sh sets it up as a generic endpoint, which sends max_tokens: OpenAI's models refuse it
   claude_proxy: false      # its anthropic provider wants another base URL than the gateway's; not worked out
   env: {MODEL_CONTEXT: AGENT_CONTEXT, MODEL_MAX_OUTPUT: AGENT_MAX_OUTPUT}
+  memory_mb: 4096          # it passes 2 GB within a minute of reading a module's files, and is killed there (exit 137)
 
 codex:
   label: Codex
