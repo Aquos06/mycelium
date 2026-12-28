@@ -261,6 +261,16 @@ export function mockKeptViews(): KeptViews {
   return { views: mockKept.slice() };
 }
 
+/** One kept view over a picked range: the same drawing, titled for that range (a mock module has one answer). */
+export function mockKeptView(module: string, id: string, range: ViewRange): MockKept {
+  const v = mockKept.find((k) => k.module === module && k.id === id);
+  if (!v) throw new ApiError(404, `no kept view ${module}.${id}`);
+  if (!v.range) return v;
+  const words = range === "all" ? "all time" : v.compare ? `this ${range} vs last ${range}` : `this ${range}`;
+  const title = `${v.name} · ${words}`;
+  return { ...v, range, title, block: v.block && ({ ...v.block, title } as MockKept["block"]) };
+}
+
 export function mockDeleteKeptView(module: string, id: string): DeletedView {
   if (!mockKept.some((v) => v.module === module && v.id === id)) throw new ApiError(404, `no kept view ${module}.${id}`);
   mockKept = mockKept.filter((v) => !(v.module === module && v.id === id));

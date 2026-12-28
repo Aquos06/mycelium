@@ -358,6 +358,28 @@ def test_the_views_page_draws_each_kept_view_or_says_why_not():
         assert len([d for s, d in asked if s.endswith(".summary")]) == 3  # the pie's, and the comparison's two periods
 
 
+def test_a_kept_view_over_a_range_is_drawn_over_another_when_asked():
+    """This week's is thin on a Monday: the page asks for the same view over the month, and what is kept stays."""
+    with _client() as (client, gw, bus):
+        asked = _module(client, bus, {**SPENDING, "requests": {**SPENDING["requests"], "summary": RANGED}})
+        _main(client, bus, KEPT)
+        year = client.get(f"{API}/views/spending/vs_last", params={"range": "year"}).json()
+        assert (year["id"], year["range"], year["title"]) == ("vs_last", "year", "By category · this year vs last year")
+        assert [s["label"] for s in year["block"]["series"]] == ["This year", "Last year"]
+        froms = [d["from"] for s, d in asked if s.endswith(".summary")]
+        assert len(froms) == 2 and all(f.endswith("-01-01") for f in froms)  # only this view was asked for
+        everything = client.get(f"{API}/views/spending/vs_last", params={"range": "all"}).json()
+        assert everything["compare"] is False and year["compare"] is True  # all time has nothing before it
+        own = client.get(f"{API}/views/spending/vs_last").json()
+        assert (own["range"], own["title"]) == ("month", "By category · this month vs last month")
+        pie = client.get(f"{API}/views/spending/spending_pie", params={"range": "year"}).json()
+        assert pie["range"] is None and pie["title"] == "Spending pie"  # one without a range is itself
+        assert client.get(f"{API}/views/spending/nothing").status_code == 404
+        assert client.get(f"{API}/views/spending/vs_last", params={"range": "decade"}).status_code == 422
+        assert client.get(f"{API}/views/Not_A_Name/vs_last").status_code == 400
+        assert client.get(f"{API}/views").json()["views"][1]["range"] == "month"  # what is kept did not change
+
+
 def test_a_module_page_shows_the_views_kept_for_it_after_its_own():
     views = {"week": {"title": "This week", "request": "summary", "args": {"from": "$week_start"}, "show": "stats"}}
     with _client() as (client, gw, bus):

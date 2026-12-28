@@ -15,6 +15,7 @@ export const queryKeys = {
   moduleLogs: (name: string) => ["module-logs", name] as const,
   moduleViews: (name: string, range: string | null = null) => (range ? (["module-views", name, range] as const) : (["module-views", name] as const)),
   keptViews: () => ["kept-views"] as const,
+  keptViewOver: (module: string, id: string, range: string) => ["kept-views", module, id, range] as const,
   connectors: () => ["connectors"] as const,
   connectorCallback: (url: string) => ["connectors", "callback", url] as const,
   core: () => ["core-probes"] as const,
