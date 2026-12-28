@@ -14,12 +14,14 @@ to every service.
 from __future__ import annotations
 
 import logging
+from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 LOG_LEVELS = tuple(logging.getLevelNamesMapping())
+PLACEHOLDER = "change-me"  # what .env.example ships where a password goes; `make env` writes real ones
 
 
 def timezone(value: str) -> str:
@@ -36,6 +38,15 @@ class ServiceSettings(BaseSettings):
 
     nats_url: str = Field(default="nats://nats:4222", validation_alias="NATS_URL")
     log_level: str = Field(default="INFO", validation_alias="LOG_LEVEL")
+
+    @field_validator("nats_url")
+    @classmethod
+    def _no_placeholder_password(cls, v: str) -> str:
+        if urlsplit(v).password == PLACEHOLDER:
+            raise ValueError(
+                "the bus password is still the placeholder from .env.example: run `make env`, or set NATS_CORE_PASSWORD"
+            )
+        return v
 
     @field_validator("log_level")
     @classmethod

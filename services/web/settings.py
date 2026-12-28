@@ -18,7 +18,12 @@ class WebSettings(ServiceSettings):
     token: str | None = Field(
         default=None,
         validation_alias="WEB_TOKEN",
-        description="the one login: the browser presents it as a bearer token; empty leaves the gateway open (LAN only)",
+        description="the one login: the browser presents it as a bearer token; empty leaves the gateway open, which needs WEB_ALLOW_OPEN",
+    )
+    allow_open: bool = Field(
+        default=False,
+        validation_alias="WEB_ALLOW_OPEN",
+        description="start without a token: only on a machine nobody else reaches (the gateway refuses to start otherwise)",
     )
     user_name: str = Field(default="Hansen", min_length=1, max_length=60, validation_alias="WEB_USER_NAME")
     buffer: int = Field(
