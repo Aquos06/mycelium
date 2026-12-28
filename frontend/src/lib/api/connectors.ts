@@ -3,10 +3,12 @@
 
 import { API, apiFetch } from "./client";
 import {
+  connectorCallbackSchema,
   connectorOutSchema,
   connectorRemovedSchema,
   connectorSignInSchema,
   connectorsSchema,
+  type ConnectorCallback,
   type ConnectorIn,
   type ConnectorOut,
   type ConnectorRemoved,
@@ -20,6 +22,14 @@ export function fetchConnectors(): Promise<Connectors> {
   return apiFetch<Connectors>(`${API}/connectors`, {
     parse: { schema: connectorsSchema, what: "the connectors" },
     mock: async () => (await import("@/lib/mock")).mockConnectors(),
+  });
+}
+
+/** The exact callback address to register an app of your own with, for the server at `url`. */
+export function fetchConnectorCallback(url: string): Promise<ConnectorCallback> {
+  return apiFetch<ConnectorCallback>(`${API}/connectors/callback?url=${encodeURIComponent(url)}`, {
+    parse: { schema: connectorCallbackSchema, what: "the callback address" },
+    mock: async () => (await import("@/lib/mock")).mockConnectorCallback(url),
   });
 }
 

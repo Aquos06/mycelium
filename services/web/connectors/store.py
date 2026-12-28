@@ -22,8 +22,11 @@ import secrets
 import time
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from mycelium_sdk import Bus, now_iso
+from mycelium_sdk.connector_adapters import adapter
+from mycelium_sdk.connector_catalog import known_at
 from mycelium_sdk.connectors import (
     OWNER,
     TOOL_RE,
@@ -33,7 +36,9 @@ from mycelium_sdk.connectors import (
     ConnectorInfo,
     ConnectorList,
     clean_name,
+    clean_url,
     oauth_app,
+    sign_in_facts,
     stored,
 )
 
@@ -77,6 +82,7 @@ class Connectors:
         self.app = app  # the MCP SDK's OAuthApp; built on first use, so a gateway without OAuth never imports it
         self._oauth_dir, self._secret = oauth_dir, secret
         self._tickets: dict[str, tuple[str, float]] = {}
+        self._leaving: dict[str, Connector] = {}  # by address: one whose sign-in is being forgotten right now
         self._tasks: set[asyncio.Task[None]] = set()
 
     @property
@@ -88,7 +94,9 @@ class Connectors:
     async def listed(self) -> ConnectorList:
         return ConnectorList.model_validate(await self._ask("rpc.conn.list", 10.0))
 
-    async def put(self, name: str, url: str, auth: Auth, token: str) -> ConnectorInfo:
+    async def put(
+        self, name: str, url: str, auth: Auth, token: str, client_id: str = "", client_secret: str = ""
+    ) -> ConnectorInfo:
         name = clean_name(name)
         defs = self.file.load()
         if name not in defs and len(defs) >= MAX_CONNECTORS:
@@ -96,10 +104,18 @@ class Connectors:
         if auth == Auth.OAUTH and not self.can_sign_in:
             raise ConnectorsOff("this gateway cannot run a sign-in: set WEB_PUBLIC_URL to the address you open it at")
         was = defs.get(name)
-        new = stored(url, auth, token, was=was, added=now_iso())
+        new = stored(url, auth, token, was=was, added=now_iso(), client_id=client_id, client_secret=client_secret)
+        listed = known_at(new.url)
+        if auth == Auth.OAUTH and listed is not None and not listed.ready and not new.client_id:
+            raise ValueError(
+                f"{listed.title} lets no app register itself: register one with {listed.title} "
+                "and give its client id and secret here"
+            )
         info = await self._saved(name, {**defs, name: new}, defs)
-        if was is not None and was.auth == Auth.OAUTH and (was.url, was.auth) != (new.url, new.auth):
-            await self._forget(name, was)  # the sign-in was for the address it had: nothing uses it now
+        if was is not None and was.auth == Auth.OAUTH and same_sign_in(was) != same_sign_in(new):
+            # the sign-in was for the address and the app it had: nothing uses it now. Only once the change is
+            # taken: one that failed leaves it signed in
+            await self._forget(name, was)
         return info
 
     async def change(self, name: str, paused: bool | None, allow: dict[str, bool]) -> ConnectorInfo:
@@ -127,13 +143,18 @@ class Connectors:
             await self._forget(name, c)
 
     async def _forget(self, name: str, c: Connector) -> None:
-        """Delete a sign-in's tokens, and tell the service they are done with. Ours go either way."""
+        """Delete a sign-in's tokens, and tell the service they are done with. Ours go either way. The file no
+        longer has this connector (or has it changed), so the app it signed in as is handed over here: the tokens
+        are found, and taken back at the service, as that app."""
         if not self.can_sign_in:
             return
+        self._leaving[c.url] = c
         try:
             await self._app().auth(c.url, user_id=OWNER).delete_tokens()
         except Exception as e:
             log.info("connector %s: its tokens were not revoked there (%s)", name, type(e).__name__)
+        finally:
+            self._leaving.pop(c.url, None)
 
     def _put_back(self, before: dict[str, Connector]) -> None:
         """The service did not answer a change: the file goes back, and the service is asked once more, without
@@ -185,9 +206,27 @@ class Connectors:
                     "this gateway cannot run a sign-in: set WEB_PUBLIC_URL to the address you open it at"
                 )
             self.app = oauth_app(
-                self._oauth_dir, f"{self.public_url}{OAUTH_PATH}/{{issuer_hash}}/callback", self._secret
+                self._oauth_dir,
+                f"{self.public_url}{OAUTH_PATH}/{{issuer_hash}}/callback",
+                self._secret,
+                self.file,
+                self._leaving.get,
             )
         return self.app
+
+    async def returns_to(self, url: str) -> str:
+        """The exact address a sign-in for this server comes back to: what an app registered by hand is given as
+        its callback (redirect URI), where the service wants more than a domain."""
+        from mcp.client.oauth import issuer_hash
+
+        if not self.public_url:
+            raise ConnectorsOff("this gateway cannot run a sign-in: set WEB_PUBLIC_URL to the address you open it at")
+        url = clean_url(url)
+        listed = known_at(url)
+        through = adapter(listed.adapter) if listed else None
+        at = urlsplit(url)
+        issuer = through.issuer if through else (await sign_in_facts(url)).issuer or f"{at.scheme}://{at.netloc}"
+        return f"{self.public_url}{OAUTH_PATH}/{issuer_hash(issuer)}/callback"
 
     def ticket(self, name: str) -> str:
         """An address the browser can open without the app's login: good once, for two minutes."""
@@ -235,6 +274,11 @@ class Connectors:
         except TimeoutError:
             pass  # signed in all the same: the service reads the store on its next call
         return str(done.data.get("name") or "the connector")
+
+
+def same_sign_in(c: Connector) -> tuple[str, Auth, str]:
+    """What a sign-in is for: when any of it changes, the tokens it left are no use."""
+    return c.url, c.auth, c.client_id
 
 
 def why(e: BaseException) -> str:

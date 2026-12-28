@@ -75,10 +75,29 @@ describe("Settings, Connectors", () => {
     expect(mockConnectors().connectors.some((c) => c.name === "github")).toBe(false);
   });
 
-  it("a known service is picked from the list, with no address to find; one that cannot be added yet says so", async () => {
+  it("a service that lets no app register itself is signed in to with an app of your own, its id and secret typed here", async () => {
     renderScreen(<Settings tab="connectors" />, []);
     const known = await screen.findByRole("group", { name: "Known services" });
-    expect(within(known).getByRole("button", { name: /Gmail.*Not yet/ })).toBeDisabled();
+    await userEvent.click(within(known).getByRole("button", { name: /Hevy.*Your own app/ }));
+    const app = await screen.findByRole("group", { name: "Your app at mcp.hevy.com" });
+    expect(await within(app).findByText("https://mycelium.example/api/v1/connectors/oauth/mcphevycom/callback")).toBeInTheDocument(); // the whole callback, for a service that wants it
+    expect(within(app).getByText("mycelium.example")).toBeInTheDocument(); // and its domain, for one that wants only that
+    const signIn = screen.getByRole("button", { name: "Sign in at mcp.hevy.com" });
+    expect(signIn).toBeDisabled(); // nothing to sign in as yet
+    await userEvent.type(screen.getByLabelText("hevy client secret"), "x");
+    expect(screen.getByText(/Type the client id too/)).toBeInTheDocument(); // a secret alone would be thrown away
+    expect(signIn).toBeDisabled();
+    await userEvent.clear(screen.getByLabelText("hevy client secret"));
+    await userEvent.type(screen.getByLabelText("hevy client id"), "100200");
+    await userEvent.type(screen.getByLabelText("hevy client secret"), "s3cret-of-the-app");
+    await userEvent.click(signIn);
+    await waitFor(() => expect(mockConnectors().connectors.find((c) => c.name === "hevy")?.own_app).toBe(true));
+    await waitFor(() => expect(screen.queryByDisplayValue("s3cret-of-the-app")).not.toBeInTheDocument()); // typed once, not kept on the page
+  });
+
+  it("a known service is picked from the list, with no address to find", async () => {
+    renderScreen(<Settings tab="connectors" />, []);
+    const known = await screen.findByRole("group", { name: "Known services" });
     await userEvent.click(within(known).getByRole("button", { name: /GitHub/ }));
     expect(screen.getByText("api.githubcopilot.com")).toBeInTheDocument();
     expect(screen.getByText(/takes a personal access token/)).toBeInTheDocument();

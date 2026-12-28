@@ -136,7 +136,10 @@ async def add_connector(args: AddConnectorArgs, ctx: ToolContext) -> dict[str, A
             ),
         }
     if listed is not None and not listed.ready:
-        return {"ok": False, "error": f"{listed.title} cannot be connected yet: it {listed.note}. Say so plainly"}
+        return {
+            "ok": False,
+            "error": f"{listed.title} cannot be connected from chat: it {listed.note}. Say so plainly",
+        }
     try:
         name = clean_name(listed.name if listed and not given else args.name)
         url = clean_url(listed.url if listed else args.url)

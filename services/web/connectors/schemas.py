@@ -18,6 +18,10 @@ class ConnectorIn(WebSchema):
     auth: Auth = Auth.NONE
     # SecretStr: a log line or an error that prints this model shows stars. Empty: keep the one stored for this address
     token: SecretStr = Field(default=SecretStr(""), max_length=KEY_MAX)
+    # an app registered by hand with the service, for one that lets no app register itself. The secret is kept like
+    # a token: empty keeps the one stored for this address and this app
+    client_id: str = Field(default="", max_length=200)
+    client_secret: SecretStr = Field(default=SecretStr(""), max_length=KEY_MAX)
 
 
 class ConnectorChange(WebSchema):
@@ -34,7 +38,13 @@ class ConnectorsOut(WebSchema):
     ok: Literal[True] = True
     connectors: list[ConnectorInfo] = Field(default_factory=list)
     oauth: bool = False  # this gateway can run a sign-in (it knows its own public address)
+    returns_to: str = ""  # where a sign-in comes back to: what an app registered by hand is told (its callback)
     catalog: list[Known] = Field(default_factory=lambda: list(catalog()))  # services whose address is known
+
+
+class ReturnsTo(WebSchema):
+    ok: Literal[True] = True
+    address: str  # the callback (redirect URI) to give an app registered by hand for this server
 
 
 class Removed(WebSchema):

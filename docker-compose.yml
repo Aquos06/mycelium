@@ -175,12 +175,13 @@ services:
     environment:
       NATS_URL: nats://core:${NATS_CORE_PASSWORD:?set NATS_CORE_PASSWORD in .env}@nats:4222
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
-      CONNECTORS_FILE: /srv/connectors/connectors.json   # written by web (a token typed there), read here
-      CONNECTORS_OAUTH: /srv/connectors/oauth            # web signs in, this service uses and refreshes the tokens
+      CONNECTORS_FILE: /srv/connectors-data/connectors.json   # written by web (a token typed there), read here
+      CONNECTORS_OAUTH: /srv/connectors-data/oauth            # web signs in, this service uses and refreshes the tokens
       CONNECTORS_SECRET: ${CONNECTORS_SECRET:-}
       CONNECTORS_CATALOG: /srv/catalog/services.yaml     # which known service's sign-in is let through as it is
+      CONNECTORS_TZ: ${MAIN_TZ:-${MEMORY_TZ:-Asia/Taipei}}   # a day asked of an adapter (Strava) is your day, as Main's
     volumes:
-      - connectors:/srv/connectors
+      - connectors:/srv/connectors-data   # not /srv/connectors: that is the service's own code, which a volume there would hide
       - ./services/connectors/catalog:/srv/catalog:ro
     networks: [mesh]
     depends_on:
@@ -223,8 +224,8 @@ services:
       WEB_TZ: ${MAIN_TZ:-${MEMORY_TZ:-Asia/Taipei}}    # "today" for a view's dates, as Main's
       WEB_KEYS_FILE: /srv/keys/keys.json               # a model key typed on the settings page goes here, never on the bus
       WEB_UPLOADS_DIR: /srv/uploads                    # a file attached to a chat message is kept here, never on the bus
-      WEB_CONNECTORS_FILE: /srv/connectors/connectors.json   # a connector and its token go here, never on the bus
-      WEB_CONNECTORS_OAUTH: /srv/connectors/oauth      # where a sign-in's tokens are kept, for the connectors service
+      WEB_CONNECTORS_FILE: /srv/connectors-data/connectors.json   # a connector and its token go here, never on the bus
+      WEB_CONNECTORS_OAUTH: /srv/connectors-data/oauth      # where a sign-in's tokens are kept, for the connectors service
       CONNECTORS_SECRET: ${CONNECTORS_SECRET:-}        # encrypts that store (32 bytes or more); empty: file mode only
       CONNECTORS_CATALOG: /srv/catalog/services.yaml   # the services offered on the settings page; edit the file, no rebuild
       # where a browser reaches this gateway: a service sends the browser back here after a sign-in
@@ -232,7 +233,7 @@ services:
     volumes:
       - keys:/srv/keys
       - uploads:/srv/uploads
-      - connectors:/srv/connectors
+      - connectors:/srv/connectors-data   # not /srv/connectors: that is the service's own code, which a volume there would hide
       - ./services/connectors/catalog:/srv/catalog:ro
     ports:
       - "127.0.0.1:${WEB_PORT:-8080}:8080"             # Caddy / Tailscale in front of it for anything beyond this machine

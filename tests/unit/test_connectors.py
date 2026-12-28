@@ -16,6 +16,7 @@ from mycelium_sdk import InMemoryBus
 from mycelium_sdk.connectors import (
     Auth,
     Connector,
+    ConnectorCall,
     ConnectorFile,
     ConnectorFileError,
     State,
@@ -356,3 +357,250 @@ async def test_a_sign_in_that_names_itself_wrongly_is_let_through_only_on_its_ow
     assert await lenient("https://mcp.fine.example/mcp") is False  # nothing to forgive
     assert await lenient("https://mcp.odd.example/mcp") is False  # another host: what the check is for
     assert await lenient("https://silent.example/mcp") is False  # could not find out
+
+
+async def test_a_connector_with_an_app_registered_by_hand_signs_in_as_that_app(tmp_path, monkeypatch):
+    """The app is read from the connectors file for that server alone, with the sign-in the server points to as the
+    only place its secret may go. A server that does not say where it signs in gets its own origin."""
+    from mcp.client.oauth import AuthContext
+
+    from mycelium_sdk.connectors import oauth_app
+
+    _sign_in_pages(
+        {
+            "https://mcp.run.example/.well-known/oauth-protected-resource/mcp": {
+                "authorization_servers": ["https://www.run.example/mcp-issuer"]
+            },
+            "https://www.run.example/.well-known/oauth-authorization-server/mcp-issuer": {
+                "issuer": "https://www.run.example",
+                "token_endpoint": "https://www.run.example/token",
+            },
+        },
+        monkeypatch,
+    )
+    file = ConnectorFile(tmp_path / "connectors.json")
+    file.write(
+        {
+            "run": Connector(
+                url="https://mcp.run.example/mcp", auth=Auth.OAUTH, client_id="313", client_secret="s" * 40
+            ),
+            "old": Connector(url="https://old.example/mcp", auth=Auth.OAUTH, client_id="9"),
+            "plain": Connector(url="https://plain.example/mcp", auth=Auth.OAUTH),
+        }
+    )
+    lookup = oauth_app(tmp_path / "oauth", file=file)._config.server_settings
+
+    run = await lookup(AuthContext(server_url="https://mcp.run.example/mcp", user_id="owner"))
+    assert (run.client.issuer, run.client.client_id, run.client.client_secret) == (
+        "https://www.run.example/mcp-issuer",
+        "313",
+        "s" * 40,
+    )
+    assert run.skip_issuer_metadata_validation is True and "s" * 40 not in repr(run)
+    old = await lookup(AuthContext(server_url="https://old.example/mcp", user_id="owner"))
+    assert (old.client.issuer, old.client.client_secret) == ("https://old.example", None)
+    assert (await lookup(AuthContext(server_url="https://plain.example/mcp", user_id="owner"))).client is None
+
+    # a connector the file no longer has, whose sign-in is being taken back: the app it was made as is handed over
+    gone = Connector(url="https://gone.example/mcp", auth=Auth.OAUTH, client_id="77")
+    leaving = oauth_app(tmp_path / "oauth", file=file, leaving={gone.url: gone}.get)._config.server_settings
+    assert (await leaving(AuthContext(server_url=gone.url, user_id="owner"))).client.client_id == "77"
+    assert (
+        await leaving(AuthContext(server_url="https://mcp.run.example/mcp", user_id="owner"))
+    ).client.client_id == "313"
+
+
+async def test_a_service_reached_by_its_ordinary_api_signs_in_where_the_adapter_says(tmp_path, monkeypatch):
+    """Strava's own MCP server lets in only apps Strava approved, so it is reached by its API: nothing is
+    discovered, the app is Hansen's, and what is asked for is in the one piece Strava wants."""
+    from mcp.client.oauth import AuthContext
+
+    from mycelium_sdk.connector_catalog import known
+    from mycelium_sdk.connectors import oauth_app
+
+    _sign_in_pages({}, monkeypatch)  # nothing answers: nothing may be asked
+    url = known("strava").url
+    file = ConnectorFile(tmp_path / "connectors.json")
+    file.write({"strava": Connector(url=url, auth=Auth.OAUTH, client_id="313", client_secret="s" * 40)})
+    got = await oauth_app(tmp_path / "oauth", file=file)._config.server_settings(
+        AuthContext(server_url=url, user_id="owner")
+    )
+    assert (got.client.issuer, got.client.client_id) == ("https://www.strava.com", "313")
+    assert got.client.metadata.authorization_endpoint == "https://www.strava.com/oauth/authorize"
+    assert got.client.metadata.token_endpoint == "https://www.strava.com/oauth/token"
+    assert got.scopes == ("read,activity:read_all,profile:read_all",) and "write" not in got.scopes[0]
+    assert got.authorization_params["resource"] is None
+
+
+class _SignedIn:
+    """The OAuth store as the service uses it: a token, or the refusal the SDK gives when there is none."""
+
+    def __init__(self, token: str | None):
+        self.token = token
+
+    def auth(self, url: str, user_id: str):
+        return self
+
+    async def get_access_token(self) -> str:
+        if self.token is None:
+            raise AuthorizationRequiredError("no tokens")
+        return self.token
+
+
+async def test_strava_is_read_through_the_adapter_and_says_when_it_is_not_signed_in(tmp_path, monkeypatch):
+    import httpx2
+
+    from mycelium_sdk.connector_catalog import known
+
+    asked: list[tuple[str, str]] = []
+
+    def strava(request: httpx2.Request) -> httpx2.Response:
+        asked.append((request.url.path, request.headers["authorization"]))
+        if request.url.path.endswith("/athlete/activities"):
+            # Hansen's days, in his zone: from the first second of the 1st to the last of the 7th
+            assert (request.url.params["after"], request.url.params["before"]) == ("1796054400", "1796659200")
+            assert request.url.params["per_page"] == "100"
+            run = {
+                "id": 7,
+                "name": "Morning run",
+                "sport_type": "Run",
+                "distance": 10012.3,
+                "map": {"polyline": "x" * 900},
+            }
+            return httpx2.Response(200, json=[run])
+        return httpx2.Response(401, json={"message": "Authorization Error"})
+
+    real = httpx2.AsyncClient
+    monkeypatch.setattr(httpx2, "AsyncClient", lambda **kw: real(transport=httpx2.MockTransport(strava), **kw))
+    file = ConnectorFile(tmp_path / "connectors.json")
+    file.write({"strava": Connector(url=known("strava").url, auth=Auth.OAUTH, client_id="313")})
+    bus = InMemoryBus()
+
+    out = ConnectorsService(bus, file, _SignedIn(None), timeout=5.0)
+    (info,) = (await out.reload()).connectors
+    assert (info.state, info.tools, info.own_app) == (State.SIGN_IN, [], True)
+
+    svc = ConnectorsService(bus, file, _SignedIn("tok"), timeout=5.0, tz="Asia/Taipei")
+    (info,) = (await svc.reload()).connectors
+    assert info.state == State.OK and all(t.reads and t.allowed for t in info.tools)
+    assert {t.name for t in info.tools} == {"get_athlete", "get_stats", "list_activities", "get_activity"}
+
+    call = ConnectorCall(
+        connector="strava",
+        tool="list_activities",
+        args={"after": "2026-12-01", "before": "2026-12-07", "per_page": 500},
+    )
+    got = await svc.call(call)
+    assert "Morning run" in got.text and "polyline" not in got.text  # cut down to what a person asks about
+    assert asked == [("/api/v3/athlete/activities", "Bearer tok")]
+    with pytest.raises(Exception, match="sign in again"):  # Strava refused the token: said in words
+        await svc.call(ConnectorCall(connector="strava", tool="get_athlete", args={}))
+
+
+async def test_a_whole_strava_sign_in_against_a_stand_in_that_answers_as_strava_does(tmp_path, monkeypatch):
+    """From the address the browser is sent to, through the code coming back, to a token that is used and then
+    refreshed. The stand-in keeps Strava's habits: commas in the scope, the app's secret in the form only (a Basic
+    header gets a 400 that names client_id), an answer with `expires_at` and the athlete and no `scope`."""
+    import base64
+    import hashlib
+    import time
+    from urllib.parse import parse_qs, urlsplit
+
+    import httpx2
+
+    from mycelium_sdk.connector_catalog import known
+    from mycelium_sdk.connectors import oauth_app
+
+    secret = "5" * 40
+    posts: list[dict[str, str]] = []
+    issued = {"access": 0}
+
+    def strava(request: httpx2.Request) -> httpx2.Response:
+        assert (request.method, str(request.url)) == ("POST", "https://www.strava.com/oauth/token")
+        form = {k: v[0] for k, v in parse_qs(request.content.decode()).items()}
+        posts.append(form)
+        if form.get("client_id") != "313":
+            bad = {"resource": "Application", "field": "client_id", "code": "invalid"}
+            return httpx2.Response(400, json={"message": "Bad Request", "errors": [bad]})
+        if form.get("client_secret") != secret:
+            return httpx2.Response(401, json={"message": "Authorization Error", "errors": []})
+        if form["grant_type"] == "authorization_code":
+            assert form["code"] == "the-code"
+            assert (
+                base64.urlsafe_b64encode(hashlib.sha256(form["code_verifier"].encode()).digest()).decode().rstrip("=")
+                == sent["code_challenge"]
+            )
+        else:
+            assert (form["grant_type"], form["refresh_token"]) == ("refresh_token", f"refresh-{issued['access']}")
+        issued["access"] += 1
+        n = issued["access"]
+        answer = {
+            "token_type": "Bearer",
+            "expires_at": int(time.time()) + (1 if n == 1 else 21600),  # the first is all but spent already
+            "expires_in": 1 if n == 1 else 21600,
+            "refresh_token": f"refresh-{n}",
+            "access_token": f"access-{n}",
+            "athlete": {"id": 1, "firstname": "H"},
+        }
+        return httpx2.Response(200, json=answer)
+
+    real = httpx2.AsyncClient
+    monkeypatch.setattr(httpx2, "AsyncClient", lambda **kw: real(transport=httpx2.MockTransport(strava), **kw))
+    url = known("strava").url
+    file = ConnectorFile(tmp_path / "connectors.json")
+    file.write({"strava": Connector(url=url, auth=Auth.OAUTH, client_id="313", client_secret=secret)})
+    back = "https://mycelium.example/api/v1/connectors/oauth/{issuer_hash}/callback"
+    web = oauth_app(tmp_path / "oauth", back, "", file)  # the web gateway's: it runs the sign-in
+
+    request = await web.auth(url, user_id="owner").start_authorization(session_id="s" * 40, data={"name": "strava"})
+    at = urlsplit(request.url)
+    sent = {k: v[0] for k, v in parse_qs(at.query).items()}
+    assert f"{at.scheme}://{at.netloc}{at.path}" == "https://www.strava.com/oauth/authorize"
+    assert (sent["client_id"], sent["scope"], sent["approval_prompt"]) == (
+        "313",
+        "read,activity:read_all,profile:read_all",
+        "auto",
+    )
+    assert "resource" not in sent and secret not in request.url
+    assert sent["redirect_uri"].startswith("https://mycelium.example/api/v1/connectors/oauth/")
+
+    came_back = f"{sent['redirect_uri']}?state={sent['state']}&code=the-code&scope=read,activity:read_all"
+    done = await web.auth(url, user_id="owner").finish_authorization(came_back, session_id="s" * 40)
+    assert done.data == {"name": "strava"}
+    assert len(posts) == 1 and "authorization" not in posts[0]  # once, the secret in the form
+
+    service = oauth_app(tmp_path / "oauth", secret="", file=file)  # the connectors service's: it only uses them
+    await asyncio.sleep(0.6)  # past half of the first token's one second: the SDK calls that expiring soon
+    assert await service.auth(url, user_id="owner").get_access_token() == "access-2"  # the spent one was refreshed
+    assert await service.auth(url, user_id="owner").get_access_token() == "access-2"  # and is kept
+    assert [p["grant_type"] for p in posts] == ["authorization_code", "refresh_token"]
+
+
+async def test_a_lookup_that_did_not_reach_the_sign_in_s_description_is_asked_again_soon(tmp_path, monkeypatch):
+    """One timeout must not fix "not misnamed" for a day: the sign-in would fail until then."""
+    from mycelium_sdk import connectors
+    from mycelium_sdk.connectors import sign_in_facts
+
+    resource = {
+        "https://mcp.run.example/.well-known/oauth-protected-resource/mcp": {
+            "authorization_servers": ["https://www.run.example/mcp-issuer"]
+        }
+    }
+    described = {
+        "https://www.run.example/.well-known/oauth-authorization-server/mcp-issuer": {
+            "issuer": "https://www.run.example",
+            "token_endpoint": "https://www.run.example/token",
+        }
+    }
+    _sign_in_pages(resource, monkeypatch)  # the sign-in's own description does not answer
+    first = await sign_in_facts("https://mcp.run.example/mcp")
+    assert (first.issuer, first.described, first.misnamed) == ("https://www.run.example/mcp-issuer", False, False)
+    kept_until = connectors._issuer_seen["https://mcp.run.example/mcp"][0]
+    seen = dict(connectors._issuer_seen)
+    _sign_in_pages(resource | described, monkeypatch)
+    monkeypatch.setattr(
+        connectors, "_issuer_seen", {k: (v[0] - connectors.ISSUER_RETRY - 1, v[1]) for k, v in seen.items()}
+    )
+    again = await sign_in_facts("https://mcp.run.example/mcp")  # five minutes on, not a day
+    assert again.misnamed is True and kept_until - connectors.ISSUER_RETRY < kept_until
+    assert connectors._issuer_seen["https://mcp.run.example/mcp"][0] - kept_until > connectors.ISSUER_RETRY
