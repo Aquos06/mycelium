@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 658" width="1200" height="658" role="img" aria-labelledby="t d">
+<title id="t">mycelium architecture</title><desc id="d">Inputs send sense events to a NATS and JetStream bus; channels receive out events from it. On the bus sit the host services Main, Memory, Gateway and Tracer, and the grown modules. Main asks the Builder to build; the Builder hands staged code to the Supervisor, the only service with Docker, which verifies it sealed and deploys it as a module.</desc>
+<style>.flow{stroke-dasharray:4 7;animation:f 1.1s linear infinite}@keyframes f{to{stroke-dashoffset:-11}}.busflow{stroke-dasharray:3 15;animation:bf 1.6s linear infinite}@keyframes bf{to{stroke-dashoffset:-18}}.pulse{animation:p 2.6s ease-in-out infinite;transform-box:fill-box;transform-origin:center}@keyframes p{0%,100%{opacity:.35}50%{opacity:1}}@media (prefers-reduced-motion:reduce){.flow,.busflow,.pulse{animation:none}}</style>
+<rect width="1200" height="658" rx="22" fill="#0b0b0d"/>
+<defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1L9 5L1 9" fill="none" stroke="context-stroke" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+<text x="56.0" y="62.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="26" font-weight="700" fill="#f4f4f6" text-anchor="start" letter-spacing="-.4">Architecture</text>
+<text x="56.0" y="90.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="14" font-weight="400" fill="#a5a5af" text-anchor="start" >A small host written by hand once, and modules that are the only part that grows. Everything talks through the bus; a sender never knows who is listening.</text>
+<rect x="56" y="122" width="500" height="70" rx="12" fill="#1b1b1f" fill-opacity=".7" stroke="#2a2a30"/>
+<text x="72.0" y="149.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="16" font-weight="700" fill="#f4f4f6" text-anchor="start" >Inputs</text>
+<text x="72.0" y="169.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" font-weight="400" fill="#a5a5af" text-anchor="start" >chat · telegram · web · cli</text>
+<text x="540.0" y="149.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" font-weight="400" fill="#85858f" text-anchor="end" >later: voice, screen, camera, IoT</text>
+<rect x="644" y="122" width="500" height="70" rx="12" fill="#1b1b1f" fill-opacity=".7" stroke="#2a2a30"/>
+<text x="660.0" y="149.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="16" font-weight="700" fill="#f4f4f6" text-anchor="start" >Channels</text>
+<text x="660.0" y="169.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" font-weight="400" fill="#a5a5af" text-anchor="start" >telegram · web · cli</text>
+<path class="flow" d="M306 196V240" fill="none" stroke="#6f8cf0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah)"/>
+<text x="318.0" y="223.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" font-weight="400" fill="#6f8cf0" text-anchor="start" >sense.*</text>
+<path class="flow" d="M894 240V198" fill="none" stroke="#e8775c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah)"/>
+<text x="906.0" y="223.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" font-weight="400" fill="#e8775c" text-anchor="start" >out.say · out.ask · out.notify</text>
+<rect x="56" y="244" width="1088" height="56" rx="28" fill="#1f8a52" fill-opacity=".16" stroke="#1f8a52"/>
+<line class="busflow" x1="84" y1="299" x2="1116" y2="299" stroke="#5fd08f" stroke-width="2" stroke-linecap="round"/>
+<text x="84.0" y="270.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="16" font-weight="700" fill="#f4f4f6" text-anchor="start" >NATS + JetStream</text>
+<text x="84.0" y="288.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" font-weight="400" fill="#a5a5af" text-anchor="start" >events are stored and replayable; requests are not</text>
+<text x="456.0" y="277.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11.5" font-weight="400" fill="#85858f" text-anchor="end" >events</text>
+<rect x="468.0" y="260" width="71.2" height="24" rx="12" fill="#0b0b0d" stroke="#6f8cf0"/>
+<text x="503.6" y="276.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" font-weight="400" fill="#6f8cf0" text-anchor="middle" >sense.*</text>
+<rect x="545.2" y="260" width="71.2" height="24" rx="12" fill="#0b0b0d" stroke="#9c84ea"/>
+<text x="580.9" y="276.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" font-weight="400" fill="#9c84ea" text-anchor="middle" >brain.*</text>
+<rect x="622.5" y="260" width="56.6" height="24" rx="12" fill="#0b0b0d" stroke="#5fd08f"/>
+<text x="650.8" y="276.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" font-weight="400" fill="#5fd08f" text-anchor="middle" >mod.*</text>
+<rect x="685.1" y="260" width="56.6" height="24" rx="12" fill="#0b0b0d" stroke="#9a9ea6"/>
+<text x="713.4" y="276.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" font-weight="400" fill="#9a9ea6" text-anchor="middle" >sys.*</text>
+<rect x="747.7" y="260" width="71.2" height="24" rx="12" fill="#0b0b0d" stroke="#d9a13a"/>
+<text x="783.3" y="276.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" font-weight="400" fill="#d9a13a" text-anchor="middle" >build.*</text>
+<rect x="824.9" y="260" width="56.6" height="24" rx="12" fill="#0b0b0d" stroke="#e8775c"/>
+<text x="853.2" y="276.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" font-weight="400" fill="#e8775c" text-anchor="middle" >out.*</text>
+<rect x="887.5" y="260" width="71.2" height="24" rx="12" fill="#0b0b0d" stroke="#9a9ea6"/>
+<text x="923.1" y="276.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" font-weight="400" fill="#9a9ea6" text-anchor="middle" >trace.*</text>
+<text x="1014.8" y="277.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11.5" font-weight="400" fill="#85858f" text-anchor="end" >requests</text>
+<rect x="1024.8" y="260" width="56.6" height="24" rx="12" fill="#0b0b0d" stroke="#a5a5af"/>
+<text x="1053.1" y="276.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" font-weight="400" fill="#f4f4f6" text-anchor="middle" >rpc.*</text>
+<rect x="56" y="344" width="160" height="92" rx="12" fill="#1b1b1f" fill-opacity=".7" stroke="#2a2a30"/>
+<text x="72.0" y="371.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="16" font-weight="700" fill="#f4f4f6" text-anchor="start" >Main</text>
+<text x="72.0" y="391.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" font-weight="400" fill="#a5a5af" text-anchor="start" >the planner</text>
+<text x="72.0" y="423.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11.5" font-weight="400" fill="#85858f" text-anchor="start" >services/main</text>
+<path class="" d="M136.0 306V338" fill="none" stroke="#1f8a52" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah)" marker-start="url(#ah)"/>
+<rect x="237" y="344" width="160" height="92" rx="12" fill="#1b1b1f" fill-opacity=".7" stroke="#2a2a30"/>
+<text x="253.0" y="371.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="16" font-weight="700" fill="#f4f4f6" text-anchor="start" >Memory</text>
+<text x="253.0" y="391.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" font-weight="400" fill="#a5a5af" text-anchor="start" >vault + Postgres index</text>
+<text x="253.0" y="423.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11.5" font-weight="400" fill="#85858f" text-anchor="start" >services/memory</text>
+<path class="" d="M317.0 306V338" fill="none" stroke="#1f8a52" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah)" marker-start="url(#ah)"/>
+<rect x="418" y="344" width="160" height="92" rx="12" fill="#1b1b1f" fill-opacity=".7" stroke="#2a2a30"/>
+<text x="434.0" y="371.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="16" font-weight="700" fill="#f4f4f6" text-anchor="start" >Gateway</text>
+<text x="434.0" y="391.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" font-weight="400" fill="#a5a5af" text-anchor="start" >model keys and slots</text>
+<text x="434.0" y="423.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11.5" font-weight="400" fill="#85858f" text-anchor="start" >services/gateway</text>
+<path class="" d="M498.0 306V338" fill="none" stroke="#1f8a52" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah)" marker-start="url(#ah)"/>
+<rect x="599" y="344" width="160" height="92" rx="12" fill="#1b1b1f" fill-opacity=".7" stroke="#2a2a30"/>
+<text x="615.0" y="371.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="16" font-weight="700" fill="#f4f4f6" text-anchor="start" >Tracer</text>
+<text x="615.0" y="391.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" font-weight="400" fill="#a5a5af" text-anchor="start" >every event and trace</text>
+<text x="615.0" y="423.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11.5" font-weight="400" fill="#85858f" text-anchor="start" >services/tracer</text>
+<path class="" d="M679.0 306V338" fill="none" stroke="#1f8a52" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah)" marker-start="url(#ah)"/>
+<rect x="56" y="492" width="160" height="92" rx="12" fill="#1b1b1f" fill-opacity=".7" stroke="#d9a13a"/>
+<text x="72.0" y="519.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="16" font-weight="700" fill="#f4f4f6" text-anchor="start" >Builder</text>
+<text x="72.0" y="539.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" font-weight="400" fill="#a5a5af" text-anchor="start" >spec → module</text>
+<text x="72.0" y="571.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11.5" font-weight="400" fill="#85858f" text-anchor="start" >services/builder</text>
+<rect x="312" y="492" width="411" height="92" rx="12" fill="#1b1b1f" fill-opacity=".7" stroke="#d9a13a"/>
+<text x="328.0" y="519.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="16" font-weight="700" fill="#f4f4f6" text-anchor="start" >Supervisor</text>
+<text x="328.0" y="539.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" font-weight="400" fill="#a5a5af" text-anchor="start" >the only one with Docker: verifies sealed, then runs</text>
+<text x="328.0" y="571.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11.5" font-weight="400" fill="#85858f" text-anchor="start" >services/supervisor</text>
+<path class="flow" d="M96 441V486" fill="none" stroke="#d9a13a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah)"/>
+<text x="108.0" y="463.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11.5" font-weight="400" fill="#d9a13a" text-anchor="start" >rpc.build.start</text>
+<path class="" d="M226.5 306V470a8 8 0 0 1 -8 8H198a8 8 0 0 0 -8 8" fill="none" stroke="#1f8a52" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah)" marker-start="url(#ah)"/>
+<path class="" d="M407.5 306V486" fill="none" stroke="#1f8a52" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah)" marker-start="url(#ah)"/>
+<text x="759.0" y="469.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11.5" font-weight="400" fill="#85858f" text-anchor="end" letter-spacing=".6">THE HOST · hand-written once, stays small</text>
+<path class="flow" d="M221 538.0H305" fill="none" stroke="#d9a13a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah)"/>
+<text x="264.0" y="528.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" font-weight="400" fill="#d9a13a" text-anchor="middle" >staged code</text>
+<rect x="800" y="344" width="344" height="240" rx="16" fill="#1f8a52" fill-opacity=".10" stroke="#5fd08f" stroke-opacity=".8" stroke-dasharray="6 6"/>
+<path class="" d="M972.0 306V338" fill="none" stroke="#5fd08f" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah)" marker-start="url(#ah)"/>
+<text x="1124.0" y="373.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11" font-weight="400" fill="#5fd08f" text-anchor="end" letter-spacing=".6">THE PART THAT GROWS</text>
+<text x="820.0" y="374.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="16" font-weight="700" fill="#f4f4f6" text-anchor="start" >Grown modules</text>
+<text x="820.0" y="394.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" font-weight="400" fill="#a5a5af" text-anchor="start" >each with its own data, tests and event hooks</text>
+<rect x="820.0" y="412" width="122.5" height="24" rx="12" fill="#0b0b0d" stroke="#5fd08f"/>
+<text x="881.2" y="428.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" font-weight="400" fill="#f4f4f6" text-anchor="middle" >expenses 0.3.0</text>
+<rect x="950.5" y="412" width="129.8" height="24" rx="12" fill="#0b0b0d" stroke="#5fd08f"/>
+<text x="1015.4" y="428.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" font-weight="400" fill="#f4f4f6" text-anchor="middle" >water-log 0.1.0</text>
+<rect x="820.0" y="444" width="56.6" height="24" rx="12" fill="#0b0b0d" stroke="#5fd08f"/>
+<text x="848.3" y="460.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" font-weight="400" fill="#f4f4f6" text-anchor="middle" >hello</text>
+<g class="pulse">
+<rect x="884.6" y="444" width="129.8" height="24" rx="12" fill="none" stroke="#5fd08f" stroke-dasharray="3 4"/>
+<text x="949.5" y="460.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" font-weight="400" fill="#5fd08f" text-anchor="middle" >+ the next need</text>
+</g>
+<text x="820.0" y="522.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" font-weight="400" fill="#a5a5af" text-anchor="start" >emit  mod.NAME.*  ·  brain.observe</text>
+<text x="820.0" y="542.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" font-weight="400" fill="#85858f" text-anchor="start" >internal network: bus only, no internet</text>
+<text x="820.0" y="560.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" font-weight="400" fill="#85858f" text-anchor="start" >own volume, memory and CPU limit</text>
+<path class="flow" d="M728 538.0H793" fill="none" stroke="#5fd08f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah)"/>
+<text x="759.5" y="524.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" font-weight="400" fill="#5fd08f" text-anchor="middle" >deploy</text>
+<text x="56.0" y="624.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" font-weight="400" fill="#85858f" text-anchor="start" >Green lines are plain bus traffic. The coloured arrows are the one path that is more than that: how a module comes to exist.</text>
+<rect x=".5" y=".5" width="1199" height="657" rx="21.5" fill="none" stroke="#fff" stroke-opacity=".08"/>
+</svg>

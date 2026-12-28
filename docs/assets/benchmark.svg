@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 686" width="1200" height="686" role="img" aria-labelledby="t d">
+<title id="t">The growing benchmark: right answers by system</title><desc id="d">Right answers out of 45: grown 43, store 43, memory 4. By group (grown, store, memory): totals 15, 15, 1 of 16; across time 8, 8, 0 of 9; after a correction 11, 11, 3 of 11; after the change 5, 5, 0 of 5; water 4, 4, 0 of 4.</desc>
+
+<rect width="1200" height="686" rx="22" fill="#0b0b0d"/>
+<text x="56.0" y="62.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="26" font-weight="700" fill="#f4f4f6" text-anchor="start" letter-spacing="-.4">The growing benchmark</text>
+<text x="56.0" y="90.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="14" font-weight="400" fill="#a5a5af" text-anchor="start" >One scripted month of 164 chat messages, then 45 questions that each have one right number. Same planner in every arm; only its tools differ.</text>
+<rect x="56" y="118" width="12" height="12" rx="3" fill="#2fa866"/>
+<text x="76.0" y="128.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#f4f4f6" text-anchor="start" >grown</text>
+<text x="125.0" y="128.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" font-weight="400" fill="#a5a5af" text-anchor="start" >builds and changes its own modules</text>
+<rect x="383.4" y="118" width="12" height="12" rx="3" fill="#338ced"/>
+<text x="403.4" y="128.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#f4f4f6" text-anchor="start" >store</text>
+<text x="452.4" y="128.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" font-weight="400" fill="#a5a5af" text-anchor="start" >one generic module, written by hand</text>
+<rect x="717.4" y="118" width="12" height="12" rx="3" fill="#e76624"/>
+<text x="737.4" y="128.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#f4f4f6" text-anchor="start" >memory</text>
+<text x="794.6" y="128.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" font-weight="400" fill="#a5a5af" text-anchor="start" >notes only</text>
+<line x1="330.0" y1="158" x2="330.0" y2="576" stroke="#2a2a30" stroke-width="1"/>
+<text x="330.0" y="596.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" font-weight="400" fill="#85858f" text-anchor="middle" >0%</text>
+<line x1="500.0" y1="158" x2="500.0" y2="576" stroke="#2a2a30" stroke-width="1" stroke-dasharray="2 5"/>
+<text x="500.0" y="596.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" font-weight="400" fill="#85858f" text-anchor="middle" >25%</text>
+<line x1="670.0" y1="158" x2="670.0" y2="576" stroke="#2a2a30" stroke-width="1" stroke-dasharray="2 5"/>
+<text x="670.0" y="596.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" font-weight="400" fill="#85858f" text-anchor="middle" >50%</text>
+<line x1="840.0" y1="158" x2="840.0" y2="576" stroke="#2a2a30" stroke-width="1" stroke-dasharray="2 5"/>
+<text x="840.0" y="596.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" font-weight="400" fill="#85858f" text-anchor="middle" >75%</text>
+<line x1="1010.0" y1="158" x2="1010.0" y2="576" stroke="#2a2a30" stroke-width="1" stroke-dasharray="2 5"/>
+<text x="1010.0" y="596.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" font-weight="400" fill="#85858f" text-anchor="middle" >100%</text>
+<text x="330.0" y="618.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" font-weight="400" fill="#85858f" text-anchor="start" >share of each group answered with the right number</text>
+<text x="56.0" y="184.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="16" font-weight="700" fill="#f4f4f6" text-anchor="start" >All questions</text>
+<text x="56.0" y="204.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" font-weight="400" fill="#85858f" text-anchor="start" >every group below, together</text>
+<text x="312.0" y="184.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12.5" font-weight="400" fill="#85858f" text-anchor="end" >45</text>
+<path d="M330 168h645.8a4 4 0 0 1 4 4v4a4 4 0 0 1 -4 4h-645.8z" fill="#2fa866"/>
+<text x="989.8" y="178.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12.5" font-weight="600" fill="#f4f4f6" text-anchor="start" >43/45</text>
+<path d="M330 184h645.8a4 4 0 0 1 4 4v4a4 4 0 0 1 -4 4h-645.8z" fill="#338ced"/>
+<text x="989.8" y="194.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12.5" font-weight="600" fill="#f4f4f6" text-anchor="start" >43/45</text>
+<path d="M330 200h56.4a4 4 0 0 1 4 4v4a4 4 0 0 1 -4 4h-56.4z" fill="#e76624"/>
+<text x="400.4" y="210.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12.5" font-weight="600" fill="#f4f4f6" text-anchor="start" >4/45</text>
+<line x1="56" y1="225.0" x2="1144" y2="225.0" stroke="#2a2a30"/>
+<text x="56.0" y="254.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="15" font-weight="600" fill="#f4f4f6" text-anchor="start" >Totals</text>
+<text x="56.0" y="274.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" font-weight="400" fill="#85858f" text-anchor="start" >a category or a period, added up</text>
+<text x="312.0" y="254.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12.5" font-weight="400" fill="#85858f" text-anchor="end" >16</text>
+<path d="M330 238h633.5a4 4 0 0 1 4 4v4a4 4 0 0 1 -4 4h-633.5z" fill="#2fa866"/>
+<text x="977.5" y="248.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12.5" font-weight="400" fill="#a5a5af" text-anchor="start" >15/16</text>
+<path d="M330 254h633.5a4 4 0 0 1 4 4v4a4 4 0 0 1 -4 4h-633.5z" fill="#338ced"/>
+<text x="977.5" y="264.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12.5" font-weight="400" fill="#a5a5af" text-anchor="start" >15/16</text>
+<path d="M330 270h38.5a4 4 0 0 1 4 4v4a4 4 0 0 1 -4 4h-38.5z" fill="#e76624"/>
+<text x="382.5" y="280.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12.5" font-weight="400" fill="#a5a5af" text-anchor="start" >1/16</text>
+<text x="56.0" y="324.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="15" font-weight="600" fill="#f4f4f6" text-anchor="start" >Across time</text>
+<text x="56.0" y="344.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" font-weight="400" fill="#85858f" text-anchor="start" >one week against another</text>
+<text x="312.0" y="324.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12.5" font-weight="400" fill="#85858f" text-anchor="end" >9</text>
+<path d="M330 308h600.4a4 4 0 0 1 4 4v4a4 4 0 0 1 -4 4h-600.4z" fill="#2fa866"/>
+<text x="944.4" y="318.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12.5" font-weight="400" fill="#a5a5af" text-anchor="start" >8/9</text>
+<path d="M330 324h600.4a4 4 0 0 1 4 4v4a4 4 0 0 1 -4 4h-600.4z" fill="#338ced"/>
+<text x="944.4" y="334.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12.5" font-weight="400" fill="#a5a5af" text-anchor="start" >8/9</text>
+<rect x="330" y="340" width="3" height="12" fill="#e76624"/>
+<text x="343.0" y="350.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12.5" font-weight="400" fill="#a5a5af" text-anchor="start" >0/9</text>
+<text x="56.0" y="394.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="15" font-weight="600" fill="#f4f4f6" text-anchor="start" >After a correction</text>
+<text x="56.0" y="414.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" font-weight="400" fill="#85858f" text-anchor="start" >an amount fixed, removed or moved</text>
+<text x="312.0" y="394.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12.5" font-weight="400" fill="#85858f" text-anchor="end" >11</text>
+<path d="M330 378h676.0a4 4 0 0 1 4 4v4a4 4 0 0 1 -4 4h-676.0z" fill="#2fa866"/>
+<text x="1020.0" y="388.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12.5" font-weight="400" fill="#a5a5af" text-anchor="start" >11/11</text>
+<path d="M330 394h676.0a4 4 0 0 1 4 4v4a4 4 0 0 1 -4 4h-676.0z" fill="#338ced"/>
+<text x="1020.0" y="404.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12.5" font-weight="400" fill="#a5a5af" text-anchor="start" >11/11</text>
+<path d="M330 410h181.5a4 4 0 0 1 4 4v4a4 4 0 0 1 -4 4h-181.5z" fill="#e76624"/>
+<text x="525.5" y="420.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12.5" font-weight="400" fill="#a5a5af" text-anchor="start" >3/11</text>
+<text x="56.0" y="464.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="15" font-weight="600" fill="#f4f4f6" text-anchor="start" >After the change</text>
+<text x="56.0" y="484.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" font-weight="400" fill="#85858f" text-anchor="start" >needs the field added mid-month</text>
+<text x="312.0" y="464.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12.5" font-weight="400" fill="#85858f" text-anchor="end" >5</text>
+<path d="M330 448h676.0a4 4 0 0 1 4 4v4a4 4 0 0 1 -4 4h-676.0z" fill="#2fa866"/>
+<text x="1020.0" y="458.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12.5" font-weight="400" fill="#a5a5af" text-anchor="start" >5/5</text>
+<path d="M330 464h676.0a4 4 0 0 1 4 4v4a4 4 0 0 1 -4 4h-676.0z" fill="#338ced"/>
+<text x="1020.0" y="474.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12.5" font-weight="400" fill="#a5a5af" text-anchor="start" >5/5</text>
+<rect x="330" y="480" width="3" height="12" fill="#e76624"/>
+<text x="343.0" y="490.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12.5" font-weight="400" fill="#a5a5af" text-anchor="start" >0/5</text>
+<text x="56.0" y="534.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="15" font-weight="600" fill="#f4f4f6" text-anchor="start" >Water log</text>
+<text x="56.0" y="554.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" font-weight="400" fill="#85858f" text-anchor="start" >the second thing being tracked</text>
+<text x="312.0" y="534.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12.5" font-weight="400" fill="#85858f" text-anchor="end" >4</text>
+<path d="M330 518h676.0a4 4 0 0 1 4 4v4a4 4 0 0 1 -4 4h-676.0z" fill="#2fa866"/>
+<text x="1020.0" y="528.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12.5" font-weight="400" fill="#a5a5af" text-anchor="start" >4/4</text>
+<path d="M330 534h676.0a4 4 0 0 1 4 4v4a4 4 0 0 1 -4 4h-676.0z" fill="#338ced"/>
+<text x="1020.0" y="544.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12.5" font-weight="400" fill="#a5a5af" text-anchor="start" >4/4</text>
+<rect x="330" y="550" width="3" height="12" fill="#e76624"/>
+<text x="343.0" y="560.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12.5" font-weight="400" fill="#a5a5af" text-anchor="start" >0/4</text>
+<text x="56.0" y="652.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" font-weight="400" fill="#85858f" text-anchor="start" >Run of 2026-12-17 · seed 7 · planner claude-sonnet-5-5 · coder claude_code · one seed, one run, one model. Details and caveats: docs/bench/</text>
+<rect x=".5" y=".5" width="1199" height="685" rx="21.5" fill="none" stroke="#fff" stroke-opacity=".08"/>
+</svg>
