@@ -284,7 +284,9 @@ class MainService:
         self.tools = tools or default_tools()
         self.reminders = ReminderStore(store.kv)  # the same bucket as the threads
         self.saved = ViewStore(store.kv)  # the views Hansen kept (views.py)
-        self.ctx = ToolContext(bus=bus, recall_budget=recall_budget, reminders=self.reminders, tz=self.zone.key)
+        self.ctx = ToolContext(
+            bus=bus, recall_budget=recall_budget, reminders=self.reminders, kept=self.saved, tz=self.zone.key
+        )
         self._tool_specs = self.tools.specs()
         self.checkin_tools = checkin_tools()  # a check-in only looks, shows or stays quiet
         self._checkin_specs = self.checkin_tools.specs()
@@ -412,12 +414,32 @@ class MainService:
             return
         picked = offer.picked(answer)
         if offer.status == OfferStatus.SAVED:
-            reply = f'"{offer.name}" is saved already: it is under Views, and you can ask me for it by name.'
+            reply = (
+                f'"{offer.name}" was changed already: the new one is under Views.'
+                if offer.replaces
+                else f'"{offer.name}" is saved already: it is under Views, and you can ask me for it by name.'
+            )
         elif offer.status == OfferStatus.DECLINED:
-            reply = f'I left "{offer.name}" unsaved. Ask me for it again if you want to keep it.'
+            reply = (
+                f'I left "{offer.name}" as it was. Ask me again if you want it changed.'
+                if offer.replaces
+                else f'I left "{offer.name}" unsaved. Ask me for it again if you want to keep it.'
+            )
         elif picked is None:
             offer.status = OfferStatus.DECLINED
-            reply = "OK, not saved. Ask me again whenever you want to keep one."
+            reply = (
+                f'OK, "{offer.name}" stays as it was.'
+                if offer.replaces
+                else "OK, not saved. Ask me again whenever you want to keep one."
+            )
+        elif offer.replaces:  # a kept view, changed: it takes the old one's place, and its place in the list
+            if await self.saved.get(picked.module, picked.id) is None:
+                reply = f'"{picked.name}" was deleted meanwhile, so there is nothing to replace. Ask me to save it as a new view.'
+                offer.status = OfferStatus.DECLINED
+            else:
+                await self.saved.save(picked)
+                offer.status, offer.chosen = OfferStatus.SAVED, 0
+                reply = f'Changed "{picked.name}". It is under Views and on {picked.module}\'s page, as before.'
         elif await self.saved.get(picked.module, picked.id) is not None:
             reply = (
                 f'A view called "{picked.name}" was saved for {picked.module} meanwhile, so I kept that one as it is.'

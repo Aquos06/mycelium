@@ -137,12 +137,20 @@ def new_view(name: str, module: str, sent: dict[str, Any], ctx: ToolContext) -> 
         return "", (
             f"{module} has a view {vid} already: `show` it by name ({module}.{vid}), or give this one another name"
         )
+    if why := days_written_out(sent):
+        return "", why
+    return vid, ""
+
+
+def days_written_out(sent: dict[str, Any]) -> str:
+    """Why these arguments cannot be kept, or "": a kept view is opened again next week, and a day written out
+    would show the same days for ever."""
     if fixed := [f"{k}: {v}" for k, v in sent.items() if isinstance(v, str) and ISO_DATE.match(v.strip())]:
-        return "", (
+        return (
             f"a day written out ({', '.join(fixed)}) would show the same days for ever: use a $ word "
             "($today, $week_start, $month_start, $year_start, $7_days_ago, or $range_start / $range_end)"
         )
-    return vid, ""
+    return ""
 
 
 def fits(vid: str, view: View, module: str, ctx: ToolContext) -> str | None:

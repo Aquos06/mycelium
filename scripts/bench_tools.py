@@ -64,6 +64,7 @@ from main.schemas import PlanTrace  # noqa: E402
 from main.service import MainService  # noqa: E402
 from main.thread import Thread, ThreadStore, Turn, TurnCall  # noqa: E402
 from main.tools import ToolRegistry, checkin_tools, default_tools  # noqa: E402
+from main.views import SavedView, view_id  # noqa: E402
 from main.wake import Home, WakePolicy  # noqa: E402
 from mycelium_sdk import (  # noqa: E402
     CompletionReply,
@@ -74,6 +75,7 @@ from mycelium_sdk import (  # noqa: E402
     Message,
     Role,
 )
+from mycelium_sdk.views import View  # noqa: E402
 
 NONE = "none"  # the expected class for "answer without a tool"
 SPEAK = "speak"  # a check-in case: Main should write Hansen a message
@@ -205,6 +207,14 @@ class FixtureReminder(BaseModel):
     repeat: Repeat = Repeat.NEVER
 
 
+class FixtureKept(BaseModel):
+    """A view Hansen kept before this message (Main's view store): `change_view` changes one, `show` names one."""
+
+    name: str  # as he called it; its id is made from it, as when it was kept
+    module: str
+    view: dict[str, Any]  # as a manifest declares one; `html` makes it a page
+
+
 class Case(BaseModel):
     id: str = Field(min_length=1)
     msg: str = ""  # Hansen's message; empty for a check-in
@@ -219,6 +229,7 @@ class Case(BaseModel):
     history: list[HistoryTurn] = Field(default_factory=list)
     proposals: list[FixtureProposal] = Field(default_factory=list)
     reminders: list[str] = Field(default_factory=list)  # ids under `reminders`, set before this message
+    kept: list[str] = Field(default_factory=list)  # names under `kept`: the views kept before this message
     args: dict[str, ArgCheck] = Field(default_factory=dict)
 
     @model_validator(mode="after")
@@ -239,6 +250,7 @@ class Suite(BaseModel):
     connectors: dict[str, FixtureConnector] = Field(default_factory=dict)
     notes: dict[str, NoteLine] = Field(default_factory=dict)
     reminders: dict[str, FixtureReminder] = Field(default_factory=dict)
+    kept: dict[str, FixtureKept] = Field(default_factory=dict)
     cases: list[Case] = Field(min_length=1)
 
     @model_validator(mode="after")
@@ -262,6 +274,8 @@ class Suite(BaseModel):
                 raise ValueError(f"{c.id}: no connectors {missing}")
             if missing := [r for r in c.reminders if r not in self.reminders]:
                 raise ValueError(f"{c.id}: no reminders {missing}")
+            if missing := [k for k in c.kept if k not in self.kept]:
+                raise ValueError(f"{c.id}: no kept views {missing}")
         return self
 
     @classmethod
@@ -580,6 +594,11 @@ async def run_case(suite: Suite, case: Case, planner: Planner, tools: ToolRegist
             created=now.isoformat(),
         )
         await main.reminders.save(reminder)
+    for key in case.kept:
+        fk = suite.kept[key]
+        await main.saved.save(
+            SavedView(id=view_id(fk.name), name=fk.name, module=fk.module, view=View.model_validate(fk.view))
+        )
     for i, fp in enumerate(case.proposals):
         offered = f"{(fp.day or today).isoformat()}T12:00:00+08:00"
         spec = f"# Spec: {fp.name}\n\n{fp.purpose}\n"
