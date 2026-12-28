@@ -51,11 +51,35 @@ Not every need becomes a module. Software for what must be exact, repeatable or 
 memory for context and connections; a plain answer for a one-off question. More in
 [`docs/VISION.md`](docs/VISION.md).
 
+### It plays to what models are good at today
+
+Ask a model to keep a month of expenses in its head and add them up, and you are using it for the
+thing it is worst at: exact recall and arithmetic over a long history. Ask it to *write a small
+program with tests*, and you are using it for the thing models and coding agents are strongest at
+right now.
+
+mycelium moves the work to that side. The model is used once, to write the module; tests it cannot
+grade itself decide whether the module is right; and from then on plain code does the exact part.
+Better coding models make better modules, with no change to the host. In the benchmark below, all
+four builds passed their sealed tests on the first round, each in under two minutes.
+
 ## Benchmark
 
 One scripted month of chat (164 messages: expenses and water logged day by day, a few corrections,
 and one change asked for mid-month), then 45 questions with one right number each. The same month
 goes to three systems on the same planner. They differ only in the tools Main gets.
+
+**Why these three.** Each arm answers a different question.
+
+- **memory** is the floor: an assistant that only remembers. It shows what you get without software.
+- **store** is the control: the module a developer would write by hand, in place before day one. It
+  shows what careful human engineering gets you.
+- **grown** is ours: nothing written beforehand. It has to notice the need, write the module, pass
+  verification and keep its data through two changes, all inside the month.
+
+The hand-written store is the bar to reach, not the thing to beat. A tie means the system got to
+where a developer would have put it, without the developer. And a store only exists for needs
+somebody thought of in advance; the grown system gets the same result for a need nobody prepared for.
 
 <p align="center">
   <img src="docs/assets/month.svg" alt="Timeline of the simulated month for the grown, store and memory systems" width="100%">
@@ -81,6 +105,9 @@ What the run does and does not show:
   through both changes.
 - **The misses are not the same kind.** The grown system's two are the right number with the sum
   written out, which the grading rule rejects. The store's two are wrong numbers.
+- **Grown modules are specific, the store is generic.** Asked to be told when a day's spending goes
+  over 1000 TWD, only the grown system sent any notice at all: its expenses module was built with
+  that rule in it. This run could not score those notices, so it is not in the numbers.
 - **Notes alone stay low with a fair setup.** The notes hold every entry with the right day, but
   recall hands Main at most three facts of a note, so a month cannot be added up from them.
 - **It is one seed, one run, one model** (Claude Sonnet 5.5 as planner, Claude Code as coder).
