@@ -1353,3 +1353,21 @@ async def test_a_local_box_keeps_the_price_its_seed_gave_it_and_a_new_model_keep
     gpu = reply["slots"]["planner"]["providers"]["gpu"]
     assert (gpu["model"], gpu["price_in_per_m"], gpu["price_out_per_m"], gpu["price_known"]) == ("b", 1.0, 2.0, True)
     assert svc.providers[("planner", "gpu")].model == "b" and svc.providers[("planner", "gpu")]._http is http
+
+
+def test_a_reply_that_ran_out_of_room_inside_a_tool_call_says_so():
+    """Tool calls win over `stop`, but not over `length`: Main does not run the call that was cut off."""
+    data = {
+        "model": "gpt",
+        "choices": [
+            {
+                "finish_reason": "length",
+                "message": {
+                    "content": None,
+                    "tool_calls": [{"id": "c1", "function": {"name": "ask_module", "arguments": '{"day": "2026-12-2'}}],
+                },
+            }
+        ],
+    }
+    got = parse_openai_response(data, "m")
+    assert got.stop_reason == "max_tokens" and got.tool_calls[0].input == {"_raw": '{"day": "2026-12-2'}
