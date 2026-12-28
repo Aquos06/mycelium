@@ -121,8 +121,9 @@ def parse_openai_response(data: Mapping[str, Any], model: str) -> CompletionResu
     return CompletionResult(
         text=msg.get("content") or "",
         tool_calls=calls,
-        # tool calls win: some servers (Ollama) report finish_reason=stop while returning tool calls
-        stop_reason="tool_use" if calls else _FINISH.get(finish, "end_turn"),
+        # tool calls win: some servers (Ollama) report finish_reason=stop while returning tool calls. Except over
+        # running out of room: the last call is then cut off, and Main must be told so to not run it
+        stop_reason="max_tokens" if finish == "length" else "tool_use" if calls else _FINISH.get(finish, "end_turn"),
         model=str(data.get("model") or model),
         usage=Usage(
             input_tokens=int(usage.get("prompt_tokens") or 0), output_tokens=int(usage.get("completion_tokens") or 0)
