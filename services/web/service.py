@@ -37,8 +37,8 @@ from .modules.schemas import ModuleViews
 from .modules.views import module_views
 from .rpc.schemas import RpcIn
 from .schemas import CHANNEL
-from .views.kept import all_kept, delete_kept
-from .views.schemas import KeptViews
+from .views.kept import all_kept, delete_kept, one_kept
+from .views.schemas import KeptView, KeptViews
 
 log = logging.getLogger("mycelium.web")
 
@@ -254,6 +254,11 @@ class WebGateway:
         """The Views page: every view Hansen kept in chat, drawn from what its module answers now (views/kept.py)."""
         fmt = Formatter(currency=self.currency, zone=self.zone, today=datetime.now(self.zone).date())
         return await all_kept(self.bus, fmt, self.rpc_timeout)
+
+    async def kept_view(self, module: str, view_id: str, over: Range | None = None) -> KeptView:
+        """One kept view over a range picked on the Views page (its own when none is)."""
+        fmt = Formatter(currency=self.currency, zone=self.zone, today=datetime.now(self.zone).date())
+        return await one_kept(self.bus, module, view_id, fmt, self.rpc_timeout, over)
 
     async def delete_view(self, module: str, view_id: str) -> None:
         await delete_kept(self.bus, module, view_id)

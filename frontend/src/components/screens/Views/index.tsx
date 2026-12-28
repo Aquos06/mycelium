@@ -11,13 +11,13 @@ import { useState } from "react";
 import { Blocks } from "@/components/ui/blocks";
 import { Button } from "@/components/ui/Button";
 import { HoldConfirm } from "@/components/ui/HoldConfirm";
-import { Empty, ErrorLine, Mono, Pill } from "@/components/ui/Primitives";
+import { Empty, ErrorLine, Mono, Pill, Seg } from "@/components/ui/Primitives";
 import { Page, PageInner, Right, Title, Topbar } from "@/components/ui/Topbar";
 import { dayOf } from "@/lib/format";
 import { useNow } from "@/lib/hooks";
 import { ROUTES } from "@/lib/nav";
-import { keptError, useDeleteKeptView, useKeptViews } from "@/lib/queries";
-import type { KeptView } from "@/lib/schemas";
+import { keptError, useDeleteKeptView, useKeptViewOver, useKeptViews, useRefreshKeptViews } from "@/lib/queries";
+import type { KeptView, ViewRange } from "@/lib/schemas";
 import { cn } from "@/lib/utils";
 
 const COLS = "md:grid-cols-[minmax(160px,1.4fr)_minmax(110px,1fr)_minmax(120px,1fr)_minmax(196px,1fr)_104px_16px]";
@@ -43,10 +43,18 @@ const PERIOD: Record<string, [string, string]> = {
   all: ["All time", ""],
 };
 
+const RANGES: { id: ViewRange; label: string }[] = [
+  { id: "week", label: "Week" },
+  { id: "month", label: "Month" },
+  { id: "year", label: "Year" },
+  { id: "all", label: "All" },
+];
+
 const key = (v: KeptView) => `${v.module}.${v.id}`;
 
 export function Views() {
   const q = useKeptViews();
+  const refresh = useRefreshKeptViews();
   const [open, setOpen] = useState<string | null>(null);
   const views = q.data?.views ?? [];
   return (
@@ -54,7 +62,7 @@ export function Views() {
       <Topbar>
         <Title>Views</Title>
         <Right>
-          <Button size="sm" onClick={() => void q.refetch()} title="Draw them again from what the modules answer now">
+          <Button size="sm" onClick={() => void refresh()} title="Draw them again from what the modules answer now">
             <RefreshCw className={cn("size-[13px]", q.isFetching && "animate-spin-fast")} /> Refresh
           </Button>
         </Right>
@@ -98,12 +106,17 @@ export function Views() {
   );
 }
 
-function Row({ v, open, onToggle }: { v: KeptView; open: boolean; onToggle: () => void }) {
+function Row({ v: kept, open, onToggle }: { v: KeptView; open: boolean; onToggle: () => void }) {
   const now = useNow();
   const del = useDeleteKeptView();
+  // a view over a range can be looked at over another, here only: what is kept stays as it was kept
+  const [chosen, setChosen] = useState<ViewRange | null>(null);
+  const picked = chosen !== null && chosen !== kept.range ? chosen : null;
+  const over = useKeptViewOver(kept.module, kept.id, open ? picked : null);
+  const v = picked && over.data ? over.data : kept;
   const look = LOOKS[v.look] ?? { label: v.look || "View", icon: ChartColumn };
-  const Icon = v.compare ? GitCompareArrows : look.icon;
-  const [period, before] = v.range ? PERIOD[v.range] : ["", ""];
+  const Icon = kept.compare ? GitCompareArrows : look.icon;
+  const [period, before] = kept.range ? PERIOD[kept.range] : ["", ""]; // the row says what was kept
   const panel = `view-${v.module}-${v.id}`;
   return (
     <div className="border-b border-line last:border-b-0" data-view={key(v)}>
@@ -123,17 +136,30 @@ function Row({ v, open, onToggle }: { v: KeptView; open: boolean; onToggle: () =
           <span className="truncate text-[13.5px] font-medium text-ink">{v.name}</span>
         </span>
         <span className="order-3 col-span-2 truncate font-mono text-[12.5px] text-ink2 md:order-none md:col-span-1">{v.module}</span>
-        <span className="hidden truncate text-[13px] text-ink2 md:block">{v.compare ? `${look.label}, two periods` : look.label}</span>
+        <span className="hidden truncate text-[13px] text-ink2 md:block">{kept.compare ? `${look.label}, two periods` : look.label}</span>
         <span className="hidden truncate text-[12.5px] text-ink2 md:block">
           {period || <span className="text-ink4">—</span>}
-          {v.compare && before && <span className="text-ink3"> {before}</span>}
+          {kept.compare && before && <span className="text-ink3"> {before}</span>}
         </span>
         <span className="justify-self-end md:justify-self-start">{v.block ? <Pill kind="running" label="Live" /> : <Pill kind="failed" label="Can't show" />}</span>
         <ChevronDown className={cn("hidden size-3.5 text-ink4 transition-[rotate,color] duration-150 group-hover:text-ink2 md:block", open && "rotate-180 text-ink2")} aria-hidden="true" />
       </button>
       {open && (
         <div id={panel} className="flex animate-rise flex-col gap-3 border-t border-line bg-paper px-4 py-4">
-          {v.block ? <Blocks blocks={[v.block]} /> : <ErrorLine>{v.error ?? "It cannot be shown right now."}</ErrorLine>}
+          {kept.range && (
+            <div className="flex items-center gap-3">
+              <Seg value={chosen ?? (kept.range as ViewRange)} options={RANGES} onChange={setChosen} label={`Period of ${kept.name}`} />
+              {picked && over.isError && <ErrorLine>{keptError(over.error)}</ErrorLine>}
+            </div>
+          )}
+          {picked && !over.data ? (
+            // another period was picked and is not here: never the kept period's drawing under that pick
+            over.isError ? null : <Empty>Asking {kept.module}…</Empty>
+          ) : v.block ? (
+            <Blocks blocks={[v.block]} />
+          ) : (
+            <ErrorLine>{v.error ?? "It cannot be shown right now."}</ErrorLine>
+          )}
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[12.5px] text-ink3">
             <span>
               Ask for it in chat: <Mono>show my {v.name.toLowerCase()}</Mono>

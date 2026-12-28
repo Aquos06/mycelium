@@ -1,12 +1,20 @@
 // The views kept in chat: the gateway reads them from Main and draws each from what its module answers now.
 
 import { API, apiFetch } from "./client";
-import { deletedViewSchema, keptViewsSchema, type DeletedView, type KeptViews } from "@/lib/schemas";
+import { deletedViewSchema, keptViewSchema, keptViewsSchema, type DeletedView, type KeptView, type KeptViews, type ViewRange } from "@/lib/schemas";
 
 export function fetchKeptViews(): Promise<KeptViews> {
   return apiFetch<KeptViews>(`${API}/views`, {
     parse: { schema: keptViewsSchema, what: "the kept views" },
     mock: async () => (await import("@/lib/mock")).mockKeptViews(),
+  });
+}
+
+/** One kept view over a range picked on the page (this week's is thin on a Monday: the month is wanted then). */
+export function fetchKeptView(module: string, id: string, range: ViewRange): Promise<KeptView> {
+  return apiFetch<KeptView>(`${API}/views/${encodeURIComponent(module)}/${encodeURIComponent(id)}?range=${range}`, {
+    parse: { schema: keptViewSchema, what: "the kept view" },
+    mock: async () => (await import("@/lib/mock")).mockKeptView(module, id, range),
   });
 }
 

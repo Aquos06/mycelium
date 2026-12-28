@@ -5,9 +5,9 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
-import { deleteKeptView, describeError, fetchKeptViews } from "@/lib/api";
+import { deleteKeptView, describeError, fetchKeptView, fetchKeptViews } from "@/lib/api";
 import { useBus } from "@/lib/bus";
-import type { KeptViews } from "@/lib/schemas";
+import type { KeptViews, ViewRange } from "@/lib/schemas";
 import { queryKeys } from "./keys";
 
 export const KEPT_POLL_MS = 60_000;
@@ -26,6 +26,23 @@ export function useKeptViews() {
     return () => clearTimeout(t);
   }, [latest, qc]);
   return views;
+}
+
+/** One kept view over a range picked on its row; `range` null: the list's own drawing is used and nothing is
+ *  asked. Its key sits under the list's, so whatever makes the list read again makes this read again too. */
+export function useKeptViewOver(module: string, id: string, range: ViewRange | null) {
+  return useQuery({
+    queryKey: queryKeys.keptViewOver(module, id, range ?? "own"),
+    queryFn: () => fetchKeptView(module, id, range as ViewRange),
+    enabled: range !== null,
+    refetchInterval: KEPT_POLL_MS, // as the list: a picked range is no staler than the rows beside it
+  });
+}
+
+/** Draw everything on the page again: the list, and every row shown over a picked range. */
+export function useRefreshKeptViews() {
+  const qc = useQueryClient();
+  return () => qc.invalidateQueries({ queryKey: queryKeys.keptViews() });
 }
 
 export function useDeleteKeptView() {

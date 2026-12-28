@@ -47,6 +47,18 @@ describe("Views", () => {
     expect(screen.getByText("garden is not running: there is no one to ask")).toBeInTheDocument();
   });
 
+  it("a view over a period can be looked at over another, and the row still says what was kept", async () => {
+    renderScreen(<Views />, mockBus.all());
+    await userEvent.click(await row(/By channel/));
+    const periods = screen.getByRole("radiogroup", { name: "Period of By channel" });
+    expect(within(periods).getByRole("radio", { name: "Month" })).toBeChecked(); // its own
+    await userEvent.click(within(periods).getByRole("radio", { name: "Year" }));
+    expect(await screen.findByRole("list", { name: "By channel · this year vs last year" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /By channel/, expanded: true })).toHaveTextContent("This month vs last month");
+    await userEvent.click(within(periods).getByRole("radio", { name: "Month" })); // back to its own: the list's drawing
+    expect(await screen.findByRole("list", { name: "By channel · this month vs last month" })).toBeInTheDocument();
+  });
+
   it("holding Delete takes the view away; a tap does not", async () => {
     renderScreen(<Views />, mockBus.all());
     await userEvent.click(await row(/By channel/));
