@@ -1,4 +1,4 @@
-.PHONY: help venv up local down logs ps deploy-hello migrate migration test test-unit test-modules test-integration test-e2e lint fmt build-module backend-dev backend-run frontend-dev frontend-test frontend-e2e
+.PHONY: help env venv up local down logs ps deploy-hello migrate migration test test-unit test-modules test-integration test-e2e lint fmt build-module backend-dev backend-run frontend-dev frontend-test frontend-e2e
 
 PY ?= python3
 VENV ?= .venv
@@ -7,6 +7,9 @@ MODEL ?= qwen2.5:14b
 
 help:
 	@grep -E '^[a-z0-9-]+:.*?## ' $(MAKEFILE_LIST) | awk -F':.*?## ' '{printf "  %-18s %s\n", $$1, $$2}'
+
+env: ## write .env from .env.example with generated passwords, the web login token and the connectors secret
+	$(PY) scripts/gen_env.py
 
 venv: ## create .venv with sdk + dev deps
 	$(PY) -m venv $(VENV)

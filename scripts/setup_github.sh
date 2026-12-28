@@ -68,7 +68,8 @@ mkenv production   main   mycelium            4222   8222   5432   yes
 say "next steps (manual)"
 cat <<'TXT'
 1. Secrets per environment (Settings -> Environments -> <env> -> secrets):
-     POSTGRES_PASSWORD (required), ANTHROPIC_API_KEY, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID
+     POSTGRES_PASSWORD, NATS_CORE_PASSWORD, WEB_TOKEN (all three required: openssl rand -hex 24),
+     CONNECTORS_SECRET (openssl rand -hex 32), ANTHROPIC_API_KEY, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID
 2. Install a self-hosted runner on your home box with the label `mycelium`
      (Settings -> Actions -> Runners -> New self-hosted runner). The runner user needs Docker access.
 3. Turn deploys on:  gh variable set DEPLOY_ENABLED --body true --repo <owner/repo>

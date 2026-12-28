@@ -21,10 +21,21 @@ from .service import WebGateway
 from .settings import WebSettings
 
 
+def require_login(s: WebSettings) -> None:
+    """No token and no WEB_ALLOW_OPEN: refuse to start. An open gateway lets whoever reaches the port chat with
+    Main, type model keys and start builds, so it has to be asked for by name, never fallen into."""
+    if not s.token and not s.allow_open:
+        raise SystemExit(
+            "WEB_TOKEN is empty: the web gateway will not start without a login. Set WEB_TOKEN in .env "
+            "(`make env` writes one), or WEB_ALLOW_OPEN=true on a machine nobody else can reach."
+        )
+
+
 def app() -> FastAPI:
     """ASGI factory. The gateway starts in the app's lifespan (api/server.py), so uvicorn owns the whole life."""
     s = WebSettings()
     logging.basicConfig(level=s.log_level)
+    require_login(s)
     bus = NatsBus(s.nats_url, name="web")
     gateway = WebGateway(
         bus,

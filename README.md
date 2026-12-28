@@ -5,6 +5,7 @@
 <p align="center">
   <a href="https://github.com/Aquos06/mycelium/actions/workflows/cd.yml"><img alt="build" src="https://github.com/Aquos06/mycelium/actions/workflows/cd.yml/badge.svg?branch=dev"></a>
   <img alt="status: research" src="https://img.shields.io/badge/status-research-1f8a52">
+  <a href="LICENSE"><img alt="license: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-1f8a52"></a>
   <img alt="Python 3.12" src="https://img.shields.io/badge/python-3.12-3776ab?logo=python&logoColor=white">
   <img alt="NATS JetStream" src="https://img.shields.io/badge/bus-NATS%20JetStream-27aae1?logo=natsdotio&logoColor=white">
   <img alt="Postgres with pgvector" src="https://img.shields.io/badge/postgres-pgvector-4169e1?logo=postgresql&logoColor=white">
@@ -182,10 +183,10 @@ Design docs: [`VISION.md`](docs/VISION.md) · [`ARCHITECTURE.md`](docs/ARCHITECT
 ## Quick start
 
 ```bash
-cp .env.example .env            # set POSTGRES_PASSWORD, NATS_CORE_PASSWORD (openssl rand -hex 24); ANTHROPIC_API_KEY for the planner and builder
+make env                        # writes .env with generated passwords and your login token; add ANTHROPIC_API_KEY for the planner and builder
 make venv                       # local tools: sdk, pytest, ruff
 make up                         # nats, postgres, tracer, supervisor, memory, gateway, main, web gateway, frontend
-open http://localhost:3000      # the app: chat, the live bus, modules, settings (WEB_TOKEN in .env locks it)
+open http://localhost:3000      # the app: chat, the live bus, modules, settings; it asks for WEB_TOKEN from .env
 ```
 
 Talk to it, then grow something:
@@ -254,7 +255,11 @@ then `docker compose --profile telegram up -d`.
 
 ## Safety rails
 
-Enforced in code, not just docs.
+Enforced in code, not just docs. What the system is and is not built to withstand, and how to report a problem:
+[`SECURITY.md`](SECURITY.md).
+
+- **No default passwords, no open door.** `make env` generates every secret. Compose refuses to start without the
+  database and bus passwords, and the web gateway refuses to start without a login token.
 
 - **One container has Docker.** Only the supervisor mounts the Docker socket. The builder only sees
   `grown/`, `template/` and hello, never runs what it builds, and holds no model keys: the supervisor
@@ -311,7 +316,8 @@ gh auth login
 ./scripts/setup_github.sh <owner>/<repo>   # branches, protection, environments + their variables
 ```
 
-then add environment secrets, register a self-hosted runner labelled `mycelium`, and set
+then add environment secrets (`POSTGRES_PASSWORD`, `NATS_CORE_PASSWORD` and `WEB_TOKEN` are required),
+register a self-hosted runner labelled `mycelium`, and set
 `DEPLOY_ENABLED=true`. Until then CD stops after pushing images.
 
 </details>
@@ -354,6 +360,11 @@ docs/assets/         the README's figures (banner, comparison, benchmark, archit
 ```
 
 </details>
+
+## License
+
+[Apache License 2.0](LICENSE). You may use, change and share it, including commercially, as long as you keep the
+licence and notices and say what you changed. It comes with no warranty.
 
 ---
 

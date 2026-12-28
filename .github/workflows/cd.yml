@@ -83,6 +83,8 @@ jobs:
       PG_PORT: ${{ vars.PG_PORT }}
       POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
       NATS_CORE_PASSWORD: ${{ secrets.NATS_CORE_PASSWORD }}   # the services' bus login; modules get `module`
+      WEB_TOKEN: ${{ secrets.WEB_TOKEN }}                     # the app's one login; the gateway refuses to start without it
+      CONNECTORS_SECRET: ${{ secrets.CONNECTORS_SECRET }}     # encrypts stored sign-ins (optional)
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
@@ -119,6 +121,8 @@ jobs:
             echo "PG_PORT=${PG_PORT:-5432}"
             echo "POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD secret}"
             echo "NATS_CORE_PASSWORD=${NATS_CORE_PASSWORD:?set NATS_CORE_PASSWORD secret}"
+            echo "WEB_TOKEN=${WEB_TOKEN:?set WEB_TOKEN secret}"
+            echo "CONNECTORS_SECRET=${CONNECTORS_SECRET}"
             echo "ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}"
             echo "TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}"
             echo "TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID}"

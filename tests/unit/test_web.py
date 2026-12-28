@@ -28,6 +28,17 @@ def test_settings_read_the_environment_and_an_empty_token_means_open():
         WebSettings.model_validate({"WEB_EVENT_BUFFER": "2"})
 
 
+def test_the_gateway_refuses_to_start_without_a_login_unless_open_is_asked_for_by_name():
+    from web.__main__ import require_login
+
+    with pytest.raises(SystemExit, match="WEB_TOKEN is empty"):
+        require_login(WebSettings.model_validate({}))
+    with pytest.raises(SystemExit):
+        require_login(WebSettings.model_validate({"WEB_TOKEN": "  ", "WEB_ALLOW_OPEN": "false"}))
+    require_login(WebSettings.model_validate({"WEB_TOKEN": "s3cret"}))
+    require_login(WebSettings.model_validate({"WEB_ALLOW_OPEN": "true"}))
+
+
 def test_cors_origins_come_as_a_comma_list_from_the_environment_too(monkeypatch):
     s = WebSettings.model_validate({"WEB_CORS_ORIGINS": "https://m.example.com, http://localhost:3000,"})
     assert s.cors_origins == ["https://m.example.com", "http://localhost:3000"]

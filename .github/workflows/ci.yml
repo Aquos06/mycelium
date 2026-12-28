@@ -192,6 +192,8 @@ jobs:
           sed -i 's/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=mycelium/' .env
           sed -i 's/^NATS_CORE_PASSWORD=.*/NATS_CORE_PASSWORD=e2e-core/' .env
           sed -i 's/^STACK=.*/STACK=mycelium-e2e/' .env
+          # a throwaway stack on the runner, and the tests call the API without a login: open, asked for by name
+          sed -i 's/^WEB_ALLOW_OPEN=.*/WEB_ALLOW_OPEN=true/' .env
       - name: start the stack
         run: docker compose up -d --build --wait --wait-timeout 300
       - uses: actions/setup-python@v5
