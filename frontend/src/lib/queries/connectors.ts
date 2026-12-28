@@ -4,7 +4,7 @@
 // (that tab cannot tell this one it finished). Every change puts the gateway's own answer in the cache.
 
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { changeConnector, connectorSignIn, describeError, fetchConnectors, removeConnector, saveConnector } from "@/lib/api";
+import { changeConnector, connectorSignIn, describeError, fetchConnectorCallback, fetchConnectors, removeConnector, saveConnector } from "@/lib/api";
 import type { Connector, ConnectorIn, Connectors } from "@/lib/schemas";
 import { queryKeys } from "./keys";
 
@@ -13,6 +13,12 @@ export const SIGNING_IN_POLL_MS = 2_500;
 
 export function useConnectors({ signingIn = false }: { signingIn?: boolean } = {}) {
   return useQuery({ queryKey: queryKeys.connectors(), queryFn: fetchConnectors, refetchInterval: signingIn ? SIGNING_IN_POLL_MS : CONNECTORS_POLL_MS });
+}
+
+/** The exact callback address for an app of your own at this server; asked only where one is wanted. It does not
+ *  change while the gateway's own address stays the same. */
+export function useConnectorCallback(url: string, wanted: boolean) {
+  return useQuery({ queryKey: queryKeys.connectorCallback(url), queryFn: () => fetchConnectorCallback(url), enabled: wanted, staleTime: Infinity, retry: false });
 }
 
 const put = (qc: QueryClient, c: Connector) =>

@@ -30,7 +30,8 @@ export function Connectors() {
   const [adding, setAdding] = useState<Connect | null>(null);
   const list = data?.connectors ?? [];
   const added = adding !== null && list.some((c) => c.name === adding.name && c.state === "ok");
-  const note = adding && data?.catalog.find((k) => k.name === adding.name && k.url === adding.url)?.note;
+  const listed = adding && data?.catalog.find((k) => k.name === adding.name && k.url === adding.url);
+  const note = listed?.note;
   return (
     <>
       <Heading
@@ -42,7 +43,7 @@ export function Connectors() {
         {error && <ErrorLine className="p-4">{connectorError(error)}</ErrorLine>}
         {data && list.length === 0 && <Empty className="p-4">Nothing connected yet.</Empty>}
         {list.map((c) => (
-          <Row key={c.name} c={c} open={open === c.name} onToggle={() => setOpen(open === c.name ? null : c.name)} />
+          <Row key={c.name} c={c} ownApp={c.own_app || data?.catalog.find((k) => k.url === c.url)?.ready === false} open={open === c.name} onToggle={() => setOpen(open === c.name ? null : c.name)} />
         ))}
       </Card>
       <Heading title="Add one" lead="Pick a service, or give the address of any MCP server. You can also ask in chat: “connect my Strava”." level={2} />
@@ -56,7 +57,7 @@ export function Connectors() {
               <span className="font-mono text-[12.5px] text-ink">{adding.name}</span>: what you type or sign in to goes to <strong className="font-medium text-ink">{hostOf(adding.url)}</strong>.
               {note && <> It {note}.</>}
             </span>
-            <ConnectorSignIn want={adding} />
+            <ConnectorSignIn want={adding} ownApp={listed ? !listed.ready : false} />
           </div>
         )}
         {added && <span className="text-[12.5px] text-ink2">{adding.name} is connected. It is in the list above.</span>}
@@ -69,8 +70,8 @@ export function Connectors() {
   );
 }
 
-/** The services whose address is known, by what they are for. One that is added already, or cannot be yet, is
- *  shown and cannot be picked. */
+/** The services whose address is known, by what they are for. One that is added already is shown and cannot be
+ *  picked; one that lets no app register itself says it wants an app of your own. */
 function Known({ catalog, taken, picked, onPick }: { catalog: KnownConnector[]; taken: string[]; picked: string | null; onPick: (c: Connect) => void }) {
   const [find, setFind] = useState("");
   if (catalog.length === 0) return null;
@@ -92,12 +93,11 @@ function Known({ catalog, taken, picked, onPick }: { catalog: KnownConnector[]; 
               .filter((k) => k.group === g)
               .map((k) => {
                 const have = taken.includes(k.name);
-                const off = have || !k.ready;
                 return (
                   <button
                     key={k.name}
                     type="button"
-                    disabled={off}
+                    disabled={have}
                     aria-pressed={picked === k.name}
                     title={k.ready ? k.url : `It ${k.note}`}
                     onClick={() => onPick({ name: k.name, url: k.url, auth: k.auth })}
@@ -105,9 +105,9 @@ function Known({ catalog, taken, picked, onPick }: { catalog: KnownConnector[]; 
                   >
                     <span className="flex w-full items-center gap-2 text-[13.5px] font-medium">
                       {k.title}
-                      {(have || !k.ready) && <span className="ml-auto text-[11.5px] font-normal text-ink3">{have ? "Added" : "Not yet"}</span>}
+                      {(have || !k.ready) && <span className="ml-auto text-[11.5px] font-normal text-ink3">{have ? "Added" : "Your own app"}</span>}
                     </span>
-                    <span className="text-[12px] leading-snug text-ink2">{k.ready ? k.about : "Needs your own registered app first"}</span>
+                    <span className="text-[12px] leading-snug text-ink2">{k.about}</span>
                   </button>
                 );
               })}
@@ -153,7 +153,7 @@ function AddForm({ taken, onNamed }: { taken: string[]; onNamed: (c: Connect) =>
 const PILL = { ok: "running", paused: "paused", sign_in: "growing", error: "failed" } as const;
 const WORD = { ok: "Connected", paused: "Paused", sign_in: "Sign in", error: "Not answering" } as const;
 
-function Row({ c, open, onToggle }: { c: Connector; open: boolean; onToggle: () => void }) {
+function Row({ c, ownApp, open, onToggle }: { c: Connector; ownApp: boolean; open: boolean; onToggle: () => void }) {
   const change = useChangeConnector();
   const remove = useRemoveConnector();
   const busy = change.isPending || remove.isPending;
@@ -177,7 +177,7 @@ function Row({ c, open, onToggle }: { c: Connector; open: boolean; onToggle: () 
             <Mono className="text-[11.5px] break-all text-ink3">{c.url}</Mono>
             {c.state !== "ok" && <span className="text-[12.5px] text-ink2">{connectorState(c)}</span>}
           </div>
-          {c.state !== "paused" && c.auth !== "none" && <ConnectorSignIn want={{ name: c.name, url: c.url, auth: c.auth }} />}
+          {c.state !== "paused" && c.auth !== "none" && <ConnectorSignIn want={{ name: c.name, url: c.url, auth: c.auth }} ownApp={ownApp} />}
           {c.tools.length > 0 && (
             <ul className="m-0 flex list-none flex-col p-0" aria-label={`${c.name} tools`}>
               {c.tools.map((t) => (

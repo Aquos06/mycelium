@@ -8,7 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from mycelium_sdk import InMemoryBus, Message
-from mycelium_sdk.connectors import Auth, ConnectorFile, oauth_app
+from mycelium_sdk.connectors import Auth, Connector, ConnectorFile, oauth_app
 from web.api.server import create_app
 from web.connectors.store import COOKIE, OAUTH_PATH, Connectors
 from web.service import WebGateway
@@ -25,6 +25,8 @@ class FakeOAuth:
     def __init__(self):
         self.started: dict[str, dict] = {}
         self.deleted: list[str] = []
+        self.deleted_as: list[str] = []  # the app each forgotten sign-in was handed with, "" for none
+        self.store = None  # the gateway's store, once there is one
         self.fail: Exception | None = None
 
     def auth(self, url: str, *, user_id: str):
@@ -39,6 +41,8 @@ class FakeOAuth:
 
             async def delete_tokens(self):
                 app.deleted.append(url)
+                leaving = app.store._leaving.get(url) if app.store else None
+                app.deleted_as.append(leaving.client_id if leaving else "")
                 return True
 
         return One()
@@ -56,6 +60,7 @@ def _client(tmp_path, token=None, service=True, oauth=True):
     file = ConnectorFile(tmp_path / "connectors.json")
     fake = FakeOAuth()
     store = Connectors(bus, file, public_url=PUBLIC if oauth else None, app=fake if oauth else None)
+    fake.store = store
     gw = WebGateway(bus, rpc_timeout=0.2, connectors=store)
     settings = WebSettings(_env_file=None, WEB_TOKEN=token) if token else WebSettings(_env_file=None)
     with TestClient(create_app(gw, settings), follow_redirects=False) as client:
@@ -177,9 +182,74 @@ def test_a_sign_in_for_an_address_a_connector_no_longer_has_is_forgotten(tmp_pat
 def test_the_page_is_given_the_services_whose_address_is_known(tmp_path):
     with _client(tmp_path) as (client, *_):
         catalog = {k["name"]: k for k in client.get(f"{API}/connectors").json()["catalog"]}
-        assert catalog["strava"]["url"] == "https://mcp.strava.com/mcp" and catalog["strava"]["ready"] is True
+        assert catalog["notion"]["url"] == "https://mcp.notion.com/mcp" and catalog["notion"]["ready"] is True
+        assert catalog["strava"]["ready"] is False and "API app" in catalog["strava"]["note"]
         assert catalog["github"]["auth"] == "token"
         assert catalog["gmail"]["ready"] is False and "Google" in catalog["gmail"]["note"]
+
+
+def test_a_service_that_lets_no_app_register_itself_is_added_with_an_app_registered_by_hand(tmp_path):
+    """The app's secret is kept like a token: written to the file, never sent back, kept when the page sends none
+    for the same app, and the sign-in it left is forgotten when the app changes."""
+    from mycelium_sdk.connector_catalog import known
+
+    strava = known("strava").url
+    secret = "s3cret-of-the-registered-app-0123456789"
+    with _client(tmp_path) as (client, file, _, fake, _seen):
+        r = client.put(f"{API}/connectors/strava", json={"url": strava, "auth": "oauth"})
+        assert r.status_code == 422 and "client id and secret" in r.json()["error"] and file.load() == {}
+        r = client.put(f"{API}/connectors/strava", json={"url": strava, "auth": "oauth", "client_id": "has space"})
+        assert r.status_code == 422 and file.load() == {}
+
+        body = {"url": strava, "auth": "oauth", "client_id": "313", "client_secret": secret}
+        r = client.put(f"{API}/connectors/strava", json=body)
+        assert r.status_code == 200 and secret not in r.text
+        assert (file.load()["strava"].client_id, file.load()["strava"].client_secret) == ("313", secret)
+        assert secret not in client.get(f"{API}/connectors").text
+
+        client.put(f"{API}/connectors/strava", json={"url": strava, "auth": "oauth", "client_id": "313"})
+        assert file.load()["strava"].client_secret == secret and fake.deleted == []  # the same app: nothing forgotten
+        client.put(f"{API}/connectors/strava", json=body | {"client_id": "314"})
+        assert file.load()["strava"].client_id == "314" and fake.deleted == [strava]  # another app: signed out
+        r = client.put(f"{API}/connectors/strava", json={"url": strava, "auth": "oauth", "client_id": "315"})
+        assert r.status_code == 200 and file.load()["strava"].client_secret == ""  # a new app has no secret to keep
+
+
+def test_a_sign_in_made_as_your_own_app_is_taken_back_as_that_app_when_the_connector_goes(tmp_path):
+    """The file no longer has the connector by then, so the app it signed in as is handed over: without it the
+    tokens would not be found, and would stay good at the service."""
+    from mycelium_sdk.connector_catalog import known
+
+    strava = known("strava").url
+    with _client(tmp_path) as (client, file, _, fake, _seen):
+        body = {"url": strava, "auth": "oauth", "client_id": "313", "client_secret": "s" * 40}
+        assert client.put(f"{API}/connectors/strava", json=body).status_code == 200
+        assert client.delete(f"{API}/connectors/strava").status_code == 200
+        assert (fake.deleted, fake.deleted_as) == ([strava], ["313"]) and file.load() == {}
+        assert fake.store._leaving == {}  # only while it is being forgotten
+
+
+def test_a_change_that_was_not_taken_leaves_the_sign_in_as_it_was(tmp_path):
+    with _client(tmp_path, service=False) as (client, file, _, fake, _seen):
+        file.write({"mail": Connector(url="https://a.example/mcp", auth=Auth.OAUTH)})
+        r = client.put(f"{API}/connectors/mail", json={"url": "https://b.example/mcp", "auth": "oauth"})
+        assert r.status_code == 504 and file.load()["mail"].url == "https://a.example/mcp"
+        assert fake.deleted == []  # the page says nothing changed, and nothing did
+
+
+def test_the_page_is_told_the_exact_address_a_sign_in_comes_back_to(tmp_path):
+    """An app registered by hand is given its callback: a service like Google wants all of it, not a domain."""
+    from mcp.client.oauth import issuer_hash
+
+    from mycelium_sdk.connector_catalog import known
+
+    with _client(tmp_path) as (client, *_):
+        r = client.get(f"{API}/connectors/callback", params={"url": known("strava").url})
+        want = f"{PUBLIC}/api/v1/connectors/oauth/{issuer_hash('https://www.strava.com')}/callback"
+        assert r.status_code == 200 and r.json()["address"] == want
+        assert client.get(f"{API}/connectors/callback", params={"url": "ftp://x"}).status_code == 422
+    with _client(tmp_path, oauth=False) as (client, *_):
+        assert client.get(f"{API}/connectors/callback", params={"url": known("strava").url}).status_code == 400
 
 
 def test_a_secret_too_short_is_refused_when_the_gateway_starts():

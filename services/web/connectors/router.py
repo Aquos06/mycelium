@@ -10,7 +10,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from mycelium_sdk.connectors import ConnectorFileError
 
 from ..api.deps import Gateway
-from .schemas import ConnectorChange, ConnectorIn, ConnectorOut, ConnectorsOut, Removed, SignIn
+from .schemas import ConnectorChange, ConnectorIn, ConnectorOut, ConnectorsOut, Removed, ReturnsTo, SignIn
 from .store import COOKIE, OAUTH_PATH, SIGNIN_S, Connectors, ConnectorsOff, NoConnector, SignInFailed
 
 router = APIRouter()
@@ -28,15 +28,40 @@ def _store(gw: Gateway) -> Connectors:
 async def listed(gw: Gateway) -> ConnectorsOut:
     store = _store(gw)
     try:
-        return ConnectorsOut(connectors=(await store.listed()).connectors, oauth=store.can_sign_in)
+        return ConnectorsOut(
+            connectors=(await store.listed()).connectors,
+            oauth=store.can_sign_in,
+            returns_to=f"{store.public_url}{OAUTH_PATH}/" if store.can_sign_in else "",
+        )
     except TimeoutError:
         raise HTTPException(504, "the connectors service is not answering") from None
+
+
+@router.get(
+    "/callback", response_model=ReturnsTo, summary="the exact callback address to register an app of your own with"
+)
+async def returns_to(url: str, gw: Gateway) -> ReturnsTo:
+    try:
+        return ReturnsTo(address=await _store(gw).returns_to(url))
+    except ConnectorsOff as e:
+        raise HTTPException(400, str(e)) from None
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from None
 
 
 @router.put("/{name}", response_model=ConnectorOut, summary="add a connector, or change its address or token")
 async def put(name: str, req: ConnectorIn, gw: Gateway) -> ConnectorOut:
     try:
-        return ConnectorOut(connector=await _store(gw).put(name, req.url, req.auth, req.token.get_secret_value()))
+        return ConnectorOut(
+            connector=await _store(gw).put(
+                name,
+                req.url,
+                req.auth,
+                req.token.get_secret_value(),
+                req.client_id,
+                req.client_secret.get_secret_value(),
+            )
+        )
     except ConnectorsOff as e:
         raise HTTPException(400, str(e)) from None
     except ValueError as e:

@@ -24,11 +24,13 @@ import logging
 import re
 import time
 from collections.abc import Callable
+from contextlib import asynccontextmanager
 from typing import Any
 
 from pydantic import ValidationError
 
 from mycelium_sdk import Bus, Message, now_iso, validation_message
+from mycelium_sdk.connector_catalog import known_at
 from mycelium_sdk.connectors import (
     OWNER,
     TOOL_RE,
@@ -59,12 +61,20 @@ Opener = Callable[[str, Connector], Any]  # (name, connector) -> an `mcp.Client`
 
 class ConnectorsService:
     def __init__(
-        self, bus: Bus, file: ConnectorFile, oauth: Any = None, *, timeout: float = 30.0, opener: Opener | None = None
+        self,
+        bus: Bus,
+        file: ConnectorFile,
+        oauth: Any = None,
+        *,
+        timeout: float = 30.0,
+        opener: Opener | None = None,
+        tz: str = "UTC",
     ) -> None:
         self.bus = bus
         self.file = file
         self.oauth = oauth  # the MCP SDK's OAuthApp over the shared store; None: no connector can sign in
         self.timeout = timeout
+        self.tz = tz  # Hansen's zone: a day an adapter is asked about is his day
         self._opener = opener or self._client
         self.defs: dict[str, Connector] = {}
         self.infos: dict[str, ConnectorInfo] = {}
@@ -100,7 +110,9 @@ class ConnectorsService:
         return ConnectorList(connectors=sorted(self.infos.values(), key=lambda i: i.name))
 
     async def _look(self, name: str, c: Connector) -> ConnectorInfo:
-        info = ConnectorInfo(name=name, url=c.url, auth=c.auth, added=c.added, checked=now_iso())
+        info = ConnectorInfo(
+            name=name, url=c.url, auth=c.auth, added=c.added, checked=now_iso(), own_app=bool(c.client_id)
+        )
         self._looked[name] = time.monotonic()
         if c.paused:
             return info.model_copy(update={"state": State.PAUSED})
@@ -152,6 +164,9 @@ class ConnectorsService:
         from mcp import Client
         from mcp.client.oauth import BearerAuth
 
+        listed = known_at(c.url)
+        if listed is not None and listed.adapter:
+            return self._through(listed.adapter, c)
         if c.auth == Auth.TOKEN:
             auth = BearerAuth(c.token, allow_insecure_http=True)  # connectors.clean_url let http through only nearby
         elif c.auth == Auth.OAUTH:
@@ -161,6 +176,23 @@ class ConnectorsService:
         else:
             auth = None
         return Client(c.url, auth=auth, read_timeout_seconds=self.timeout)
+
+    @asynccontextmanager
+    async def _through(self, adapter: str, c: Connector) -> Any:
+        """A client on the MCP server this service is itself for that connector (adapters/). The token is asked for
+        first: with no sign-in the connector says so, as one out on the network would."""
+        from mcp import Client
+
+        from .adapters import SERVERS
+
+        if self.oauth is None or adapter not in SERVERS:
+            raise RuntimeError(
+                f"this service cannot reach {adapter}: it has no OAuth store, or no adapter by that name"
+            )
+        auth = self.oauth.auth(c.url, user_id=OWNER)
+        await auth.get_access_token()
+        async with Client(SERVERS[adapter](auth.get_access_token, self.tz)) as client:
+            yield client
 
     # ---- the bus ----------------------------------------------------------------------------------------
 

@@ -20,7 +20,8 @@ async def main() -> None:
     logging.basicConfig(level=s.log_level)
     bus = NatsBus(s.nats_url, name="connectors")
     await bus.connect()
-    service = ConnectorsService(bus, ConnectorFile(s.file), oauth_app(s.oauth, secret=s.secret), timeout=s.timeout)
+    file = ConnectorFile(s.file)
+    service = ConnectorsService(bus, file, oauth_app(s.oauth, secret=s.secret, file=file), timeout=s.timeout, tz=s.tz)
     await service.start()
     log.info("connectors ready: %d", len(service.infos))
 

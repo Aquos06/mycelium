@@ -27,7 +27,7 @@ log = logging.getLogger("mycelium.connectors")
 
 ENV = "CONNECTORS_CATALOG"
 IN_CHECKOUT = Path(__file__).resolve().parents[2] / "services" / "connectors" / "catalog" / "services.yaml"
-_OWN_APP = "needs an app registered with {who} first, which mycelium cannot use yet"
+_OWN_APP = "needs an app you register with {who} yourself: its client id and secret go in Settings > Connectors"
 
 
 class Known(BaseModel):
@@ -38,11 +38,14 @@ class Known(BaseModel):
     url: str
     auth: Auth = Auth.OAUTH
     note: str = ""  # what to know before adding it
-    ready: bool = True  # False: it cannot be added yet, and `note` says why
+    ready: bool = True  # False: it lets no app register itself, so it is added with an app registered by hand
     also: list[str] = []  # other names it goes by: jira for atlassian
     # its sign-in names itself by an address on another host than the one its MCP server points to (against
     # RFC 8414): let through for this server only. On the same host it is let through without being listed
     lenient_issuer: bool = False
+    # reached by its ordinary API, not an MCP server of its own: the connectors service is the MCP server for it
+    # (mycelium_sdk.connector_adapters), and `url` is the API's address
+    adapter: str = ""
 
 
 class Catalog(BaseModel):

@@ -229,9 +229,9 @@ async def test_a_service_known_by_name_needs_no_address_and_signs_in_the_way_it_
 @pytest.mark.parametrize(
     ("args", "said"),
     [
-        ({"name": "google calendar"}, "Google Calendar cannot be connected yet"),
+        ({"name": "google calendar"}, "Google Calendar cannot be connected from chat"),
         ({"name": "garmin"}, "no address is known for 'garmin'"),
-        ({"name": "mail", "url": "https://gmailmcp.googleapis.com/mcp/v1"}, "Gmail cannot be connected yet"),
+        ({"name": "mail", "url": "https://gmailmcp.googleapis.com/mcp/v1"}, "Gmail cannot be connected from chat"),
     ],
 )
 async def test_a_service_that_is_not_known_or_not_ready_has_no_form_and_says_why(world, args, said):
@@ -279,7 +279,7 @@ def test_the_catalog_is_a_file_read_again_when_it_changes_and_a_bad_entry_is_lef
     )
     assert [k.name for k in cc.catalog()] == ["garmin", "closed"]
     assert cc.known("Connect").name == "garmin" and cc.known("garmin").auth == "oauth"
-    assert "registered with Closed" in cc.known("closed").note
+    assert "register with Closed" in cc.known("closed").note
 
     file.write_text(
         "- group: Health\n  services:\n    - {name: oura, title: Oura, about: sleep, url: https://o.example/mcp}\n"
