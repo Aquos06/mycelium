@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 520" width="1200" height="520" role="img" aria-labelledby="t d">
+<title id="t">Notes and prompts against a grown module</title><desc id="d">Left, notes and prompts: the model reads the question, recalls a few notes and adds them up itself, which gives a guess (4 of 45 right in the benchmark's notes-only arm). Right, a grown module: Main routes the question, the module queries its own table and returns the sum, exact (43 of 45 in the grown arm).</desc>
+<style>.drip{stroke-dasharray:3 4;animation:d 1s linear infinite}@keyframes d{to{stroke-dashoffset:-7}}@media (prefers-reduced-motion:reduce){.drip{animation:none}}</style>
+<rect width="1200" height="520" rx="22" fill="#0b0b0d"/>
+<text x="600.0" y="60.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="26" font-weight="700" fill="#f4f4f6" text-anchor="middle" letter-spacing="-.4">Same question, two ways to grow</text>
+<rect x="409.9" y="82" width="380.2" height="36" rx="18" fill="#1b1b1f" stroke="#2a2a30"/>
+<text x="600.0" y="105.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="15" font-weight="400" fill="#f4f4f6" text-anchor="middle" >“How much did I spend on food this month?”</text>
+<rect x="56" y="146" width="520" height="340" rx="16" fill="#1b1b1f" fill-opacity=".55" stroke="#e76624" stroke-opacity=".45"/>
+<rect x="84" y="176" width="12" height="12" rx="3" fill="#e76624"/>
+<text x="106.0" y="187.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="18" font-weight="700" fill="#f4f4f6" text-anchor="start" >Notes and prompts</text>
+<text x="84.0" y="211.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" font-weight="400" fill="#a5a5af" text-anchor="start" >how assistants usually grow: the model knows more</text>
+<rect x="84" y="236" width="464" height="46" rx="10" fill="#0b0b0d" stroke="#2a2a30"/>
+<text x="100.0" y="256.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#f4f4f6" text-anchor="start" >The model reads the question</text>
+<text x="100.0" y="273.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" font-weight="400" fill="#85858f" text-anchor="start" >in the loop on every single use</text>
+<path class="drip" d="M316.0 284v10" stroke="#e76624" stroke-width="2" stroke-linecap="round"/>
+<rect x="84" y="296" width="464" height="46" rx="10" fill="#0b0b0d" stroke="#2a2a30"/>
+<text x="100.0" y="316.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#f4f4f6" text-anchor="start" >It recalls a few notes</text>
+<text x="100.0" y="333.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" font-weight="400" fill="#85858f" text-anchor="start" >recall hands back a handful of facts</text>
+<path class="drip" d="M316.0 344v10" stroke="#e76624" stroke-width="2" stroke-linecap="round"/>
+<rect x="84" y="356" width="464" height="46" rx="10" fill="#0b0b0d" stroke="#2a2a30"/>
+<text x="100.0" y="376.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#f4f4f6" text-anchor="start" >It adds them up in its head</text>
+<text x="100.0" y="393.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" font-weight="400" fill="#85858f" text-anchor="start" >whatever was not recalled is not counted</text>
+<text x="84.0" y="442.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="24" font-weight="700" fill="#f4f4f6" text-anchor="start" >≈ a guess</text>
+<text x="229.4" y="441.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" font-weight="400" fill="#a5a5af" text-anchor="start" >4 of 45 right, notes-only arm</text>
+<text x="84.0" y="468.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" font-weight="400" fill="#85858f" text-anchor="start" >Nothing runs between chats.</text>
+<rect x="624" y="146" width="520" height="340" rx="16" fill="#1b1b1f" fill-opacity=".55" stroke="#2fa866" stroke-opacity=".45"/>
+<rect x="652" y="176" width="12" height="12" rx="3" fill="#2fa866"/>
+<text x="674.0" y="187.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="18" font-weight="700" fill="#f4f4f6" text-anchor="start" >A grown module</text>
+<text x="652.0" y="211.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" font-weight="400" fill="#a5a5af" text-anchor="start" >how mycelium grows: the system gets a new part</text>
+<rect x="652" y="236" width="464" height="46" rx="10" fill="#0b0b0d" stroke="#2a2a30"/>
+<text x="668.0" y="256.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#f4f4f6" text-anchor="start" >Main routes the question</text>
+<text x="668.0" y="273.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" font-weight="400" fill="#85858f" text-anchor="start" >one tool call: ask_module expenses</text>
+<path class="drip" d="M884.0 284v10" stroke="#2fa866" stroke-width="2" stroke-linecap="round"/>
+<rect x="652" y="296" width="464" height="46" rx="10" fill="#0b0b0d" stroke="#2a2a30"/>
+<text x="668.0" y="316.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#f4f4f6" text-anchor="start" >The module queries its own table</text>
+<text x="668.0" y="333.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" font-weight="400" fill="#85858f" text-anchor="start" >code the builder wrote, verified before it ran</text>
+<path class="drip" d="M884.0 344v10" stroke="#2fa866" stroke-width="2" stroke-linecap="round"/>
+<rect x="652" y="356" width="464" height="46" rx="10" fill="#0b0b0d" stroke="#2a2a30"/>
+<text x="668.0" y="376.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#f4f4f6" text-anchor="start" >It returns the sum</text>
+<text x="668.0" y="393.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" font-weight="400" fill="#85858f" text-anchor="start" >no model involved in the arithmetic</text>
+<text x="652.0" y="442.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="24" font-weight="700" fill="#f4f4f6" text-anchor="start" >= exact</text>
+<text x="768.2" y="441.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" font-weight="400" fill="#a5a5af" text-anchor="start" >43 of 45 right, grown arm</text>
+<text x="652.0" y="468.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" font-weight="400" fill="#85858f" text-anchor="start" >Runs without the model: schedules, event hooks, alerts.</text>
+<rect x=".5" y=".5" width="1199" height="519" rx="21.5" fill="none" stroke="#fff" stroke-opacity=".08"/>
+</svg>

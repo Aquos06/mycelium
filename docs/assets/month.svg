@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 496" width="1200" height="496" role="img" aria-labelledby="t d">
+<title id="t">One simulated month, three systems</title><desc id="d">Timeline of the simulated month, 1 to 31 October. Grown: expenses 0.1.0 and water-log 0.1.0 built on day 1, expenses changed to 0.2.0 on the 7th and 0.3.0 on the 16th; 43 of 45 right. Store: one hand-written module all month; 43 of 45. Memory: no module, 154 notes; 4 of 45.</desc>
+<style>.pulse{animation:p 2.4s ease-in-out infinite;transform-box:fill-box;transform-origin:center}@keyframes p{0%,100%{transform:scale(1)}50%{transform:scale(1.25)}}@media (prefers-reduced-motion:reduce){.pulse{animation:none}}</style>
+<rect width="1200" height="496" rx="22" fill="#0b0b0d"/>
+<text x="56.0" y="62.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="26" font-weight="700" fill="#f4f4f6" text-anchor="start" letter-spacing="-.4">One month, three systems</text>
+<text x="56.0" y="90.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="14" font-weight="400" fill="#a5a5af" text-anchor="start" >The same messages go to each system. The grown one starts with no modules and writes what it needs as the month goes.</text>
+<line x1="300.0" y1="128" x2="300.0" y2="392" stroke="#2a2a30" stroke-dasharray="2 5"/>
+<text x="300.0" y="414.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" font-weight="400" fill="#85858f" text-anchor="middle" >Oct 1</text>
+<line x1="440.0" y1="128" x2="440.0" y2="392" stroke="#2a2a30" stroke-dasharray="2 5"/>
+<text x="440.0" y="414.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" font-weight="400" fill="#85858f" text-anchor="middle" >Oct 7</text>
+<line x1="650.0" y1="128" x2="650.0" y2="392" stroke="#2a2a30" stroke-dasharray="2 5"/>
+<text x="650.0" y="414.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" font-weight="400" fill="#85858f" text-anchor="middle" >Oct 16</text>
+<line x1="1000.0" y1="128" x2="1000.0" y2="392" stroke="#2a2a30" stroke-dasharray="2 5"/>
+<text x="1000.0" y="414.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" font-weight="400" fill="#85858f" text-anchor="middle" >Oct 31</text>
+<text x="658.0" y="134.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" font-weight="400" fill="#a5a5af" text-anchor="start" >“also track which card paid”</text>
+<text x="992.0" y="134.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" font-weight="400" fill="#a5a5af" text-anchor="end" >45 questions asked</text>
+<text x="1100.0" y="134.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" font-weight="400" fill="#85858f" text-anchor="middle" >right answers</text>
+<rect x="56" y="171" width="12" height="12" rx="3" fill="#2fa866"/>
+<text x="78.0" y="182.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="16" font-weight="700" fill="#f4f4f6" text-anchor="start" >grown</text>
+<text x="78.0" y="202.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" font-weight="400" fill="#85858f" text-anchor="start" >nothing written beforehand</text>
+<text x="1100.0" y="190.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="26" font-weight="700" fill="#f4f4f6" text-anchor="middle" >43</text>
+<text x="1100.0" y="210.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" font-weight="400" fill="#85858f" text-anchor="middle" >of 45</text>
+<rect x="301.0" y="160" width="138.0" height="30" rx="8" fill="#2fa866" fill-opacity=".16" stroke="#2fa866" stroke-opacity="0.9"/>
+<text x="313.0" y="179.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12.5" font-weight="400" fill="#f4f4f6" text-anchor="start" >expenses 0.1.0</text>
+<rect x="441.0" y="160" width="208.0" height="30" rx="8" fill="#2fa866" fill-opacity=".16" stroke="#2fa866" stroke-opacity="0.9"/>
+<text x="453.0" y="179.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12.5" font-weight="400" fill="#f4f4f6" text-anchor="start" >0.2.0 · changed in 1.2 min</text>
+<rect x="651.0" y="160" width="348.0" height="30" rx="8" fill="#2fa866" fill-opacity=".16" stroke="#2fa866" stroke-opacity="0.9"/>
+<text x="663.0" y="179.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12.5" font-weight="400" fill="#f4f4f6" text-anchor="start" >0.3.0 · changed in 1.1 min, old data kept</text>
+<rect x="301.0" y="198" width="698.0" height="30" rx="8" fill="#2fa866" fill-opacity=".16" stroke="#2fa866" stroke-opacity="0.9"/>
+<text x="313.0" y="217.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12.5" font-weight="400" fill="#f4f4f6" text-anchor="start" >water-log 0.1.0 · built in 1.2 min, first round</text>
+<path class="pulse" d="M300.0 168l7 7l-7 7l-7 -7z" fill="#c2831c" stroke="#0b0b0d" stroke-width="2"/>
+<path class="pulse" d="M440.0 168l7 7l-7 7l-7 -7z" fill="#c2831c" stroke="#0b0b0d" stroke-width="2"/>
+<path class="pulse" d="M650.0 168l7 7l-7 7l-7 -7z" fill="#c2831c" stroke="#0b0b0d" stroke-width="2"/>
+<path class="pulse" d="M300.0 206l7 7l-7 7l-7 -7z" fill="#c2831c" stroke="#0b0b0d" stroke-width="2"/>
+<line x1="56" y1="246" x2="1144" y2="246" stroke="#2a2a30"/>
+<rect x="56" y="269" width="12" height="12" rx="3" fill="#338ced"/>
+<text x="78.0" y="280.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="16" font-weight="700" fill="#f4f4f6" text-anchor="start" >store</text>
+<text x="78.0" y="300.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" font-weight="400" fill="#85858f" text-anchor="start" >one generic module, hand-written</text>
+<text x="1100.0" y="288.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="26" font-weight="700" fill="#f4f4f6" text-anchor="middle" >43</text>
+<text x="1100.0" y="308.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" font-weight="400" fill="#85858f" text-anchor="middle" >of 45</text>
+<rect x="301.0" y="266" width="698.0" height="30" rx="8" fill="#338ced" fill-opacity=".16" stroke="#338ced" stroke-opacity="0.9"/>
+<text x="313.0" y="285.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12.5" font-weight="400" fill="#f4f4f6" text-anchor="start" >store 0.1.0 · in place before day 1</text>
+<line x1="56" y1="314" x2="1144" y2="314" stroke="#2a2a30"/>
+<rect x="56" y="337" width="12" height="12" rx="3" fill="#e76624"/>
+<text x="78.0" y="348.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="16" font-weight="700" fill="#f4f4f6" text-anchor="start" >memory</text>
+<text x="78.0" y="368.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" font-weight="400" fill="#85858f" text-anchor="start" >notes only</text>
+<text x="1100.0" y="356.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="26" font-weight="700" fill="#f4f4f6" text-anchor="middle" >4</text>
+<text x="1100.0" y="376.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" font-weight="400" fill="#85858f" text-anchor="middle" >of 45</text>
+<rect x="301.0" y="334" width="698.0" height="30" rx="8" fill="none" fill-opacity=".16" stroke="#e76624" stroke-opacity="0.6" stroke-dasharray="4 5"/>
+<text x="313.0" y="353.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12.5" font-weight="400" fill="#a5a5af" text-anchor="start" >no module · 154 notes written, recall returns at most three facts per note</text>
+<path d="M63 434l7 7l-7 7l-7 -7z" fill="#c2831c"/>
+<text x="80.0" y="446.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" font-weight="400" fill="#a5a5af" text-anchor="start" >a build: the coder writes, the supervisor verifies in a sealed container, then it deploys. All four passed on the first round.</text>
+<text x="56.0" y="470.0" font-family="ui-sans-serif,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" font-weight="400" fill="#85858f" text-anchor="start" >Simulated: the month is scripted from a seed and runs in about 15 minutes. Run of 2026-12-17, one seed, one run.</text>
+<rect x=".5" y=".5" width="1199" height="495" rx="21.5" fill="none" stroke="#fff" stroke-opacity=".08"/>
+</svg>

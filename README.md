@@ -1,33 +1,130 @@
-# mycelium
+<p align="center">
+  <img src="docs/assets/banner.svg" alt="mycelium: a personal assistant that grows its own software" width="100%">
+</p>
 
-A personal assistant that grows. It watches what you do, remembers it, and when it notices
-something it can't handle yet, it **builds itself a new module** — a small service with its own
-data and event hooks — and plugs it into the same bus as everything else.
+<p align="center">
+  <a href="https://github.com/Aquos06/mycelium/actions/workflows/cd.yml"><img alt="build" src="https://github.com/Aquos06/mycelium/actions/workflows/cd.yml/badge.svg?branch=dev"></a>
+  <img alt="status: research" src="https://img.shields.io/badge/status-research-1f8a52">
+  <img alt="Python 3.12" src="https://img.shields.io/badge/python-3.12-3776ab?logo=python&logoColor=white">
+  <img alt="NATS JetStream" src="https://img.shields.io/badge/bus-NATS%20JetStream-27aae1?logo=natsdotio&logoColor=white">
+  <img alt="Postgres with pgvector" src="https://img.shields.io/badge/postgres-pgvector-4169e1?logo=postgresql&logoColor=white">
+  <img alt="Next.js" src="https://img.shields.io/badge/app-Next.js-000000?logo=nextdotjs&logoColor=white">
+</p>
 
-> Status: the chatbot core works end to end. Bus, event log, supervisor, module SDK + contract, one
-> example module, the builder, the memory service (markdown vault + index + recall, `docs/MEMORY.md`),
-> the model gateway (Claude, OpenAI, Ollama, vLLM and more behind one slot config), Main v0
-> (recall → plan with tools → reply, threads in NATS KV, a trace per answer) and nightly memory
-> consolidation (a day of events → day summary, dated facts, new notes). Next: the gate and state
-> snapshot in Main, embeddings and rollups (M4), perception. Design docs live in `docs/`:
-> `VISION.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+<p align="center">
+  <a href="#what-makes-it-different">Why</a> ·
+  <a href="#benchmark">Benchmark</a> ·
+  <a href="#how-a-module-grows">How it grows</a> ·
+  <a href="#architecture">Architecture</a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="docs/VISION.md">Vision</a>
+</p>
 
-## How it fits together
+---
 
+**mycelium** is a personal assistant that grows. It watches what you do, remembers it, and when it
+notices something it can't handle yet, it **builds itself a new module**: a small service with its
+own data, tests and event hooks, plugged into the same bus as everything else.
+
+Ask it to track your expenses and it doesn't take better notes. It writes an expense tracker,
+verifies it in a sealed container, deploys it, and from then on the totals come from a table.
+
+## What makes it different
+
+Assistants today grow by adding *skills*: prompts and tools the model can call. The bet here is that
+some needs should become real *software* instead.
+
+<p align="center">
+  <img src="docs/assets/compare.svg" alt="The same question answered from notes, and by a grown module" width="100%">
+</p>
+
+| | A skill | A mycelium module |
+|---|---|---|
+| **What grows** | what the model knows | what the system *is* |
+| **Runs** | only when the model is called | on its own: schedules, events, all day |
+| **Data** | notes the model re-reads | its own tables and volume |
+| **Numbers** | recalled, then added up by the model | computed by code |
+| **Trust** | taken as written | tests run in a sealed container before it ever starts; the builder never grades itself |
+| **Cost of one more** | a longer prompt | code to maintain, so one is built only when it earns its place |
+
+Not every need becomes a module. Software for what must be exact, repeatable or always running;
+memory for context and connections; a plain answer for a one-off question. More in
+[`docs/VISION.md`](docs/VISION.md).
+
+## Benchmark
+
+One scripted month of chat (164 messages: expenses and water logged day by day, a few corrections,
+and one change asked for mid-month), then 45 questions with one right number each. The same month
+goes to three systems on the same planner. They differ only in the tools Main gets.
+
+<p align="center">
+  <img src="docs/assets/month.svg" alt="Timeline of the simulated month for the grown, store and memory systems" width="100%">
+</p>
+
+<p align="center">
+  <img src="docs/assets/benchmark.svg" alt="Right answers out of 45: grown 43, store 43, memory 4" width="100%">
+</p>
+
+| | grown | store | memory |
+|---|---|---|---|
+| **Right answers** | **43/45 (96%)** | **43/45 (96%)** | **4/45 (9%)** |
+| Modules at the end | expenses v0.3.0, water-log v0.1.0 | store v0.1.0 | none |
+| Written beforehand | nothing | the store module | nothing |
+| Old data still there after the change | yes | yes | no |
+| Minutes for the month | 15 | 12 | 11 |
+| Planner cost, USD | 12.90 | 11.47 | 6.95 |
+
+What the run does and does not show:
+
+- **The grown system ties the hand-written one**, with no module written beforehand: four builds
+  (two new, two changes), each passing on its first round in under two minutes, with its data kept
+  through both changes.
+- **The misses are not the same kind.** The grown system's two are the right number with the sum
+  written out, which the grading rule rejects. The store's two are wrong numbers.
+- **Notes alone stay low with a fair setup.** The notes hold every entry with the right day, but
+  recall hands Main at most three facts of a note, so a month cannot be added up from them.
+- **It is one seed, one run, one model** (Claude Sonnet 5.5 as planner, Claude Code as coder).
+  Nothing here is about a local model yet, and the coding agent's own spend is not in the cost row.
+
+Full write-ups: [`docs/bench/`](docs/bench). Reproduce with:
+
+```bash
+.venv/bin/python scripts/bench_grow.py --print       # the month, as it would be said
+.venv/bin/python scripts/bench_grow_run.py --arms grown,store,memory --planner claude --coder claude_code --max-cost 38
 ```
- inputs (chat, voice, screen, cam, IoT)            channels: telegram, web, cli
-            │ sense.*                                   ▲ out.say / out.ask / out.notify
-            ▼                                           │
- ┌────────────────────── NATS + JetStream ────────────────────────────┐
- │ events: sense.> brain.> mod.> sys.> build.> out.> trace.>          │
- │ requests: rpc.sys.* rpc.mod.<name>.* rpc.memory.* rpc.llm.* rpc.build.* │
- └──┬──────────────┬──────────────┬──────────────┬──────────────┬────┘
-    │              │              │              │              │
-  main          memory        gateway       supervisor      modules (generated)
- (planner)    (pg + vault)   (model keys)   (owns Docker)    mod.<name>.*, brain.observe
-    │                                           ▲
-    └── rpc.build.start ──► builder (a coder writes, the supervisor verifies) ──► grown/<name>/
-```
+
+Two smaller benchmarks live next to it: `scripts/bench_tools.py` (does the planner call the right
+tool, first, with the right arguments) and `scripts/bench_decide.py` (which scorer ranks the right
+note first, how fast, at what cost).
+
+## How a module grows
+
+<p align="center">
+  <img src="docs/assets/grow.svg" alt="How a module grows: ask, write, verify in a sealed container, deploy, live" width="100%">
+</p>
+
+- **A coder writes it.** Ours by default, or a coding agent (`opencode`, `codex`, `aider`,
+  `claude_code`), on whichever model the gateway's `coder` slot names.
+- **The supervisor verifies it** in a container with no network, no environment and a read-only
+  filesystem. The builder never runs what it builds.
+- **Changing a module** keeps its data and bumps its version. A system that can only create grows by
+  making copies.
+- **When a build fails on a spec**, the fix goes into the contract, the template or the builder's
+  prompt, never into a hand-written module. That loop is the core experiment.
+
+## Architecture
+
+A small host written by hand once, and modules that are the only part that grows. Everything talks
+through events on a bus; a sender does not know who is listening.
+
+<p align="center">
+  <img src="docs/assets/architecture.svg" alt="Architecture: inputs and channels around a NATS bus, the hand-written host, and the grown modules" width="100%">
+</p>
+
+<details>
+<summary><b>Every piece, where it lives and what it does</b></summary>
+
+<br>
 
 | Piece | Where | What it does |
 |---|---|---|
@@ -43,13 +140,17 @@ data and event hooks — and plugs it into the same bus as everything else.
 | Example | `modules/hello/` | reference module: counts chat messages, answers `stats` |
 | Builder | `services/builder/` | spec → module: a coder writes it (ours by default, through the gateway's `coder` slot), the supervisor verifies it in a sealed container, then a commit in `grown/` and a deploy; `rpc.build.*` |
 
-### Subjects
+**Subjects**
 
 - **Events** go in the JetStream stream (replayable): `sense.*`, `brain.observe`, `mod.<name>.<event>`,
   `sys.*`, `build.*`, `out.*`, `trace.*`
 - **Requests** live under `rpc.*` and are deliberately *not* in the stream — otherwise JetStream answers
   them with a PubAck before the real responder does. `rpc.sys.*` supervisor, `rpc.mod.<name>.*` modules,
   `rpc.memory.*` memory, `rpc.llm.*` gateway.
+
+</details>
+
+Design docs: [`VISION.md`](docs/VISION.md) · [`ARCHITECTURE.md`](docs/ARCHITECTURE.md) · [`MEMORY.md`](docs/MEMORY.md)
 
 ## Quick start
 
@@ -58,11 +159,25 @@ cp .env.example .env            # set POSTGRES_PASSWORD, NATS_CORE_PASSWORD (ope
 make venv                       # local tools: sdk, pytest, ruff
 make up                         # nats, postgres, tracer, supervisor, memory, gateway, main, web gateway, frontend
 open http://localhost:3000      # the app: chat, the live bus, modules, settings (WEB_TOKEN in .env locks it)
+```
+
+Talk to it, then grow something:
+
+```bash
+.venv/bin/python scripts/mctl.py chat "remember that 小美 is moving to Tainan in December"
+.venv/bin/python scripts/mctl.py chat "what did 小美 tell me?"
+make build-module NAME=expenses SPEC=specs/expenses.md      # follows the build round by round
+```
+
+<details>
+<summary><b>More commands</b></summary>
+
+<br>
+
+```bash
 make backend-dev                # the backend alone, waits until it answers (services/Makefile: dev, down, logs, restart, dev-web for a hot gateway loop)
 make frontend-dev               # the app with hot reload on :3000
 make deploy-hello               # supervisor builds + starts modules/hello
-.venv/bin/python scripts/mctl.py chat "remember that 小美 is moving to Tainan in December"
-.venv/bin/python scripts/mctl.py chat "what did 小美 tell me?"
 .venv/bin/python scripts/mctl.py usage                      # gateway spend this month
 .venv/bin/python scripts/mctl.py ask hello stats
 .venv/bin/python scripts/mctl.py list
@@ -73,7 +188,18 @@ make deploy-hello               # supervisor builds + starts modules/hello
 .venv/bin/python scripts/mctl.py embed                                    # embed notes and summaries that have no vector yet
 .venv/bin/python scripts/mctl.py recall "that place with the good shoyu"   # no name, no date: the decide step answers
 .venv/bin/python scripts/bench_decide.py --vault tests/fixtures/vault --questions tests/fixtures/bench/decide.yaml --scorer tei=http://localhost:8102 --scorer embed   # which scorer should decide
+
+make build-module NAME=expenses SPEC=specs/expenses.md CODER=opencode
+.venv/bin/python scripts/mctl.py coders                     # who can write it now, and what each still needs
+.venv/bin/python scripts/mctl.py builds                     # the latest builds
 ```
+
+</details>
+
+<details>
+<summary><b>Models: Claude, a local model, or any other vendor</b></summary>
+
+<br>
 
 Without `ANTHROPIC_API_KEY`, `chat` still works end to end but Main answers that it cannot reach its
 model; the message and a `trace.plan` with the error are recorded. To run a local model instead,
@@ -82,34 +208,58 @@ in `services/gateway/providers.yaml`; on a GPU box `docker compose --profile gpu
 Any other vendor is a `kind` (`openai`, `openrouter`, `groq`, `deepseek`, `mistral`, `gemini`, `xai`,
 or `openai_compat` with an `endpoint`) plus its key in `.env`.
 
-Grow a module from a spec. Our coder uses the gateway's `coder` slot (`CODER_PROVIDER`, vLLM by default,
-which needs `--max-model-len 32768`); a coding agent can write it instead (`opencode`, `codex`, `aider`,
-`claude_code`), on that same slot: the model chosen in Settings → Models is the model of whichever coder
-writes. The build verifies, commits into `grown/` and
-deploys on its own:
+Our coder uses the gateway's `coder` slot (`CODER_PROVIDER`, vLLM by default, which needs
+`--max-model-len 32768`); a coding agent can write a module instead (`opencode`, `codex`, `aider`,
+`claude_code`), on that same slot: the model chosen in Settings → Models is the model of whichever
+coder writes. The build verifies, commits into `grown/` and deploys on its own.
 
-```bash
-make build-module NAME=expenses SPEC=specs/expenses.md      # follows the build round by round
-make build-module NAME=expenses SPEC=specs/expenses.md CODER=opencode
-.venv/bin/python scripts/mctl.py coders                     # who can write it now, and what each still needs
-.venv/bin/python scripts/mctl.py builds                     # the latest builds
-```
+</details>
 
-Phone: create a bot with @BotFather, put `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` in `.env`,
+<details>
+<summary><b>Phone (Telegram)</b></summary>
+
+<br>
+
+Create a bot with @BotFather, put `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` in `.env`,
 then `docker compose --profile telegram up -d`.
 
-## Safety rails (enforced in code, not just docs)
+</details>
 
-- Only the supervisor mounts the Docker socket. The builder only sees `grown/`, `template/` and hello, never
-  runs what it builds, and holds no model keys: the supervisor runs a build's tests in a sealed container
-  (no network, no environment, read-only).
-- Modules run on an **internal** network (bus only, no internet) unless `permissions.network: true`.
-- `permissions.actuation: true` modules refuse to deploy until listed in `APPROVED_ACTUATORS`.
-- The SDK raises `ContractViolation` for any subscribe / emit / request / interval not declared in the manifest.
-- Manifests can't subscribe to `>`, `rpc.*`, `_INBOX` or their own events (loops).
-- Each module gets its own volume, memory and CPU limit.
+## Safety rails
 
-## Branches, CI and CD
+Enforced in code, not just docs.
+
+- **One container has Docker.** Only the supervisor mounts the Docker socket. The builder only sees
+  `grown/`, `template/` and hello, never runs what it builds, and holds no model keys: the supervisor
+  runs a build's tests in a sealed container (no network, no environment, read-only).
+- **Modules are offline by default.** They run on an **internal** network (bus only, no internet)
+  unless `permissions.network: true`.
+- **Acting on the world needs approval.** `permissions.actuation: true` modules refuse to deploy until
+  listed in `APPROVED_ACTUATORS`.
+- **The manifest is the whole truth.** The SDK raises `ContractViolation` for any subscribe / emit /
+  request / interval not declared in it, and manifests can't subscribe to `>`, `rpc.*`, `_INBOX` or
+  their own events (loops).
+- **Each module is fenced.** Its own volume, memory and CPU limit.
+
+## Status and roadmap
+
+The chatbot core works end to end: bus, event log, supervisor, module SDK + contract, one example
+module, the builder, the memory service (markdown vault + index + recall), the model gateway, Main v0
+(recall → plan with tools → reply, threads in NATS KV, a trace per answer) and nightly memory
+consolidation.
+
+- [x] **Skeleton:** bus, event log, supervisor, module SDK and contract, example module, builder, CI/CD
+- [x] **Prove the builder:** a spec becomes a module that deploys without human edits
+- [x] **Memory:** markdown vault, index, recall, embeddings, rollups, nightly consolidation
+- [ ] **Main:** the chat path, notices, check-ins and asking for a module are in; the gate and state snapshot are next
+- [ ] **Growth:** the goals list and proposals, canary → promote / retire, earned autonomy
+- [ ] **Perception and devices:** cloud connectors, screen, voice, camera, Home Assistant
+- [ ] **Dashboard:** a host shell where modules mount their own panels, plus a trace viewer
+
+<details>
+<summary><b>Branches, CI and CD</b></summary>
+
+<br>
 
 ```
 feature/* ──PR──► dev ──PR──► stage ──PR──► main
@@ -137,7 +287,12 @@ gh auth login
 then add environment secrets, register a self-hosted runner labelled `mycelium`, and set
 `DEPLOY_ENABLED=true`. Until then CD stops after pushing images.
 
-## Tests
+</details>
+
+<details>
+<summary><b>Tests</b></summary>
+
+<br>
 
 | Command | Needs | Covers |
 |---|---|---|
@@ -146,7 +301,12 @@ then add environment secrets, register a self-hosted runner labelled `mycelium`,
 | `make test-integration` | NATS + Postgres | real bus, real module over the wire, JetStream stream and KV, registry, tracer, memory index + recall on Postgres |
 | `make test-e2e` | `make up` | the deployed system |
 
-## Layout
+</details>
+
+<details>
+<summary><b>Repository layout</b></summary>
+
+<br>
 
 ```
 sdk/                 mycelium_sdk package + module base image Dockerfile
@@ -163,4 +323,13 @@ specs/               needs written as specs (the builder's input)
 sdk/mycelium_sdk/db/ SQLAlchemy async engine + Alembic runner; the core tables (events, modules, traces) and their migrations
 tests/               unit, integration, e2e
 scripts/             mctl (CLI), new_module, test_modules, setup_github
+docs/assets/         the README's figures (banner, comparison, benchmark, architecture, how a module grows)
 ```
+
+</details>
+
+---
+
+<p align="center">
+  <sub>A hobby and research project by <a href="https://github.com/Aquos06">@Aquos06</a>. The question it exists to answer: can a system grow its own abilities and still stay small, trustworthy and quiet?</sub>
+</p>
