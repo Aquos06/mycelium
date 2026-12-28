@@ -49,8 +49,16 @@ How the page runs:
   with HTML, CSS, inline SVG or a <canvas>, in plain JavaScript.
 - The data is already there when your script runs, as the global `DATA`: exactly the JSON shown below, but with
   today's values. Read everything from `DATA`; never write a value from the sample into the page. The amounts, the
-  names and how many rows there are will differ each time, so build the page from `DATA` in a loop, and show a
-  short "Nothing yet" line when it is empty.
+  names and how many rows there are will differ each time, so build the page from `DATA` in a loop.
+- The data is often empty or nearly so: a week that began today, a month with nothing logged yet. Draw the whole
+  page anyway, with its totals at 0 and its bars, cells and figures at their empty state, and say in one short
+  line what is missing ("No sets logged yet"). Never replace the page with a bare "Nothing yet": the person must
+  see what it will show. What the page always has is what is the page's own and not data: the days of a week, the
+  hours of a day, groups your own script sorts rows into. A name that comes from `DATA` (a category, a person) is
+  never written into the page to keep its row: with no rows there are none, and the line says so.
+- The same page is shown over other spans of time than the sample's: a week, a month, a year, everything. Do not
+  build it for one length (seven cells, thirty-one), and do not write the span into the page ("this week"): the
+  title above the frame says which it is.
 - These CSS variables are set for you and follow the app's light or dark theme; use them, and no colours of your
   own for text and grounds: --bg (the page), --raised (a card on it), --line (borders), --ink (text), --ink2
   (quieter text), --ink3 (labels), --accent (the one emphasis colour), --good, --warn, --bad, and --series-1 to
