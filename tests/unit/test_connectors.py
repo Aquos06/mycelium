@@ -304,16 +304,55 @@ def test_a_secret_too_short_to_encrypt_with_is_refused_in_words(monkeypatch):
     assert ConnectorsSettings(_env_file=None).secret == ""
 
 
-async def test_a_sign_in_that_names_another_issuer_is_let_through_only_for_a_service_the_catalog_says(tmp_path):
+def _sign_in_pages(pages: dict[str, dict], monkeypatch) -> None:
+    """Stand in for the network: each address answers with its page, anything else with 404."""
+    import httpx2 as httpx
+
+    from mycelium_sdk import connectors
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST":
+            return httpx.Response(401)
+        page = pages.get(str(request.url))
+        return httpx.Response(200, json=page) if page else httpx.Response(404)
+
+    monkeypatch.setattr(connectors, "_http", lambda: httpx.AsyncClient(transport=httpx.MockTransport(answer)))
+    monkeypatch.setattr(connectors, "_issuer_seen", {})
+
+
+async def test_a_sign_in_that_names_itself_wrongly_is_let_through_only_on_its_own_host(tmp_path, monkeypatch):
     """Strava's server points to www.strava.com/mcp-issuer and its sign-in names itself www.strava.com: the SDK
-    refuses that unless told otherwise, and is told so for that server alone."""
+    refuses that unless told otherwise. Any server that does the same on one host is let through; one whose
+    sign-in names itself on another host is not, and neither is one that cannot be asked."""
     from mcp.client.oauth import AuthContext
 
-    from mycelium_sdk.connector_catalog import known
     from mycelium_sdk.connectors import oauth_app
 
+    def pages(server: str, points_to: str, calls_itself: str) -> dict[str, dict]:
+        host = points_to.split("/")[2]
+        path = "/" + points_to.split("/", 3)[3] if points_to.count("/") > 2 else ""
+        return {
+            f"https://{server}/.well-known/oauth-protected-resource/mcp": {"authorization_servers": [points_to]},
+            f"https://{host}/.well-known/oauth-authorization-server{path}": {
+                "issuer": calls_itself,
+                "token_endpoint": f"https://{host}/token",
+            },
+        }
+
+    _sign_in_pages(
+        pages("mcp.run.example", "https://www.run.example/mcp-issuer", "https://www.run.example")
+        | pages("mcp.fine.example", "https://auth.fine.example", "https://auth.fine.example/")
+        | pages("mcp.odd.example", "https://auth.odd.example", "https://elsewhere.example"),
+        monkeypatch,
+    )
     lookup = oauth_app(tmp_path)._config.server_settings
-    strava = await lookup(AuthContext(server_url=known("strava").url, user_id="owner"))
-    assert strava.skip_issuer_metadata_validation is True and strava.assume_pkce_support is True
-    for url in (known("notion").url, "https://mcp.strava.com.evil.example/mcp", "https://elsewhere.example/mcp"):
-        assert await lookup(AuthContext(server_url=url, user_id="owner")) is None
+
+    async def lenient(url: str) -> bool:
+        found = await lookup(AuthContext(server_url=url, user_id="owner"))
+        assert found.assume_pkce_support is True  # for every server
+        return found.skip_issuer_metadata_validation
+
+    assert await lenient("https://mcp.run.example/mcp") is True
+    assert await lenient("https://mcp.fine.example/mcp") is False  # nothing to forgive
+    assert await lenient("https://mcp.odd.example/mcp") is False  # another host: what the check is for
+    assert await lenient("https://silent.example/mcp") is False  # could not find out
