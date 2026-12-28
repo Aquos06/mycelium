@@ -158,6 +158,85 @@ def stored(url: str, auth: Auth, token: str = "", was: Connector | None = None, 
     )
 
 
+ISSUER_KEEP = 24 * 3600.0  # how long what a server's sign-in was found to call itself is believed
+ISSUER_RETRY = 300.0  # and how long "could not find out" is, before asking again
+_issuer_seen: dict[str, tuple[float, bool]] = {}
+
+
+def _http() -> Any:
+    """The client the check below asks with. Its own function so a test can put a fake one in its place."""
+    import httpx2  # what the MCP SDK itself asks with, so it is there wherever `mcp` is
+
+    return httpx2.AsyncClient(timeout=8, follow_redirects=False, headers={"User-Agent": "mycelium"})
+
+
+async def _json(client: Any, url: str) -> dict[str, Any] | None:
+    if not url.startswith("https://"):
+        return None
+    try:
+        r = await client.get(url, headers={"Accept": "application/json"})
+        body = r.json() if r.status_code == 200 else None
+    except Exception:  # noqa: BLE001  unreachable, not JSON: all the same as "says nothing"
+        return None
+    return body if isinstance(body, dict) else None
+
+
+async def _misnamed_on_its_own_host(server_url: str) -> bool:
+    """Whether this server's sign-in names itself by another address *on the same host* as the one the server
+    points to (Strava: pointed to at www.strava.com/mcp-issuer, calls itself www.strava.com). Asked without signing
+    in, the way the SDK's own discovery asks. Anything it cannot find out is a no."""
+    server = urlsplit(server_url)
+    root = f"{server.scheme}://{server.netloc}/.well-known/oauth-protected-resource"
+    places = [root + server.path.rstrip("/"), root]
+    async with _http() as client:
+        try:
+            hello = {"jsonrpc": "2.0", "id": 0, "method": "ping"}
+            r = await client.post(server_url, json=hello, headers={"Accept": "application/json, text/event-stream"})
+            if m := re.search(r'resource_metadata="?([^",\s]+)', r.headers.get("www-authenticate", "")):
+                places.insert(0, m.group(1))
+        except Exception:  # noqa: BLE001  the well-known places are still worth asking
+            pass
+        resource = None
+        for place in places:
+            resource = await _json(client, place)
+            if resource and resource.get("authorization_servers"):
+                break
+        servers = (resource or {}).get("authorization_servers") or []
+        if not servers or not isinstance(servers[0], str):
+            return False
+        expected = servers[0]
+        at = urlsplit(expected)
+        base, path = f"{at.scheme}://{at.netloc}", at.path.rstrip("/")
+        for place in (
+            f"{base}/.well-known/oauth-authorization-server{path}",
+            f"{base}/.well-known/openid-configuration{path}",
+            f"{base}{path}/.well-known/openid-configuration",
+        ):
+            described = await _json(client, place)
+            if described and "token_endpoint" in described:
+                published = urlsplit(str(described.get("issuer", "")))
+                same_host = (published.scheme, published.netloc.lower()) == (at.scheme, at.netloc.lower())
+                return same_host and str(described["issuer"]).rstrip("/") != expected.rstrip("/")
+    return False
+
+
+async def misnamed_on_its_own_host(server_url: str) -> bool:
+    """The check above, remembered: a day for an answer, five minutes for a failure to get one."""
+    import time
+
+    now = time.monotonic()
+    seen = _issuer_seen.get(server_url)
+    if seen and seen[0] > now:
+        return seen[1]
+    try:
+        found, keep = await _misnamed_on_its_own_host(server_url), ISSUER_KEEP
+    except Exception:  # noqa: BLE001  a check that breaks must not break the sign-in: the SDK then decides alone
+        log.warning("could not check how %s names its sign-in", server_url, exc_info=True)
+        found, keep = False, ISSUER_RETRY
+    _issuer_seen[server_url] = (now + keep, found)
+    return found
+
+
 def oauth_app(directory: str | Path, redirect_uri: str | None = None, secret: str | None = None) -> Any:
     """The MCP SDK's OAuth client over the store both services share. The web gateway gives the address the browser
     comes back to; the connectors service gives none, since it only uses and refreshes what is stored. Imported
@@ -167,15 +246,17 @@ def oauth_app(directory: str | Path, redirect_uri: str | None = None, secret: st
     from .connector_catalog import known_at
 
     async def settings(ctx: Any) -> Any:
-        """A known service whose sign-in describes itself wrongly (Strava: it names itself by another address than
-        its server points to, and does not say it takes PKCE) is let through, for that server alone: the catalog
-        says which, and how. Every other server keeps the SDK's refusals."""
+        """Two ways a real service's sign-in describes itself wrongly, which the SDK refuses unless told otherwise:
+
+        it does not say it takes PKCE: signed in with PKCE anyway, for every server. One that lists its methods
+        and leaves S256 out is still refused.
+
+        it names itself by another address than the one its server points to: let through when both are on the
+        same host (whoever answers there wrote both), or when the catalog says so for that service. A sign-in that
+        names itself on a different host is still refused: that is what the check is for."""
         listed = known_at(ctx.server_url)
-        if listed is None or not (listed.lenient_issuer or listed.assume_pkce):
-            return None
-        return ServerSettings(
-            skip_issuer_metadata_validation=listed.lenient_issuer, assume_pkce_support=listed.assume_pkce
-        )
+        lenient = bool(listed and listed.lenient_issuer) or await misnamed_on_its_own_host(ctx.server_url)
+        return ServerSettings(skip_issuer_metadata_validation=lenient, assume_pkce_support=True)
 
     return OAuthApp(
         "mycelium",
