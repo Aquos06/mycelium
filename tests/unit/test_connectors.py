@@ -302,3 +302,18 @@ def test_a_secret_too_short_to_encrypt_with_is_refused_in_words(monkeypatch):
         ConnectorsSettings(_env_file=None)
     monkeypatch.setenv("CONNECTORS_SECRET", "")
     assert ConnectorsSettings(_env_file=None).secret == ""
+
+
+async def test_a_sign_in_that_names_another_issuer_is_let_through_only_for_a_service_the_catalog_says(tmp_path):
+    """Strava's server points to www.strava.com/mcp-issuer and its sign-in names itself www.strava.com: the SDK
+    refuses that unless told otherwise, and is told so for that server alone."""
+    from mcp.client.oauth import AuthContext
+
+    from mycelium_sdk.connector_catalog import known
+    from mycelium_sdk.connectors import oauth_app
+
+    lookup = oauth_app(tmp_path)._config.server_settings
+    strava = await lookup(AuthContext(server_url=known("strava").url, user_id="owner"))
+    assert strava.skip_issuer_metadata_validation is True and strava.assume_pkce_support is True
+    for url in (known("notion").url, "https://mcp.strava.com.evil.example/mcp", "https://elsewhere.example/mcp"):
+        assert await lookup(AuthContext(server_url=url, user_id="owner")) is None

@@ -40,6 +40,11 @@ class Known(BaseModel):
     note: str = ""  # what to know before adding it
     ready: bool = True  # False: it cannot be added yet, and `note` says why
     also: list[str] = []  # other names it goes by: jira for atlassian
+    # its sign-in names itself by another address than the one its MCP server points to (against RFC 8414): the
+    # sign-in is let through for this server only, where it is otherwise refused
+    lenient_issuer: bool = False
+    # its sign-in does not say it takes PKCE (S256), which the MCP rules require it to: sign in with PKCE anyway
+    assume_pkce: bool = False
 
 
 class Catalog(BaseModel):

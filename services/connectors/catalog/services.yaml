@@ -12,6 +12,11 @@
 #   ready   false: the service only lets in an app registered with it by hand, which mycelium cannot use yet. It is
 #           listed greyed out, and `note` says why (one is written for you when left out)
 #   also    other names people call it by (optional)
+#   lenient_issuer  true: the service's sign-in names itself by another address than the one its MCP server points
+#           to, which is otherwise refused. Set it only for a service you trust, when a sign-in fails with
+#           "has a different issuer"
+#   assume_pkce  true: the service's sign-in does not say it takes PKCE, which is otherwise refused; sign in with
+#           PKCE anyway. Again only for a service you trust
 #
 # An entry that is not valid is left out and logged; the rest still load. Each address here was asked on 2026-12-26
 # without signing in: it answered as an MCP server, and its sign-in said whether an unknown app may register itself.
@@ -25,6 +30,8 @@
       about: "your activities, routes and training"
       url: https://mcp.strava.com/mcp
       note: "needs a Strava subscription; Strava may turn away an app it does not know"
+      lenient_issuer: true   # points to www.strava.com/mcp-issuer, names itself www.strava.com
+      assume_pkce: true      # its sign-in lists no PKCE method
     - {name: hevy, title: "Hevy", about: "your workouts", url: https://mcp.hevy.com/mcp, ready: false}
 
 - group: Notes and tasks
