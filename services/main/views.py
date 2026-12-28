@@ -8,6 +8,8 @@ check a manifest's views pass (views.check), when it is offered and again whenev
     offer_view (tools/view.py)   draws it under the reply, one to three looks of the same data, with a card
     offer_page (tools/page.py)   for what no block can draw: a page written for it once (the view's `html`), which
                                  the web app runs locked away and hands the module's data
+    change_view (tools/change_view.py)  a kept view drawn again with what Hansen asked to change, offered in
+                                 place of the old one (Replace it / Keep the old one)
     a tap on the card            kept here, in code, without the model (service.py `_keep_view`); or left
     show `module.id`             shown by name from then on, like a view the module declares
     rpc.main.views               every kept view (the web app's Views page, a module's page)
@@ -32,6 +34,8 @@ from mycelium_sdk.views import View
 PREFIX = "view"
 OFFER = "view-offer"
 SAVE_IT = "Save it"
+REPLACE_IT = "Replace it"
+KEEP_THE_OLD = "Keep the old one"
 NOT_NOW = "Not now"
 NONE_OF_THEM = "None of them"
 LOOKS = {  # a chart type as a button names it: Save the pie
@@ -81,6 +85,7 @@ class ViewOffer(BaseModel):
 
     id: str = ""  # the card's id (out.ask); set when the card goes out
     options: list[SavedView] = Field(min_length=1, max_length=3)
+    replaces: bool = False  # it is a kept view, changed (`change_view`): a yes puts it in the old one's place
     channel: str = ""
     thread: str = ""
     status: OfferStatus = OfferStatus.OFFERED
@@ -94,11 +99,15 @@ class ViewOffer(BaseModel):
     @property
     def choices(self) -> list[str]:
         """The card's buttons: a yes for each option, then the no."""
+        if self.replaces:
+            return [REPLACE_IT, KEEP_THE_OLD]
         if len(self.options) == 1:
             return [SAVE_IT, NOT_NOW]
         return [*(f"Save the {o.look()}" for o in self.options), NONE_OF_THEM]
 
     def card(self) -> str:
+        if self.replaces:
+            return f'Replace "{self.name}" with this? The one you have now stays until you do.'
         if len(self.options) == 1:
             return f'Keep this as "{self.name}"? Then you can ask for it by name, and it stays under Views.'
         return f'Which one should I keep as "{self.name}"? Then you can ask for it by name, and it stays under Views.'

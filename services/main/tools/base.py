@@ -18,6 +18,7 @@ from mycelium_sdk import Bus, ToolResult, ToolSpec, input_schema, llm, validatio
 
 from ..blocks import TurnData
 from ..reminders import ReminderStore
+from ..views import ViewStore
 
 __all__ = [
     "Heard",
@@ -68,6 +69,7 @@ class ToolContext(BaseModel):
     modules: dict[str, list[str]] | None = None
     turn: TurnData = Field(default_factory=TurnData)  # this turn's module replies and blocks (`show`); Main renews it
     reminders: SkipValidation[ReminderStore] | None = None  # None: reminders are not kept here
+    kept: SkipValidation[ViewStore] | None = None  # the views Hansen kept (`change_view`); None: not kept here
     tz: str = "UTC"  # Hansen's: the zone a reminder's `at` is in
     # where this turn is and when (a reminder goes to its thread); Main sets them for each turn
     channel: str = ""

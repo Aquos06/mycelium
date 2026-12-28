@@ -131,6 +131,78 @@ def document(text: str) -> str:
     return text[start : end + 1].strip() if 0 <= start < end and "</" in text else ""
 
 
+async def written(view: View, module: str, brief: str, ctx: ToolContext, was: str = "") -> tuple[View, Any] | str:
+    """`view` with a page written for it, and the block that shows it now; or why there is none, in words for the
+    planner. `was`: the page it has already, when Hansen asked to change it: the writer starts from that."""
+    turn = ctx.turn
+    shown = view.over()
+    today = turn.formatter.today
+    if shown.ranged and today is None:
+        return "a view over a range needs today's date, and Main has none"
+    ask_module = asker(module, ctx)
+    source = f"{module}.{view.request}"
+    try:
+        reply = await ask_module(view.request, resolve_args(shown.args, today, shown.range) if today else shown.args)
+    except BlockError as e:
+        return str(e)
+    data = {k: v for k, v in reply.items() if k != "ok"}
+    for part in [p for p in view.path.split(".") if p]:
+        if not isinstance(data, dict) or part not in data:
+            return f"no {part!r} in the reply of {source}; its fields: {', '.join(data) if isinstance(data, dict) else 'none'}"
+        data = data[part]
+    if not data:
+        return f"{source} has nothing there yet, so there is no shape to write a page for"
+    sample = json.dumps(data, ensure_ascii=False, default=str, indent=1)
+    cut = "\n… (cut here: the rest has the same shape)" if len(sample) > SAMPLE else ""
+    request = CompletionRequest(
+        slot=WRITER_SLOT,
+        system=WRITER,
+        messages=[
+            ChatMessage(
+                role=Role.USER,
+                content=(
+                    (
+                        f"Change this page: {brief.strip()}\n\nChange only that, and keep the rest of the page as "
+                        f"it is. Reply with the whole document again.\n\nThe page as it is now:\n{was}\n\n"
+                        if was
+                        else f"The page: {brief.strip()}\n\n"
+                    )
+                    + f"Its title, shown by the app above it: {shown.title}\n\n"
+                    f"`DATA` as it is now (from {source}):\n{sample[:SAMPLE]}{cut}"
+                ),
+            )
+        ],
+        max_tokens=WRITER_TOKENS,
+        cause=ctx.cause,
+        timeout=WRITER_TIMEOUT_S,
+    )
+    try:
+        written = await ask(ctx.bus, "rpc.llm.complete", request, CompletionReply, WRITER_TIMEOUT_S + 5.0)
+    except (NoAnswer, Refused) as e:
+        return f"the model that writes pages did not answer ({e}): tell Hansen, do not retry now"
+    if written.stop_reason == "max_tokens":
+        return "the page was cut off before it was finished: ask for something simpler, or say it did not work"
+    html = document(written.text)
+    if not html:
+        return "the model that writes pages answered without a page: tell Hansen it did not work"
+    if found := NOT_IN_A_PAGE.search(html):
+        return (
+            f"the page that was written uses something a page may not ({found.group(0)!r}): tell Hansen it did not work"
+        )
+    if carried(html) > MAX_HTML:
+        return f"the page came out too long ({carried(html):,} of {MAX_HTML:,}): ask for something simpler"
+    view = view.model_copy(update={"html": html})
+
+    async def again(_action: str, _payload: dict[str, Any]) -> dict[str, Any]:
+        return reply  # what the module just answered: the page on screen is of the data the writer saw
+
+    try:
+        block = await draw(view.over(), module, again, turn.formatter)
+    except BlockError as e:
+        return f"that page cannot be shown: {e}"
+    return view, block
+
+
 async def offer_page(args: OfferPageArgs, ctx: ToolContext) -> dict[str, Any]:
     turn = ctx.turn
     vid, error = new_view(args.name, args.module, args.args, ctx)
@@ -149,81 +221,10 @@ async def offer_page(args: OfferPageArgs, ctx: ToolContext) -> dict[str, Any]:
         return {"ok": False, "error": str(e)}
     if why := fits(vid, view, args.module, ctx):
         return {"ok": False, "error": why}
-    shown = view.over()
-    today = turn.formatter.today
-    if shown.ranged and today is None:
-        return {"ok": False, "error": "a view over a range needs today's date, and Main has none"}
-    ask_module = asker(args.module, ctx)
-    source = f"{args.module}.{args.request}"
-    try:
-        reply = await ask_module(args.request, resolve_args(shown.args, today, shown.range) if today else shown.args)
-    except BlockError as e:
-        return {"ok": False, "error": str(e)}
-    data = {k: v for k, v in reply.items() if k != "ok"}
-    for part in [p for p in args.path.split(".") if p]:
-        if not isinstance(data, dict) or part not in data:
-            return {
-                "ok": False,
-                "error": f"no {part!r} in the reply of {source}; its fields: {', '.join(data) if isinstance(data, dict) else 'none'}",
-            }
-        data = data[part]
-    if not data:
-        return {"ok": False, "error": f"{source} has nothing there yet, so there is no shape to write a page for"}
-    sample = json.dumps(data, ensure_ascii=False, default=str, indent=1)
-    cut = "\n… (cut here: the rest has the same shape)" if len(sample) > SAMPLE else ""
-    request = CompletionRequest(
-        slot=WRITER_SLOT,
-        system=WRITER,
-        messages=[
-            ChatMessage(
-                role=Role.USER,
-                content=(
-                    f"The page: {args.brief.strip()}\n\nIts title, shown by the app above it: {shown.title}\n\n"
-                    f"`DATA` as it is now (from {source}):\n{sample[:SAMPLE]}{cut}"
-                ),
-            )
-        ],
-        max_tokens=WRITER_TOKENS,
-        cause=ctx.cause,
-        timeout=WRITER_TIMEOUT_S,
-    )
-    try:
-        written = await ask(ctx.bus, "rpc.llm.complete", request, CompletionReply, WRITER_TIMEOUT_S + 5.0)
-    except (NoAnswer, Refused) as e:
-        return {
-            "ok": False,
-            "error": f"the model that writes pages did not answer ({e}): tell Hansen, do not retry now",
-        }
-    if written.stop_reason == "max_tokens":
-        return {
-            "ok": False,
-            "error": "the page was cut off before it was finished: ask for something simpler, or say it did not work",
-        }
-    html = document(written.text)
-    if not html:
-        return {
-            "ok": False,
-            "error": "the model that writes pages answered without a page: tell Hansen it did not work",
-        }
-    if found := NOT_IN_A_PAGE.search(html):
-        return {
-            "ok": False,
-            "error": f"the page that was written uses something a page may not ({found.group(0)!r}): tell Hansen it did not work",
-        }
-    if carried(html) > MAX_HTML:
-        return {
-            "ok": False,
-            "error": f"the page came out too long ({carried(html):,} of {MAX_HTML:,}): ask for something simpler",
-        }
-    view = args.view(html)
-
-    async def again(_action: str, _payload: dict[str, Any]) -> dict[str, Any]:
-        return reply  # what the module just answered: the page on screen is of the data the writer saw
-
-    try:
-        block = await draw(view.over(), args.module, again, turn.formatter)
-    except BlockError as e:
-        return {"ok": False, "error": f"that page cannot be shown: {e}"}
+    made = await written(view, args.module, args.brief, ctx)
+    if isinstance(made, str):
+        return {"ok": False, "error": made}
+    view, block = made
     turn.blocks.append(block.model_copy(update={"module": args.module}))
     turn.offer = ViewOffer(options=[SavedView(id=vid, name=args.name.strip(), module=args.module, view=view)])
     return {

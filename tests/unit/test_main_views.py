@@ -8,7 +8,7 @@ import pytest
 
 from main.service import MainService
 from main.thread import ThreadStore
-from main.views import NONE_OF_THEM, NOT_NOW, SAVE_IT, SavedView, view_id
+from main.views import KEEP_THE_OLD, NONE_OF_THEM, NOT_NOW, REPLACE_IT, SAVE_IT, SavedView, view_id
 from mycelium_sdk import InMemoryBus, InMemoryKV, Message, validate_manifest
 from mycelium_sdk.blocks import BlockError, BlockSpec, Formatter, build, compared
 from mycelium_sdk.views import Range, View, check, draw, resolve_args
@@ -460,3 +460,113 @@ async def test_no_more_pages_are_written_once_twelve_are_kept(paged):
     assert paged.writer == []
     reply = await paged.bus.request("rpc.main.views", {})
     assert len(json.dumps(reply)) < 900_000  # the web app is sent them all at once: under what the bus carries
+
+
+# ---- a kept view, changed: drawn again and offered in the old one's place ----------------------------------------
+
+
+async def kept_pie(w: World) -> SavedView:
+    card = await offered(w, PIE)
+    await w.send("sense.feedback", tap(card["ref"], SAVE_IT))
+    (view,) = await w.svc.saved.all()
+    return view
+
+
+async def changed(w: World, args: dict, text: str = "Here it is as bars.") -> dict:
+    asks = len(w.bus.events("out.ask"))
+    w.llm_script = [call("change_view", args, text=text), say("That did not work.")]
+    await w.send("sense.chat", chat("make my spending pie a bar chart").data)
+    cards = w.bus.events("out.ask")
+    return cards[-1][1] if len(cards) > asks else {}
+
+
+async def test_a_kept_view_is_drawn_again_with_what_changed_and_the_old_one_stays_until_a_tap(kept):
+    pie = await kept_pie(kept)
+    card = await changed(kept, {"view": "spending.spending_pie", "change": "make it bars", "chart": "bar"})
+    assert card["choices"] == [REPLACE_IT, KEEP_THE_OLD]
+    assert (
+        card["text"]
+        == 'Here it is as bars.\n\nReplace "Spending pie" with this? The one you have now stays until you do.'
+    )
+    (block,) = card["blocks"]
+    assert (block["chart"], block["title"], block["module"]) == ("bar", "Spending pie", "spending")
+    assert (await kept.svc.saved.get("spending", "spending_pie")).view.chart == "pie"  # nothing changed yet
+
+    rounds = len(kept.llm_requests)
+    await kept.send("sense.feedback", tap(card["ref"], REPLACE_IT))
+    assert len(kept.llm_requests) == rounds  # no model in a tap
+    assert kept.bus.events("out.say")[-1][1]["text"].startswith('Changed "Spending pie".')
+    (now,) = await kept.svc.saved.all()
+    assert (now.view.chart, now.view.path, now.view.args) == ("bar", "by_category", {"from": "$month_start"})
+    assert (now.id, now.name, now.created) == (pie.id, pie.name, pie.created)  # the same view, in its place
+
+    await kept.send("sense.feedback", tap(card["ref"], REPLACE_IT))  # a second tap is told
+    assert "changed already" in kept.bus.events("out.say")[-1][1]["text"]
+
+
+async def test_keeping_the_old_one_changes_nothing_and_only_what_was_sent_changes(kept):
+    await kept_pie(kept)
+    card = await changed(
+        kept, {"view": "spending.Spending pie", "change": "call it Where it goes", "title": "Where it goes"}
+    )
+    assert (card["blocks"][0]["title"], card["blocks"][0]["chart"]) == ("Where it goes", "pie")
+    await kept.send("sense.feedback", tap(card["ref"], KEEP_THE_OLD))
+    assert kept.bus.events("out.say")[-1][1]["text"] == 'OK, "Spending pie" stays as it was.'
+    assert (await kept.svc.saved.get("spending", "spending_pie")).view.title == "Spending pie"
+    await kept.send("sense.feedback", tap(card["ref"], REPLACE_IT))  # answered already: a later yes changes nothing
+    assert (await kept.svc.saved.get("spending", "spending_pie")).view.title == "Spending pie"
+
+
+@pytest.mark.parametrize(
+    ("args", "said"),
+    [
+        ({"view": "spending.week", "change": "make it a chart", "kind": "chart"}, "own view, not one Hansen kept"),
+        ({"view": "spending.nope", "change": "bars", "chart": "bar"}, "spending has no kept view"),
+        ({"view": "gym.plan", "change": "bars", "chart": "bar"}, "is running (running: spending)"),
+        ({"view": "spending.spending_pie", "change": "leave it"}, "that changes nothing"),
+        ({"view": "spending.spending_pie", "change": "pie again", "chart": "pie"}, "that changes nothing"),
+        (
+            {"view": "spending.spending_pie", "change": "since March", "args": {"from": "2026-03-01"}},
+            "a day written out",
+        ),
+        ({"view": "spending.spending_pie", "change": "use add", "request": "add"}, "add"),
+        ({"view": "spending.spending_pie", "change": "other data", "path": "nowhere"}, "summary returns no"),
+    ],
+)
+async def test_a_change_that_cannot_be_made_goes_back_to_the_planner(kept, args, said):
+    await kept_pie(kept)
+    assert await changed(kept, args) == {}  # no card
+    result = kept.llm_requests[-1]["messages"][-1]["content"]
+    assert said in str(result)
+    assert (await kept.svc.saved.get("spending", "spending_pie")).view.chart == "pie"
+
+
+async def test_a_view_deleted_before_the_tap_is_not_brought_back(kept):
+    await kept_pie(kept)
+    card = await changed(kept, {"view": "spending.spending_pie", "change": "bars", "chart": "bar"})
+    await kept.svc.saved.delete("spending", "spending_pie")
+    await kept.send("sense.feedback", tap(card["ref"], REPLACE_IT))
+    assert "was deleted meanwhile" in kept.bus.events("out.say")[-1][1]["text"]
+    assert await kept.svc.saved.all() == []
+
+
+async def test_a_kept_page_is_changed_by_its_writer_from_the_page_it_has(paged):
+    paged.llm_script = [call("offer_page", CALENDAR)]
+    await paged.send("sense.chat", chat("a calendar of my spending").data)
+    await paged.send("sense.feedback", tap(paged.bus.events("out.ask")[-1][1]["ref"], SAVE_IT))
+    monday = HTML.replace("id='c'", "id='c' data-starts='monday'")
+    paged.page = monday
+
+    card = await changed(paged, {"view": "spending.spending_calendar", "change": "start the week on Monday"})
+    assert card["choices"] == [REPLACE_IT, KEEP_THE_OLD]
+    assert card["blocks"][0]["html"] == monday
+    said = paged.writer[-1]["messages"][0]["content"]
+    assert said.startswith("Change this page: start the week on Monday") and HTML in said  # it starts from the old one
+    assert (await paged.svc.saved.get("spending", "spending_calendar")).view.html == HTML
+    await paged.send("sense.feedback", tap(card["ref"], REPLACE_IT))
+    (page,) = await paged.svc.saved.all()
+    assert (page.view.html, page.look()) == (monday, "page")
+
+    paged.page = None  # the writer is down: nothing is offered, the page stays
+    assert await changed(paged, {"view": "spending.spending_calendar", "change": "bigger numbers"}) == {}
+    assert (await paged.svc.saved.get("spending", "spending_calendar")).view.html == monday

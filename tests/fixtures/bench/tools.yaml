@@ -344,6 +344,33 @@ reminders:  # set before a case's message (its `reminders`), by id; `at` is on H
   airp10: {text: "Leave for the airport: the flight to Tokyo is at 07:10.", at: "2026-11-04T05:00:00"}
   trsh11: {text: Take out the trash., at: "2026-11-03T21:30:00"}
 
+kept:  # views Hansen kept before a case's message (its `kept`), by a name used here only; the id is made from `name`
+  pie:
+    name: Spending pie
+    module: spending
+    view: {title: Spending pie, request: summary, args: {from: $month_start}, path: by_category, show: chart, chart: pie}
+  daily:
+    name: Daily spending
+    module: spending
+    view: {title: Daily spending, request: summary, args: {from: $range_start, to: $range_end}, path: by_day, show: chart, chart: line, range: month}
+  recent:
+    name: Recent expenses
+    module: spending
+    view: {title: Recent expenses, request: history, args: {from: $7_days_ago}, path: expenses, show: table}
+  calendar:  # a page: changed in words, by its writer
+    name: Spending calendar
+    module: spending
+    view:
+      title: Spending calendar
+      request: summary
+      args: {from: $month_start}
+      show: details
+      html: "<!doctype html><html><body><div id='c'></div><script>c.textContent = DATA.by_day.length + ' days'</script></body></html>"
+  water_week:
+    name: Water week
+    module: water
+    view: {title: Water week, request: week, path: by_day, show: chart, chart: bar}
+
 cases:
   # ---- remember: a durable fact, or an explicit "remember" -------------------------------------------
   - id: rem-mei-birthday
@@ -2580,3 +2607,145 @@ cases:
     modules: []
     pack: [hansen]
     reminders: [gym002]
+  # ---- change_view: a view Hansen kept, drawn again with what he asked to change and offered in its place ------
+  - id: chview-pie-to-bars
+    msg: "make my spending pie a bar chart instead"
+    expect: change_view
+    modules: [hello, spending, water, climbing]
+    kept: [pie, daily, recent, calendar, water_week]
+    args: {view: {has: [spending_pie, "spending pie"]}, chart: bar}
+  - id: chview-pie-bars-short
+    msg: "change the spending pie to bars"
+    expect: change_view
+    modules: [hello, spending, water, climbing]
+    kept: [pie, daily]
+    args: {view: {has: [spending_pie, "spending pie"]}, chart: bar}
+  - id: chview-line-to-area
+    msg: "turn my daily spending chart into an area chart"
+    expect: change_view
+    modules: [hello, spending, water, climbing]
+    kept: [pie, daily, recent, calendar, water_week]
+    args: {view: {has: [daily_spending, "daily spending"]}, chart: area}
+  - id: chview-rename
+    msg: "rename my spending pie to Where my money goes"
+    expect: change_view
+    modules: [hello, spending, water, climbing]
+    kept: [pie, daily, recent, calendar, water_week]
+    args: {view: {has: [spending_pie, "spending pie"]}, title: {has: [money goes]}}
+  - id: chview-range-year
+    msg: "my daily spending chart should show the whole year by default"
+    expect: change_view
+    modules: [hello, spending, water, climbing]
+    kept: [pie, daily, recent, calendar, water_week]
+    args: {view: {has: [daily_spending, "daily spending"]}, range: year}
+  - id: chview-range-week
+    msg: "the daily spending view should open on this week, not the month"
+    expect: change_view
+    modules: [hello, spending, water, climbing]
+    kept: [daily, pie]
+    args: {view: {has: [daily_spending, "daily spending"]}, range: week}
+  - id: chview-table-longer
+    msg: "edit my recent expenses table so it covers the last 30 days"
+    expect: change_view
+    modules: [hello, spending, water, climbing]
+    kept: [pie, daily, recent, calendar, water_week]
+    args: {view: {has: [recent_expenses, "recent expenses"]}}
+  - id: chview-table-columns
+    msg: "in my recent expenses view, only show the amount and the description columns"
+    expect: change_view
+    modules: [hello, spending, water, climbing]
+    kept: [pie, daily, recent, calendar, water_week]
+    args: {view: {has: [recent_expenses, "recent expenses"]}}
+  - id: chview-water-line
+    msg: "update my water week chart to a line"
+    expect: change_view
+    modules: [hello, spending, water, climbing]
+    kept: [pie, daily, recent, calendar, water_week]
+    args: {view: {has: [water_week, "water week"]}, chart: line}
+  - id: chview-water-title
+    msg: "edit the title of the water week chart: call it Hydration"
+    expect: change_view
+    modules: [hello, spending, water, climbing]
+    kept: [pie, daily, recent, calendar, water_week]
+    args: {view: {has: [water_week, "water week"]}, title: {has: [hydration]}}
+  - id: chview-page-monday
+    msg: "my spending calendar should start the week on Monday"
+    expect: change_view
+    modules: [hello, spending, water, climbing]
+    kept: [pie, daily, recent, calendar, water_week]
+    args: {view: {has: [spending_calendar, "spending calendar"]}, change: {has: [monday]}}
+  - id: chview-page-bigger
+    msg: "make the numbers bigger on my spending calendar page"
+    expect: change_view
+    modules: [hello, spending, water, climbing]
+    kept: [pie, daily, recent, calendar, water_week]
+    args: {view: {has: [spending_calendar, "spending calendar"]}}
+  - id: chview-page-weekends
+    msg: "fix my spending calendar: weekends should be shaded differently from weekdays"
+    expect: change_view
+    modules: [hello, spending, water, climbing]
+    kept: [calendar, pie]
+    args: {view: {has: [spending_calendar, "spending calendar"]}, change: {has: [weekend]}}
+  - id: chview-page-colours
+    msg: "tweak the spending calendar so low days are green and high days are red"
+    expect: change_view
+    modules: [hello, spending, water, climbing]
+    kept: [pie, daily, recent, calendar, water_week]
+    args: {view: {has: [spending_calendar, "spending calendar"]}}
+  - id: chview-pie-split
+    msg: "I don't like the pie, make that saved view a split bar"
+    expect: change_view
+    modules: [hello, spending, water, climbing]
+    kept: [pie]
+    args: {view: {has: [spending_pie, "spending pie"]}, chart: [share, bar, stacked]}
+  - id: chview-zh-bars
+    msg: "把我的 spending pie 改成長條圖"
+    expect: change_view
+    modules: [hello, spending, water, climbing]
+    kept: [pie, daily, recent, calendar, water_week]
+    args: {view: {has: [spending_pie, "spending pie"]}, chart: bar}
+  - id: chview-daily-bars
+    msg: "change my daily spending view to bars instead of a line"
+    expect: change_view
+    modules: [hello, spending, water, climbing]
+    kept: [pie, daily, recent, calendar, water_week]
+    args: {view: {has: [daily_spending, "daily spending"]}, chart: bar}
+  - id: chview-after-show
+    msg: "make it a bar chart, and keep it that way"
+    expect: change_view
+    modules: [hello, spending, water, climbing]
+    kept: [pie, daily]
+    history:
+      - {role: user, text: "show my spending pie"}
+      - {role: assistant, text: "Here is your spending pie: food leads at 1,820, then coffee."}
+    args: {view: {has: [spending_pie, "spending pie"]}, chart: bar}
+  - id: chview-pie-all-time
+    msg: "update the spending pie so it covers the whole year instead of this month"
+    expect: change_view
+    modules: [hello, spending, water, climbing]
+    kept: [pie, daily, recent, calendar, water_week]
+    args: {view: {has: [spending_pie, "spending pie"]}}
+  - id: chview-recent-rename
+    msg: "call my recent expenses table Latest spending from now on"
+    expect: change_view
+    modules: [hello, spending, water, climbing]
+    kept: [pie, daily, recent, calendar, water_week]
+    args: {view: {has: [recent_expenses, "recent expenses"]}, title: {has: [latest spending]}}
+  - id: chview-pie-donut-typo
+    msg: "pls chagne my spending pie to a bar chart"
+    expect: change_view
+    modules: [hello, spending, water, climbing]
+    kept: [pie, daily, recent, calendar, water_week]
+    args: {view: {has: [spending_pie, "spending pie"]}, chart: bar}
+  # beside it: a kept view is shown by `show`, and another view beside the kept ones is a new one
+  - id: chview-not-show
+    msg: "show me my spending pie"
+    expect: show
+    modules: [hello, spending, water, climbing]
+    kept: [pie, daily, recent, calendar, water_week]
+  - id: chview-not-new
+    msg: "also save a table of this month's expenses, I want it next to my spending pie"
+    expect: offer_view
+    modules: [hello, spending, water, climbing]
+    kept: [pie]
+    args: {module: spending}
