@@ -21,6 +21,7 @@ import { EmptyThread } from "./EmptyThread";
 import { Messages } from "./Messages";
 import { ModulePanel } from "./ModulePanel";
 import { Planning } from "./Planning";
+import { Steps } from "./Steps";
 import { Thinking } from "./Thinking";
 import { Writing } from "./Writing";
 import { PagePanel } from "./PagePanel";
@@ -31,7 +32,7 @@ const NEAR_END = 80; // px from the end that still counts as reading the end
 export function Chat({ thread }: { thread: string }) {
   const router = useRouter();
   const list = useThreads();
-  const { items, pendingId, live, votes, say, vote, answer } = useConversation(thread);
+  const { items, pendingId, live, steps, votes, say, vote, answer } = useConversation(thread);
   const scroller = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const [module, setModule] = useState<string | null>(null);
@@ -114,8 +115,9 @@ export function Chat({ thread }: { thread: string }) {
             <div className="mx-auto flex max-w-[720px] flex-col gap-[22px] px-4 pt-6 pb-6 md:px-6 md:pt-9" aria-live="polite" ref={content}>
               {items.length === 0 && <EmptyThread />}
               <Messages items={items} votes={votes} onVote={vote} onAnswer={answer} />
+              {busy && <Steps steps={steps} />}
               {busy && thought && <Thinking key={live?.request} text={thought} writing={text !== ""} />}
-              {busy && (text ? <Writing text={text} /> : !thought && <Planning />)}
+              {busy && (text ? <Writing text={text} /> : !thought && !steps.some((s) => s.state === "running") && <Planning />)}
             </div>
           </div>
           <div className="px-4 pb-[18px] md:px-6">

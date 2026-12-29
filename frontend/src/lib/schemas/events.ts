@@ -46,11 +46,24 @@ export const streamDeltaSchema = z.looseObject({
 });
 export type StreamDelta = z.infer<typeof streamDeltaSchema>;
 
-/** Live, never numbered, never kept: the gateway forwards stream.* as it comes. */
+/** What Main is doing for a message, a line per tool call (services/main/steps.py::Step): when it starts, and
+ *  again with the same `seq` when it ends. */
+export const liveStepSchema = z.looseObject({
+  cause: z.string(),
+  seq: z.number().int(),
+  tool: z.string().default(""),
+  text: z.string(),
+  state: z.enum(["running", "done", "failed"]).catch("running"),
+});
+export type LiveStep = z.infer<typeof liveStepSchema>;
+export const STEP_SUBJECT = "stream.step";
+
+/** Live, never numbered, never kept: the gateway forwards stream.* as it comes. What `data` is goes by the
+ *  subject: a piece of a reply on stream.llm, a step on stream.step. */
 export const streamFrameSchema = z.object({
   type: z.literal("stream"),
   subject: z.string(),
-  data: streamDeltaSchema,
+  data: jsonSchema,
 });
 
 export const frameSchema = z.discriminatedUnion("type", [helloFrameSchema, eventFrameSchema, streamFrameSchema]);

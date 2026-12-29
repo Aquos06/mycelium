@@ -5,6 +5,8 @@ import {
   configReplySchema,
   eventsPageSchema,
   frameSchema,
+  liveStepSchema,
+  streamDeltaSchema,
   healthSchema,
   listReplySchema,
   planTraceSchema,
@@ -26,10 +28,16 @@ describe("the schemas mirror the gateway's pydantic models", () => {
     expect(frameSchema.parse({ type: "hello", seq: 4, name: "Hansen" }).type).toBe("hello");
     const f = frameSchema.parse({ type: "event", seq: 5, subject: "out.say", data: { text: "x" }, received: "t" });
     expect(f.type === "event" && f.subject).toBe("out.say");
+    // a stream frame's data goes by its subject: a piece of a reply, or a step of what Main is doing
     const s = frameSchema.parse({ type: "stream", subject: "stream.llm", data: { cause: "m1", request: "r1", seq: 1, text: "He" } });
-    expect(s.type === "stream" && s.data.done).toBe(false);
-    expect(s.type === "stream" && s.data.thinking).toBe(""); // a gateway from before thinking: none
-    expect(frameSchema.safeParse({ type: "stream", subject: "stream.llm", data: { seq: 1 } }).success).toBe(false); // no cause: unmatchable
+    const piece = streamDeltaSchema.parse(s.type === "stream" && s.data);
+    expect(piece.done).toBe(false);
+    expect(piece.thinking).toBe(""); // a gateway from before thinking: none
+    expect(streamDeltaSchema.safeParse({ seq: 1 }).success).toBe(false); // no cause: unmatchable
+    const step = liveStepSchema.parse({ cause: "m1", seq: 2, tool: "ask_module", text: "Asking hello: stats", state: "done" });
+    expect([step.text, step.state]).toEqual(["Asking hello: stats", "done"]);
+    expect(liveStepSchema.parse({ cause: "m1", seq: 2, text: "x", state: "paused" }).state).toBe("running"); // a state from a newer Main
+    expect(liveStepSchema.safeParse({ seq: 2, text: "x" }).success).toBe(false);
     expect(frameSchema.safeParse({ type: "bye" }).success).toBe(false);
   });
 

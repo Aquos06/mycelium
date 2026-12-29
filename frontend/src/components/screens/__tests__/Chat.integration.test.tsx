@@ -72,6 +72,30 @@ describe("Chat", () => {
     expect(live).toHaveTextContent("hello is run");
     expect(live).toHaveAttribute("data-kind", "stream");
     expect(screen.queryByText("Planning…")).not.toBeInTheDocument();
+    expect(live.querySelector("[data-orb]")).not.toBeNull(); // an orb while it writes: the mark is for a reply that is there
+    expect(live.querySelector("rect.fill-moss")).toBeNull(); // not the mark (ui/Logo)
+  });
+
+  it("shows what Main is doing as it does it: the call that is running, the ones done, one that failed", () => {
+    const u = envelope("u9");
+    const mine = [event("sense.chat", { ...u, ts: new Date().toISOString(), channel: "web", thread: "web", text: "how was my run?" })];
+    const running = { cause: "u9", seq: 1, tool: "use_connector", text: "Asking strava: list_activities", state: "running" as const };
+    const { restream } = renderScreen(<Chat thread="web" />, mine, "live", {}, { u9: [running] });
+    const doing = screen.getByRole("list", { name: "What Main is doing" });
+    expect(within(doing).getByRole("status")).toHaveTextContent("Asking strava: list_activities…");
+    expect(screen.queryByText("Planning…")).not.toBeInTheDocument(); // the running step says more than that
+    const next = [
+      { ...running, state: "done" as const },
+      { cause: "u9", seq: 2, tool: "ask_module", text: "Asking training-plan: log", state: "failed" as const },
+    ];
+    restream({}, { u9: next });
+    const lines = within(screen.getByRole("list", { name: "What Main is doing" })).getAllByRole("listitem");
+    expect(lines.map((l) => l.getAttribute("data-state"))).toEqual(["done", "failed"]);
+    expect(lines[1]).toHaveTextContent("Asking training-plan: log · did not work");
+    expect(screen.getByText("Planning…")).toBeInTheDocument(); // between two calls it is planning again
+    restream({ u9: { request: "r1", provider: "claude", text: "Your run", thinking: "", done: false } }, { u9: next });
+    expect(screen.getByRole("status", { name: "Main is writing" })).toHaveTextContent("Your run");
+    expect(screen.getByRole("list", { name: "What Main is doing" })).toBeInTheDocument(); // they stay until the reply lands
   });
 
   it("shows the thinking in place of Planning…, then folds it away once the reply is being written", async () => {

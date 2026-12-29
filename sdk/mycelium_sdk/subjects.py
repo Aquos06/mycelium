@@ -13,6 +13,7 @@ Events (fire-and-forget, recorded in the JetStream EVENTS stream):
 
 Live (fire-and-forget, NOT an event: not in the stream, the tracer skips it, nobody keeps it):
     stream.llm                  a reply's text as the model writes it, a frame per few tokens, matched by `cause`
+    stream.step                 what Main is doing for a message, a line per tool call as it starts and ends, by `cause`
 
 Requests (request/reply, NOT stored in the stream so JetStream never answers them):
     rpc.sys.<action>            supervisor: deploy, verify, agent, agents, stop, logs, list, health

@@ -23,16 +23,16 @@ export function mockNavigation(pathname = "/") {
   }));
 }
 
-export function renderScreen(ui: ReactNode, events: BusEvent[], status: BusState["status"] = "live", streams: BusState["streams"] = {}) {
+export function renderScreen(ui: ReactNode, events: BusEvent[], status: BusState["status"] = "live", streams: BusState["streams"] = {}, steps: BusState["steps"] = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-  const tree = (now: BusState["streams"]) => (
+  const tree = (now: BusState["streams"], doing: BusState["steps"] = steps) => (
     <QueryClientProvider client={client}>
-      <BusContext.Provider value={{ events, streams: now, status, name: "Hansen", retry: () => {} }}>{ui}</BusContext.Provider>
+      <BusContext.Provider value={{ events, streams: now, steps: doing, status, name: "Hansen", retry: () => {} }}>{ui}</BusContext.Provider>
     </QueryClientProvider>
   );
   const view = render(tree(streams));
   /** The same mounted screen, with the replies being written moved on (the next frame, the next planner round). */
-  const restream = (next: BusState["streams"]) => view.rerender(tree(next));
+  const restream = (next: BusState["streams"], doing: BusState["steps"] = steps) => view.rerender(tree(next, doing));
   return { ...view, restream, client };
 }
 

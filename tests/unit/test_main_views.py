@@ -382,6 +382,37 @@ async def test_a_page_that_was_not_written_goes_back_to_the_planner(paged, page,
     assert said in told and paged.bus.events("out.ask") == []
 
 
+async def test_the_chat_is_told_each_tool_call_as_it_starts_and_as_it_ends(paged):
+    """stream.step: what Main is doing, live. A call that fails says so; `ask` and a turn nobody watches do not."""
+    paged.llm_script = [
+        call("offer_page", {**CALENDAR, "request": "add"}),  # refused: a view only reads
+        call("offer_page", CALENDAR, text="Here is your month."),
+    ]
+    sent = chat("a calendar of my spending")
+    await paged.send("sense.chat", sent.data)
+    steps = [d for _, d in paged.bus.events("stream.step")]
+    assert [(d["seq"], d["state"]) for d in steps] == [(1, "running"), (1, "failed"), (2, "running"), (2, "done")]
+    assert {d["text"] for d in steps} == {"Writing a page of spending, then running it to check"}
+    assert {d["tool"] for d in steps} == {"offer_page"} and {d["cause"] for d in steps} == {sent.data["id"]}
+
+
+def test_a_step_says_what_and_to_whom_and_never_what_was_said():
+    from main.steps import doing
+
+    assert doing("ask_module", {"module": "training-plan", "action": "list", "args": {"note": "secret"}}) == (
+        "Asking training-plan: list"
+    )
+    assert (
+        doing("use_connector", {"connector": "strava", "tool": "list_activities"}) == "Asking strava: list_activities"
+    )
+    assert doing("remember", {"note": "mei", "fact": "Mei is moving to Osaka"}) == "Saving to memory"
+    assert doing("recall", {"query": "what did Mei say"}) == "Looking in memory"
+    assert doing("change_view", {"view": "spending.spending_pie", "change": "x"}) == "Changing spending.spending_pie"
+    assert doing("ask", {"question": "Which one?"}) == "" and doing("stay_quiet", {}) == ""
+    assert doing("a_new_tool", {}) == "Using a_new_tool"
+    assert len(doing("ask_module", {"module": "m" * 200, "action": "a" * 200})) <= 80
+
+
 MENDED = HTML.replace("id='c'", "id='c' class='mended'")
 
 
