@@ -13,7 +13,7 @@ import pytest
 from mycelium_sdk import Module, NatsBus, validate_manifest
 
 CONF = Path(__file__).resolve().parents[2] / "services" / "nats" / "nats.conf"
-CORE, MODULE = "core-test-password", "module-test-password"
+CORE, MODULE, PAGES = "core-test-password", "module-test-password", "pages-test-password"
 
 
 def _docker_up() -> bool:
@@ -43,7 +43,7 @@ def port():
     c = docker.from_env().containers.run(
         "nats:2.10-alpine",
         command=["-c", "/etc/nats/nats.conf"],
-        environment={"NATS_CORE_PASSWORD": CORE, "NATS_MODULE_PASSWORD": MODULE},
+        environment={"NATS_CORE_PASSWORD": CORE, "NATS_MODULE_PASSWORD": MODULE, "NATS_PAGES_PASSWORD": PAGES},
         volumes={str(CONF): {"bind": "/etc/nats/nats.conf", "mode": "ro"}},
         ports={"4222/tcp": ("127.0.0.1", port)},
         labels={"mycelium.itest": "nats-permissions"},
@@ -171,3 +171,37 @@ async def test_a_module_cannot_read_the_traces_or_the_requests(port):
         assert sum("permissions violation for subscription" in e.lower() for e in errors) == 4, errors
     finally:
         await module.close()
+
+
+async def test_the_login_that_runs_written_pages_answers_a_check_and_can_do_nothing_else(port):
+    """services/pages runs a page a model wrote: whatever that did to its browser, the bus is closed to it."""
+    core = await _raw(port, "core", CORE)
+    errors: list[str] = []
+    pages = await _raw(port, "pages", PAGES, errors)
+    asked: list[str] = []
+
+    async def record(msg):
+        asked.append(msg.subject)
+
+    async def check(msg):
+        await msg.respond(b'{"ok": true}')
+
+    try:
+        await core.subscribe("rpc.llm.complete", cb=record)
+        await core.subscribe("out.say", cb=record)
+        await pages.subscribe("rpc.page.check", queue="pages", cb=check)
+        await pages.flush()
+        await core.flush()
+        assert (await core.request("rpc.page.check", b"{}", timeout=3)).data == b'{"ok": true}'  # its one job
+        for subject in ("rpc.llm.complete", "out.say", "rpc.memory.notes"):
+            await pages.publish(subject, b"{}", reply="_INBOX.x")
+        for subject in ("trace.>", "sense.>", "rpc.llm.complete", ">"):
+            await pages.subscribe(subject)
+        await pages.flush()
+        await asyncio.sleep(0.3)
+        assert asked == []
+        assert sum("permissions violation for publish" in e.lower() for e in errors) == 3, errors
+        assert sum("permissions violation for subscription" in e.lower() for e in errors) == 4, errors
+    finally:
+        await pages.close()
+        await core.close()
