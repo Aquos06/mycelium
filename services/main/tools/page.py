@@ -16,6 +16,7 @@ and the writer has read the module's data, which is not ours.
 from __future__ import annotations
 
 import json
+import logging
 import re
 from typing import Any
 
@@ -23,6 +24,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from mycelium_sdk import ChatMessage, CompletionReply, CompletionRequest, NoAnswer, Refused, Role, ask
 from mycelium_sdk.blocks import MAX_HTML, BlockError, Kind, carried, summary
+from mycelium_sdk.pages import CHECK, CHECK_TIMEOUT_S, PageCheck, PageChecked
 from mycelium_sdk.views import Range, View, draw, resolve_args
 
 from ..blocks import MAX_BLOCKS
@@ -30,6 +32,9 @@ from ..views import SavedView, ViewOffer
 from .base import Tool, ToolContext
 from .view import asker, fits, new_view
 
+log = logging.getLogger("mycelium.main.page")
+
+MENDS = 1  # times a page that does not run goes back to its writer
 WRITER_SLOT = "coder"  # the model that writes code: the planner's is chosen for calling tools
 WRITER_TIMEOUT_S = 75.0
 WRITER_TOKENS = 8000
@@ -162,24 +167,72 @@ async def written(view: View, module: str, brief: str, ctx: ToolContext, was: st
         return f"{source} has nothing there yet, so there is no shape to write a page for"
     sample = json.dumps(data, ensure_ascii=False, default=str, indent=1)
     cut = "\n… (cut here: the rest has the same shape)" if len(sample) > SAMPLE else ""
+    about = (
+        f"Its title, shown by the app above it: {shown.title}\n\n"
+        f"`DATA` as it is now (from {source}):\n{sample[:SAMPLE]}{cut}"
+    )
+    asked = (
+        f"Change this page: {brief.strip()}\n\nChange only that, and keep the rest of the page as it is. Reply "
+        f"with the whole document again.\n\nThe page as it is now:\n{was}\n\n"
+        if was
+        else f"The page: {brief.strip()}\n\n"
+    )
+
+    async def again(_action: str, _payload: dict[str, Any]) -> dict[str, Any]:
+        return reply  # what the module just answered: the page on screen is of the data the writer saw
+
+    async def shown_as(html: str) -> tuple[View, Any] | str:
+        page = view.model_copy(update={"html": html})
+        try:
+            return page, await draw(page.over(), module, again, turn.formatter)
+        except BlockError as e:
+            return f"that page cannot be shown: {e}"
+
+    html = await _write(asked + about, ctx)
+    if isinstance(html, Refusal):
+        return html.why
+    good: tuple[View, Any] | None = None  # the last page that runs with today's data, whatever else is wrong
+    for mend in range(MENDS + 1):
+        drawn = await shown_as(html)
+        if isinstance(drawn, str):
+            return good or drawn
+        seen = await looked_at(html, drawn[1].data, ctx)
+        if seen is None or seen.sound:  # it runs; or nobody looked, and it goes out unseen as it always did
+            return drawn
+        if not seen.problems:
+            good = drawn  # it works today and would not on an empty day: worth one mend, never worth losing
+        if mend == MENDS:
+            break
+        wrong = "\n".join(f"- {p}" for p in [*seen.problems, *seen.later])
+        html = await _write(
+            f"This page was run and it does not work:\n{wrong}\n\nMend that, and keep the rest of the page as it "
+            f"is. Reply with the whole document again.\n\nWhat was asked for: {brief.strip()}\n\n"
+            f"The page as it is now:\n{html}\n\n" + about,
+            ctx,
+        )
+        if isinstance(html, Refusal):
+            return good or html.why
+    if good is not None:
+        log.info("a page goes out that will not run on an empty day: %s", seen.later[:1])
+        return good
+    return (
+        f"the page that was written does not work when it is run ({seen.problems[0]}), and writing it again "
+        "did not mend it: tell Hansen it did not work, and offer something simpler"
+    )
+
+
+class Refusal(BaseModel):
+    """Why there is no page, in words for the planner."""
+
+    why: str
+
+
+async def _write(content: str, ctx: ToolContext) -> str | Refusal:
+    """One page from the writer, as a document that may be shown; or why not."""
     request = CompletionRequest(
         slot=WRITER_SLOT,
         system=WRITER,
-        messages=[
-            ChatMessage(
-                role=Role.USER,
-                content=(
-                    (
-                        f"Change this page: {brief.strip()}\n\nChange only that, and keep the rest of the page as "
-                        f"it is. Reply with the whole document again.\n\nThe page as it is now:\n{was}\n\n"
-                        if was
-                        else f"The page: {brief.strip()}\n\n"
-                    )
-                    + f"Its title, shown by the app above it: {shown.title}\n\n"
-                    f"`DATA` as it is now (from {source}):\n{sample[:SAMPLE]}{cut}"
-                ),
-            )
-        ],
+        messages=[ChatMessage(role=Role.USER, content=content)],
         max_tokens=WRITER_TOKENS,
         cause=ctx.cause,
         timeout=WRITER_TIMEOUT_S,
@@ -187,28 +240,38 @@ async def written(view: View, module: str, brief: str, ctx: ToolContext, was: st
     try:
         written = await ask(ctx.bus, "rpc.llm.complete", request, CompletionReply, WRITER_TIMEOUT_S + 5.0)
     except (NoAnswer, Refused) as e:
-        return f"the model that writes pages did not answer ({e}): tell Hansen, do not retry now"
+        return Refusal(why=f"the model that writes pages did not answer ({e}): tell Hansen, do not retry now")
     if written.stop_reason == "max_tokens":
-        return "the page was cut off before it was finished: ask for something simpler, or say it did not work"
+        return Refusal(
+            why="the page was cut off before it was finished: ask for something simpler, or say it did not work"
+        )
     html = document(written.text)
     if not html:
-        return "the model that writes pages answered without a page: tell Hansen it did not work"
+        return Refusal(why="the model that writes pages answered without a page: tell Hansen it did not work")
     if found := NOT_IN_A_PAGE.search(html):
-        return (
-            f"the page that was written uses something a page may not ({found.group(0)!r}): tell Hansen it did not work"
+        return Refusal(
+            why=f"the page that was written uses something a page may not ({found.group(0)!r}): tell Hansen it "
+            "did not work"
         )
     if carried(html) > MAX_HTML:
-        return f"the page came out too long ({carried(html):,} of {MAX_HTML:,}): ask for something simpler"
-    view = view.model_copy(update={"html": html})
+        return Refusal(why=f"the page came out too long ({carried(html):,} of {MAX_HTML:,}): ask for something simpler")
+    return html
 
-    async def again(_action: str, _payload: dict[str, Any]) -> dict[str, Any]:
-        return reply  # what the module just answered: the page on screen is of the data the writer saw
 
+async def looked_at(html: str, data: Any, ctx: ToolContext) -> PageChecked | None:
+    """What a page does when it is run (services/pages). None when nobody looked: the check is a help, and a stack
+    without the service writes pages as it always did. A service that is there and does not answer in time is not
+    that: the page it was running is taken to be what kept it."""
     try:
-        block = await draw(view.over(), module, again, turn.formatter)
-    except BlockError as e:
-        return f"that page cannot be shown: {e}"
-    return view, block
+        return await ask(ctx.bus, CHECK, PageCheck(html=html, data=data), PageChecked, CHECK_TIMEOUT_S)
+    except NoAnswer as e:
+        if "no responders" in str(e.__cause__):
+            log.info("a page went out unseen: nobody serves %s", CHECK)
+            return None
+        return PageChecked(problems=["the page could not be run to its end in time: a loop that never ends"])
+    except Refused as e:
+        log.warning("a page went out unseen: %s", e)
+        return None
 
 
 async def offer_page(args: OfferPageArgs, ctx: ToolContext) -> dict[str, Any]:

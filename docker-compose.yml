@@ -22,6 +22,7 @@ services:
     environment:
       NATS_CORE_PASSWORD: ${NATS_CORE_PASSWORD:?set NATS_CORE_PASSWORD in .env}
       NATS_MODULE_PASSWORD: ${NATS_MODULE_PASSWORD:-module}
+      NATS_PAGES_PASSWORD: ${NATS_PAGES_PASSWORD:-pages}
     ports:
       - "127.0.0.1:${NATS_PORT:-4222}:4222"
       - "127.0.0.1:${NATS_MON_PORT:-8222}:8222"
@@ -184,6 +185,26 @@ services:
       - connectors:/srv/connectors-data   # not /srv/connectors: that is the service's own code, which a volume there would hide
       - ./services/connectors/catalog:/srv/catalog:ro
     networks: [mesh]
+    depends_on:
+      nats: { condition: service_healthy }
+    restart: unless-stopped
+
+  pages:                    # runs a page a model wrote in a headless browser, so Main sees what is wrong before you do
+    build: { context: ., dockerfile: services/pages/Dockerfile }
+    image: ${REGISTRY:-mycelium}/pages:${IMAGE_TAG:-dev}
+    environment:
+      NATS_URL: nats://pages:${NATS_PAGES_PASSWORD:-pages}@nats:4222   # may hear rpc.page.check and answer it: no more
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    # the page is somebody's writing: no volume, no model key, a bus login that can ask for nothing, and a network
+    # with no way out (`modules` is internal: the bus is all that is on it). The browser's context is offline and
+    # refuses every request (services/pages/service.py)
+    read_only: true
+    tmpfs: [/tmp, /home/pages]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 1g
+    pids_limit: 256
+    networks: [modules]
     depends_on:
       nats: { condition: service_healthy }
     restart: unless-stopped
