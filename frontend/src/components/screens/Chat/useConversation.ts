@@ -6,12 +6,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { useBus, type StreamText } from "@/lib/bus";
 import { fromEvents, here, merge, pendingTurn, stored, threads, type ChatItem } from "@/lib/chat";
-import type { Attachment } from "@/lib/schemas";
+import type { Attachment, LiveStep } from "@/lib/schemas";
 import { useMounted, useNow, useStored } from "@/lib/hooks";
 import { useFeedback, useSendChat } from "@/lib/queries";
 
 const NO_ITEMS: ChatItem[] = [];
 const NO_VOTES: Record<string, number> = {};
+const NO_STEPS: LiveStep[] = [];
 
 export interface Conversation {
   items: ChatItem[];
@@ -19,6 +20,7 @@ export interface Conversation {
   pendingId: string | null;
   /** The reply being written for that message, once the first piece has arrived. */
   live: StreamText | undefined;
+  steps: LiveStep[]; // what Main is doing for the message being answered, a line per tool call
   votes: Record<string, number>;
   say: (text: string, attachments?: Attachment[]) => Promise<void>;
   vote: (id: string, value: number) => void;
@@ -26,7 +28,7 @@ export interface Conversation {
 }
 
 export function useConversation(thread: string): Conversation {
-  const { events, streams } = useBus();
+  const { events, streams, steps: allSteps } = useBus();
   const send = useSendChat();
   const feedback = useFeedback();
   const mounted = useMounted();
@@ -48,6 +50,7 @@ export function useConversation(thread: string): Conversation {
 
   const pendingId = now === null ? null : pendingTurn(items, now);
   const live = pendingId ? streams[pendingId] : undefined;
+  const steps = (pendingId && allSteps[pendingId]) || NO_STEPS;
 
   const say = async (text: string, attachments: Attachment[] = []) => {
     const r = await send.mutateAsync({ text, thread, attachments });
@@ -65,5 +68,5 @@ export function useConversation(thread: string): Conversation {
 
   const answer = (ref: string, choice: string) => feedback.mutate({ ref, thread, answer: choice });
 
-  return { items, pendingId, live, votes, say, vote, answer };
+  return { items, pendingId, live, steps, votes, say, vote, answer };
 }

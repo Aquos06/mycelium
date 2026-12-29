@@ -33,6 +33,7 @@ import type {
   ViewRange,
   Reply,
   Sent,
+  LiveStep,
   StreamDelta,
   UsageReply,
 } from "@/lib/schemas";
@@ -69,11 +70,13 @@ function env(source: string, cause: string | null = null): Json {
 
 type Listener = (e: BusEvent) => void;
 type StreamListener = (d: StreamDelta) => void;
+type StepListener = (d: LiveStep) => void;
 
 class MockBus {
   private events: BusEvent[] = [];
   private listeners = new Set<Listener>();
   private streamListeners = new Set<StreamListener>();
+  private stepListeners = new Set<StepListener>();
   private seq = 0;
   private ticking: ReturnType<typeof setInterval> | null = null;
 
@@ -119,6 +122,18 @@ class MockBus {
 
   stream(d: StreamDelta): void {
     for (const l of this.streamListeners) l(d);
+  }
+
+  /** What Main is doing for a message, live: Main's stream.step. */
+  subscribeSteps(fn: StepListener): () => void {
+    this.stepListeners.add(fn);
+    return () => {
+      this.stepListeners.delete(fn);
+    };
+  }
+
+  step(d: LiveStep): void {
+    for (const l of this.stepListeners) l(d);
   }
 
   private tick() {
@@ -602,6 +617,10 @@ export function mockSendChat(text: string, thread: string, attachments: Attachme
   const thinking = asksForModules
     ? `${MOCK_NAME} asks what is running. The module list is in my context.`
     : `${MOCK_NAME} states a fact. Worth keeping.`;
+  // before it thinks about the reply, what it does to find it: a step as it starts, and again when it ends
+  const doing = asksForModules ? "Asking the supervisor: list" : "Looking in memory";
+  setTimeout(() => mockBus.step({ cause, seq: 1, tool: "recall", text: doing, state: "running" }), STREAM_STEP_MS / 8);
+  setTimeout(() => mockBus.step({ cause, seq: 1, tool: "recall", text: doing, state: "done" }), STREAM_STEP_MS / 3);
   setTimeout(() => {
     mockBus.stream({ cause, request, slot: "planner", provider: "vllm", seq: 1, text: "", thinking, done: false });
   }, STREAM_STEP_MS / 2);

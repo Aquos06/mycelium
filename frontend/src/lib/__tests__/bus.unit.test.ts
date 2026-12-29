@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { applyStream, dropStreams, type StreamText } from "@/lib/bus";
-import type { BusEvent, StreamDelta } from "@/lib/schemas";
+import { applyStep, applyStream, dropStreams, MAX_STEPS, type StreamText } from "@/lib/bus";
+import type { BusEvent, LiveStep, StreamDelta } from "@/lib/schemas";
 
 const delta = (over: Partial<StreamDelta>): StreamDelta => ({
   cause: "m1",
@@ -45,6 +45,31 @@ describe("a reply being written", () => {
     const say: BusEvent = { seq: 9, subject: "out.say", data: { id: "a1", cause: "m1", text: "Hello" }, received: "t" };
     const other: BusEvent = { seq: 10, subject: "trace.plan", data: { id: "t1", cause: "m1" }, received: "t" };
     expect(dropStreams(s, [other])).toBe(s);
+    expect(dropStreams(s, [say])).toEqual({});
+  });
+});
+
+describe("what Main is doing for a message", () => {
+  const step = (over: Partial<LiveStep>): LiveStep => ({ cause: "m1", seq: 1, tool: "ask_module", text: "Asking hello: stats", state: "running", ...over });
+
+  it("is a line per tool call, in order; the same number again is that step ended", () => {
+    let s = applyStep({}, step({}));
+    s = applyStep(s, step({ seq: 2, text: "Looking in memory" }));
+    s = applyStep(s, step({ state: "done" }));
+    s = applyStep(s, step({ cause: "m2", text: "other" }));
+    expect(s.m1.map((x) => [x.seq, x.text, x.state])).toEqual([
+      [1, "Asking hello: stats", "done"],
+      [2, "Looking in memory", "running"],
+    ]);
+    expect(s.m2).toHaveLength(1);
+  });
+
+  it("keeps the latest of a turn that calls a great many, and goes when the reply lands", () => {
+    let s: Record<string, LiveStep[]> = {};
+    for (let i = 1; i <= MAX_STEPS + 5; i++) s = applyStep(s, step({ seq: i }));
+    expect(s.m1).toHaveLength(MAX_STEPS);
+    expect(s.m1[0].seq).toBe(6);
+    const say: BusEvent = { seq: 9, subject: "out.say", data: { id: "a1", cause: "m1", text: "Hello" }, received: "t" };
     expect(dropStreams(s, [say])).toEqual({});
   });
 });

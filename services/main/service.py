@@ -108,6 +108,7 @@ from .schemas import (
     Say,
     SayOutput,
 )
+from .steps import STEP, Step, doing
 from .thread import Thread, ThreadStore, Turn, TurnCall
 from .tools import (
     AskArgs,
@@ -333,6 +334,18 @@ class MainService:
                 task.cancel()
 
     # ---- dispatch ------------------------------------------------------------------------
+
+    async def _step(self, cause: str | None, seq: int, tool: str, args: dict[str, Any], state: str = "running") -> bool:
+        """Tell whoever watches the chat what is being done (stream.step): live only, and never a reason for a
+        turn to fail. False when there is nothing to tell: no message being answered, a call that is no step."""
+        text = doing(tool, args if isinstance(args, dict) else {})
+        if not cause or not text:
+            return False
+        try:
+            await self.bus.publish(STEP, Step(cause=cause, seq=seq, tool=tool, text=text, state=state))
+        except Exception:
+            log.debug("a step was not told", exc_info=True)
+        return True
 
     def _dispatch(self, fn: Callable[[Message], Coroutine[Any, Any, None]]):
         async def handler(msg: Message) -> None:
@@ -1336,6 +1349,7 @@ class MainService:
         messages = [*thread.messages(self.zone), ChatMessage(role=Role.USER, content=said)]
 
         tool_log: list[ToolOutcome] = []
+        step = 0  # tool calls this turn, as the chat is told of them while they run (stream.step)
         llm_calls: list[LlmCall] = []
         reply_text = ""
         asked: AskArgs | None = None
@@ -1378,7 +1392,11 @@ class MainService:
                 if c.id == cut:  # the reply ran out of room inside this call: half its arguments, so not run
                     outcome = ToolOutcome(name=c.name, input=c.input, result={"ok": False, "error": CUT_OFF})
                 else:
+                    step += 1
+                    told = await self._step(ctx.cause, step, c.name, c.input)
                     outcome = await self.tools.call(c.name, c.input, ctx)
+                    if told:
+                        await self._step(ctx.cause, step, c.name, c.input, "done" if outcome.ok else "failed")
                 if asked is None and proposed is None:  # the first valid `ask` or proposal ends the turn
                     if isinstance(outcome.args, AskArgs):
                         asked = outcome.args

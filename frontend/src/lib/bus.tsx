@@ -14,7 +14,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ApiError, MOCK, fetchEvents, socketProtocols, socketUrl, unauthorized } from "@/lib/api";
-import { frameSchema, type BusEvent, type StreamDelta } from "@/lib/schemas";
+import { frameSchema, STEP_SUBJECT, liveStepSchema, streamDeltaSchema, type BusEvent, type LiveStep, type StreamDelta } from "@/lib/schemas";
 
 /** refused: the gateway does not serve this page's origin (WEB_CORS_ORIGINS); reconnecting cannot fix it. */
 export type BusStatus = "connecting" | "live" | "offline" | "unauthorized" | "refused";
@@ -32,6 +32,7 @@ export interface StreamText {
 export interface BusState {
   events: BusEvent[]; // oldest first
   streams: Record<string, StreamText>; // by cause: the id of the message being answered
+  steps: Record<string, LiveStep[]>; // by cause too: what Main is doing for it, a line per tool call, oldest first
   status: BusStatus;
   name: string; // WEB_USER_NAME, from hello
   retry: () => void;
@@ -68,8 +69,18 @@ export function applyStream(prev: Record<string, StreamText>, d: StreamDelta): R
   return { ...prev, [d.cause]: next };
 }
 
-/** The reply landed (out.say / out.ask with that cause): its stream is finished with. */
-export function dropStreams(prev: Record<string, StreamText>, events: BusEvent[]): Record<string, StreamText> {
+export const MAX_STEPS = 40; // of one message: a turn that calls more shows its latest
+
+/** One step folded in: the same `seq` again is that step ended, a new one goes last. */
+export function applyStep(prev: Record<string, LiveStep[]>, d: LiveStep): Record<string, LiveStep[]> {
+  const cur = prev[d.cause] ?? [];
+  const at = cur.findIndex((s) => s.seq === d.seq);
+  const next = at >= 0 ? cur.map((s, i) => (i === at ? d : s)) : [...cur, d].slice(-MAX_STEPS);
+  return { ...prev, [d.cause]: next };
+}
+
+/** The reply landed (out.say / out.ask with that cause): its stream, and its steps, are finished with. */
+export function dropStreams<T>(prev: Record<string, T>, events: BusEvent[]): Record<string, T> {
   let out = prev;
   for (const e of events) {
     if ((e.subject === "out.say" || e.subject === "out.ask") && typeof e.data.cause === "string" && e.data.cause in out) {
@@ -83,6 +94,7 @@ export function dropStreams(prev: Record<string, StreamText>, events: BusEvent[]
 export function BusProvider({ children }: { children: ReactNode }) {
   const [events, setEvents] = useState<BusEvent[]>([]);
   const [streams, setStreams] = useState<Record<string, StreamText>>({});
+  const [steps, setSteps] = useState<Record<string, LiveStep[]>>({});
   const [status, setStatus] = useState<BusStatus>("connecting");
   const [name, setName] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -91,8 +103,10 @@ export function BusProvider({ children }: { children: ReactNode }) {
   const merge = useCallback((incoming: BusEvent[]) => {
     setEvents((prev) => mergeEvents(prev, incoming));
     setStreams((prev) => dropStreams(prev, incoming));
+    setSteps((prev) => dropStreams(prev, incoming));
   }, []);
   const stream = useCallback((d: StreamDelta) => setStreams((prev) => applyStream(prev, d)), []);
+  const step = useCallback((d: LiveStep) => setSteps((prev) => applyStep(prev, d)), []);
 
   useEffect(() => {
     let socket: WebSocket | null = null;
@@ -123,9 +137,11 @@ export function BusProvider({ children }: { children: ReactNode }) {
       merge(mock.mockBus.all());
       const offEvents = mock.mockBus.subscribe((e) => merge([e]));
       const offStream = mock.mockBus.subscribeStream(stream);
+      const offSteps = mock.mockBus.subscribeSteps(step);
       unsubscribe = () => {
         offEvents();
         offStream();
+        offSteps();
       };
       setStatus("live");
     };
@@ -145,7 +161,14 @@ export function BusProvider({ children }: { children: ReactNode }) {
           if (frame.seq < cursor.current) cursor.current = 0; // the gateway restarted: its counter is young again
           void fill();
         } else if (frame.type === "stream") {
-          stream(frame.data);
+          // what it carries goes by its subject; one that does not read is dropped, as any frame is
+          if (frame.subject === STEP_SUBJECT) {
+            const d = liveStepSchema.safeParse(frame.data);
+            if (d.success) step(d.data);
+          } else {
+            const d = streamDeltaSchema.safeParse(frame.data);
+            if (d.success) stream(d.data);
+          }
         } else {
           const ev: BusEvent = { seq: frame.seq, subject: frame.subject, data: frame.data, received: frame.received };
           cursor.current = Math.max(cursor.current, ev.seq);
@@ -179,10 +202,10 @@ export function BusProvider({ children }: { children: ReactNode }) {
       socket?.close();
       unsubscribe?.();
     };
-  }, [attempt, merge, stream]);
+  }, [attempt, merge, stream, step]);
 
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
-  const value = useMemo(() => ({ events, streams, status, name, retry }), [events, streams, status, name, retry]);
+  const value = useMemo(() => ({ events, streams, steps, status, name, retry }), [events, streams, steps, status, name, retry]);
   return <BusContext.Provider value={value}>{children}</BusContext.Provider>;
 }
 
