@@ -382,6 +382,99 @@ async def test_a_page_that_was_not_written_goes_back_to_the_planner(paged, page,
     assert said in told and paged.bus.events("out.ask") == []
 
 
+MENDED = HTML.replace("id='c'", "id='c' class='mended'")
+
+
+async def _looker(paged, verdicts):
+    """services/pages on the bus: it answers each page with the next of `verdicts` (what is wrong now, what
+    would be on an empty day)."""
+    seen = []
+
+    async def check(msg: Message):
+        seen.append(msg.data)
+        now, later = verdicts.pop(0) if verdicts else ([], [])
+        await msg.respond({"ok": True, "problems": now, "later": later, "height": 300, "text": "x"})
+
+    await paged.bus.subscribe("rpc.page.check", check)
+    return seen
+
+
+async def test_a_page_that_does_not_run_goes_back_to_its_writer_once_and_the_mended_one_is_offered(paged):
+    seen = await _looker(paged, [(["its script threw: c is null"], ["with no rows it threw: x"]), ([], [])])
+    pages = [HTML, MENDED]
+    paged.llm_script = [call("offer_page", CALENDAR, text="Here is your month.")]
+    original = paged.page
+
+    async def writer(msg: Message):  # the first page, then the mended one
+        paged.writer.append(msg.data)
+        text = pages.pop(0)
+        await msg.respond({**say(text), "text": text})
+
+    paged.bus._subs = [(p, h) for p, h in paged.bus._subs if p != "rpc.llm.complete"]
+    planner = paged._llm
+
+    async def llm(msg: Message):
+        await (writer(msg) if msg.data.get("slot") == "coder" else planner(msg))
+
+    await paged.bus.subscribe("rpc.llm.complete", llm)
+    await paged.send("sense.chat", chat("a calendar of my spending").data)
+    card = paged.bus.events("out.ask")[-1][1]
+    assert card["blocks"][0]["html"] == MENDED and original == HTML
+    first, second = paged.writer
+    told = second["messages"][0]["content"]
+    assert "This page was run and it does not work" in told and "- its script threw: c is null" in told
+    assert "- with no rows it threw: x" in told  # what would break later is mended in the same go
+    assert HTML in told and CALENDAR["brief"] in told  # the page as it is, and what it was for
+    assert [c["html"] for c in seen] == [HTML, MENDED] and seen[0]["data"] == card["blocks"][0]["data"]
+    assert len(paged.asked) == 1  # the module was asked once, however often the page was written
+
+
+async def test_a_page_that_still_does_not_run_is_not_offered(paged):
+    await _looker(paged, [(["its script threw: c is null"], []), (["the page drew nothing with its data"], [])])
+    paged.llm_script = [call("offer_page", CALENDAR), say("That did not work.")]
+    await paged.send("sense.chat", chat("a calendar").data)
+    told = paged.llm_requests[-1]["messages"][-1]["content"][0]["content"]
+    assert "does not work when it is run (the page drew nothing with its data)" in told
+    assert len(paged.writer) == 2 and paged.bus.events("out.ask") == []
+
+
+async def test_a_page_that_works_today_is_offered_though_its_empty_day_was_not_mended(paged):
+    """Wrong only once the data is empty is worth one mend, never worth losing a page that works."""
+    await _looker(paged, [([], ["with no rows its script threw: x"]), ([], ["with no rows its script threw: x"])])
+    paged.llm_script = [call("offer_page", CALENDAR, text="Here.")]
+    await paged.send("sense.chat", chat("a calendar").data)
+    assert paged.bus.events("out.ask")[-1][1]["blocks"][0]["html"] == HTML and len(paged.writer) == 2
+
+
+async def test_a_mend_that_breaks_a_working_page_is_dropped_for_the_page_that_worked(paged):
+    await _looker(paged, [([], ["with no rows its script threw: x"]), (["its script threw: worse"], [])])
+    paged.llm_script = [call("offer_page", CALENDAR, text="Here.")]
+    await paged.send("sense.chat", chat("a calendar").data)
+    assert paged.bus.events("out.ask")[-1][1]["blocks"][0]["html"] == HTML
+
+
+async def test_a_checker_that_does_not_answer_in_time_is_not_taken_for_none(paged, monkeypatch):
+    """A page that hangs the check is the likeliest reason: it is not offered as if it had passed."""
+    import main.tools.page as page_tools
+
+    monkeypatch.setattr(page_tools, "CHECK_TIMEOUT_S", 0.05)
+
+    async def silent(msg: Message):
+        pass
+
+    await paged.bus.subscribe("rpc.page.check", silent)
+    paged.llm_script = [call("offer_page", CALENDAR), say("That did not work.")]
+    await paged.send("sense.chat", chat("a calendar").data)
+    told = paged.llm_requests[-1]["messages"][-1]["content"][0]["content"]
+    assert "could not be run to its end in time" in told and paged.bus.events("out.ask") == []
+
+
+async def test_with_nobody_to_look_a_page_goes_out_unseen_as_it_always_did(paged):
+    paged.llm_script = [call("offer_page", CALENDAR, text="Here.")]  # no rpc.page.check on the bus
+    await paged.send("sense.chat", chat("a calendar").data)
+    assert paged.bus.events("out.ask")[-1][1]["blocks"][0]["html"] == HTML and len(paged.writer) == 1
+
+
 async def test_a_page_is_held_to_the_same_checks_and_a_manifest_never_has_one(paged):
     paged.llm_script = [call("offer_page", {**CALENDAR, "request": "add"}), say("No.")]
     await paged.send("sense.chat", chat("a calendar").data)

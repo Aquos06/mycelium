@@ -9,7 +9,7 @@ CONF = (Path(__file__).resolve().parents[2] / "services" / "nats" / "nats.conf")
 
 
 def _allowed(kind: str) -> set[str]:
-    block = CONF[CONF.index("user: module") :]
+    block = CONF[CONF.index("user: module") : CONF.index("user: pages")]
     m = re.search(rf"{kind}: {{ allow: \[([^\]]*)\] }}", block)
     assert m, f"no {kind} allow list for the module user"
     return {s.strip().strip('"') for s in m.group(1).split(",")}
@@ -30,5 +30,14 @@ def test_no_module_may_ask_for_anything():
     assert ">" not in allowed and "rpc.>" not in allowed
 
 
-def test_both_passwords_come_from_the_environment():
+def test_the_passwords_come_from_the_environment():
     assert "password: $NATS_CORE_PASSWORD" in CONF and "password: $NATS_MODULE_PASSWORD" in CONF
+    assert "password: $NATS_PAGES_PASSWORD" in CONF
+
+
+def test_the_login_that_runs_written_pages_may_answer_a_check_and_ask_for_nothing():
+    from mycelium_sdk.pages import CHECK
+
+    block = CONF[CONF.index("user: pages") :]
+    assert f'subscribe: {{ allow: ["{CHECK}"] }}' in block and 'publish: { deny: [">"] }' in block
+    assert "allow_responses: true" in block
