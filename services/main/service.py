@@ -133,7 +133,7 @@ from .tools import (
 from .tools.lookup import SysList
 from .tools.page import MAX_PAGES
 from .tools.quiet import STAY_QUIET
-from .views import OfferStatus, SavedView, ViewStore
+from .views import HomeLayout, OfferStatus, SavedView, ViewStore
 from .wake import (
     CHECKIN,
     MAIN,
@@ -318,6 +318,8 @@ class MainService:
         await self.bus.subscribe("sys.module.removed", self._dispatch(self.on_removed), queue="main")
         await self.bus.subscribe("rpc.main.views", self.on_views, queue="main")
         await self.bus.subscribe("rpc.main.view.delete", self.on_view_delete, queue="main")
+        await self.bus.subscribe("rpc.main.layout", self.on_layout, queue="main")
+        await self.bus.subscribe("rpc.main.layout.set", self.on_layout_set, queue="main")
         # builds that ended while Main was down; never holds up the start, and outside drain(): it may wait minutes
         self._catch_up = asyncio.create_task(self.catch_up())
         if self.wake.every_s:
@@ -497,6 +499,31 @@ class MainService:
             await msg.respond({"ok": True, "deleted": f"{module}.{vid}"})
         except Exception as e:
             log.exception("could not delete the kept view %s.%s", module, vid)
+            await msg.respond({"ok": False, "error": f"{type(e).__name__}: {e}"})
+
+    async def on_layout(self, msg: Message) -> None:
+        """rpc.main.layout: how Home is arranged in the web app; empty lists when it never was."""
+        try:
+            await msg.respond({"ok": True, **(await self.saved.layout()).model_dump(mode="json")})
+        except Exception as e:
+            log.exception("could not read the arrangement of Home")
+            await msg.respond({"ok": False, "error": f"{type(e).__name__}: {e}"})
+
+    async def on_layout_set(self, msg: Message) -> None:
+        """rpc.main.layout.set {sections?, hidden?, views?}: each list given takes the place of the one kept; one
+        left out stays (a browser that read Home a while ago changes only what it was asked to change)."""
+        try:
+            given = HomeLayout.model_validate(msg.data)
+        except ValueError as e:
+            await msg.respond({"ok": False, "error": f"not an arrangement of Home: {e}"})
+            return
+        try:
+            kept = await self.saved.layout()
+            layout = kept.model_copy(update={f: getattr(given, f) for f in given.model_fields_set})
+            await self.saved.set_layout(layout)
+            await msg.respond({"ok": True, **layout.model_dump(mode="json")})
+        except Exception as e:
+            log.exception("could not keep the arrangement of Home")
             await msg.respond({"ok": False, "error": f"{type(e).__name__}: {e}"})
 
     async def _kept_views(self) -> list[SavedView]:

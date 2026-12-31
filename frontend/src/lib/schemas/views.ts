@@ -4,7 +4,7 @@
 
 import { z } from "zod";
 import { viewRangeSchema } from "./modules";
-import { blockSchema } from "./vocabulary";
+import { blockSchema, replySchema } from "./vocabulary";
 
 export const keptViewSchema = z
   .object({
@@ -33,3 +33,17 @@ export type KeptViews = z.infer<typeof keptViewsSchema>;
 /** DELETE /views/{module}/{id} */
 export const deletedViewSchema = z.object({ module: z.string(), id: z.string() });
 export type DeletedView = z.infer<typeof deletedViewSchema>;
+
+/** How Home is arranged (services/main/views.py HomeLayout): its parts in order, the ones hidden, and the kept
+ *  views put there (`module.id`). Names only; one this app does not know is skipped where it is read. */
+export const homeLayoutSchema = z.object({
+  // strict: a list that does not read is an error, never an empty list that the next change would send back
+  sections: z.array(z.string()).default([]),
+  hidden: z.array(z.string()).default([]),
+  views: z.array(z.string()).default([]),
+});
+export type HomeLayout = z.infer<typeof homeLayoutSchema>;
+
+/** rpc.main.layout and rpc.main.layout.set both answer with the arrangement as Main keeps it. */
+export const homeLayoutReplySchema = replySchema.extend(homeLayoutSchema.shape);
+export type HomeLayoutReply = z.infer<typeof homeLayoutReplySchema>;

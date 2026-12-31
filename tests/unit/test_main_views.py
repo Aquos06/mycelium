@@ -278,6 +278,22 @@ async def test_the_web_app_reads_and_deletes_kept_views_over_the_bus(kept):
     assert (await kept.bus.request("rpc.main.views", {}))["views"] == []
 
 
+async def test_the_web_app_keeps_how_home_is_arranged_over_the_bus(kept):
+    empty = {"ok": True, "sections": [], "hidden": [], "views": []}
+    assert await kept.bus.request("rpc.main.layout", {}) == empty
+    mine = {"sections": ["today", "hero"], "hidden": ["side"], "views": ["spending.spending_pie"]}
+    assert await kept.bus.request("rpc.main.layout.set", mine) == {"ok": True, **mine}
+    assert await kept.bus.request("rpc.main.layout", {}) == {"ok": True, **mine}
+    # one list alone: the others stay as they are kept
+    mine = {**mine, "hidden": []}
+    assert await kept.bus.request("rpc.main.layout.set", {"hidden": []}) == {"ok": True, **mine}
+    # held to a size and to names: what does not fit is refused, and what was kept stays
+    for bad in ({"views": ["x"] * 101}, {"sections": [""]}, {"hidden": "today"}, {"views": ["v" * 121]}):
+        refused = await kept.bus.request("rpc.main.layout.set", bad)
+        assert refused["ok"] is False and "not an arrangement of Home" in refused["error"]
+    assert await kept.bus.request("rpc.main.layout", {}) == {"ok": True, **mine}
+
+
 async def test_a_kept_view_its_module_no_longer_fits_is_not_offered_to_the_planner(kept):
     card = await offered(kept, PIE)
     await kept.send("sense.feedback", tap(card["ref"], SAVE_IT))

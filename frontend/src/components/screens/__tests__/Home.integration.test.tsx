@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -11,13 +11,18 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { Home } from "@/components/screens/Home";
-import { mockBus } from "@/lib/mock";
+import { dropOn, place } from "@/components/screens/Home/Pinned";
+import { mockBus, mockRpc, resetMockViews } from "@/lib/mock";
+import type { HomeLayout } from "@/lib/schemas";
 import { renderScreen } from "./support";
 
 describe("Home", () => {
   beforeEach(() => {
     window.localStorage.clear();
+    resetMockViews();
   });
+  /** How Home is arranged, as Main keeps it. */
+  const kept = () => mockRpc("rpc.main.layout", {}) as unknown as HomeLayout;
 
   it("greets by name, reads the bus, and shows what needs you", async () => {
     renderScreen(<Home />, mockBus.all());
@@ -62,5 +67,89 @@ describe("Home", () => {
     await screen.findByRole("region", { name: "Needs you" });
     // the fixture's planner slot is active on claude (key ok); openai (key missing) is neither active nor shadow
     await waitFor(() => expect(screen.queryByText(/OPENAI_API_KEY is not set/)).not.toBeInTheDocument());
+  });
+
+  it("place puts a key before another, or at the end, wherever it was", () => {
+    expect(place(["a", "b", "c"], "c", "a")).toEqual(["c", "a", "b"]);
+    expect(place(["a", "b", "c"], "a", null)).toEqual(["b", "c", "a"]);
+    expect(place(["a", "b"], "x", "b")).toEqual(["a", "x", "b"]);
+    expect(place(["a", "b"], "a", "gone")).toEqual(["b", "a"]);
+    // dropped on another it takes that place, from either side
+    expect(dropOn(["a", "b", "c"], "a", "c")).toEqual(["b", "c", "a"]);
+    expect(dropOn(["a", "b", "c"], "c", "a")).toEqual(["c", "a", "b"]);
+    expect(dropOn(["a", "b"], "x", "b")).toEqual(["a", "x", "b"]);
+  });
+
+  it("the sections of Home are dragged into another order, which is kept, and put back", async () => {
+    const shown = (c: HTMLElement) => [...c.querySelectorAll<HTMLElement>("[data-section]")].map((s) => s.dataset.section);
+    const { container, unmount } = renderScreen(<Home />, mockBus.all());
+    await screen.findByRole("region", { name: "Your views" });
+    expect(shown(container)).toEqual(["hero", "needs", "views", "today", "side"]);
+
+    await userEvent.click(screen.getByRole("button", { name: "Arrange Home" }));
+    // Today's handle dropped on Needs you: Today takes its place
+    fireEvent.dragStart(screen.getByText("Today", { selector: "[draggable] span" }).parentElement!);
+    fireEvent.drop(container.querySelector("[data-section=needs]")!);
+    await waitFor(() => expect(shown(container)).toEqual(["hero", "today", "needs", "views", "side"])); // shown
+    await waitFor(() => expect(kept().sections).toEqual(["hero", "today", "needs", "views", "side"])); // and Main has it
+
+    await userEvent.click(screen.getByRole("button", { name: "Move Greeting and composer down" }));
+    await waitFor(() => expect(kept().sections).toEqual(["today", "hero", "needs", "views", "side"]));
+
+    // another browser (nothing of its own kept) opens Home as it was arranged
+    unmount();
+    window.localStorage.clear();
+    const again = renderScreen(<Home />, mockBus.all());
+    await waitFor(() => expect(shown(again.container)).toEqual(["today", "hero", "needs", "views", "side"]));
+
+    await userEvent.click(screen.getByRole("button", { name: "Arrange Home" }));
+    await userEvent.click(screen.getByRole("button", { name: "Back to how it was" }));
+    expect(shown(again.container)).toEqual(["hero", "needs", "views", "today", "side"]);
+  });
+
+  it("a section is hidden, stays hidden when Arrange is closed, and is shown again", async () => {
+    renderScreen(<Home />, mockBus.all());
+    await screen.findByRole("list", { name: "Timeline" });
+    await userEvent.click(screen.getByRole("button", { name: "Arrange Home" }));
+    await userEvent.click(screen.getByRole("button", { name: "Hide Today" }));
+    await waitFor(() => expect(kept().hidden).toEqual(["today"]));
+    expect(screen.queryByRole("list", { name: "Timeline" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Show Today" })).toBeInTheDocument(); // still there to bring back
+
+    await userEvent.click(screen.getAllByRole("button", { name: "Done" }).at(-1)!); // Home's own, under the views' one
+    expect(screen.queryByRole("region", { name: "Today" })).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Arrange Home" }));
+    await userEvent.click(screen.getByRole("button", { name: "Show Today" }));
+    expect(await screen.findByRole("list", { name: "Timeline" })).toBeInTheDocument();
+  });
+
+  it("a kept view is dragged onto Home, stays there, and is taken off again", async () => {
+    renderScreen(<Home />, mockBus.all());
+    const mine = await screen.findByRole("region", { name: "Your views" });
+    expect(within(mine).getByText(/None on Home yet/)).toBeInTheDocument();
+
+    await userEvent.click(within(mine).getByRole("button", { name: "Arrange" }));
+    const tray = within(mine).getByRole("group", { name: "Kept views not on Home" });
+    const onHome = within(mine).getByRole("list", { name: "Views on Home" });
+
+    // dragged in from the tray
+    fireEvent.dragStart(within(tray).getByRole("button", { name: "By channel" }));
+    fireEvent.drop(onHome);
+    await waitFor(() => expect(kept().views).toEqual(["hello.by_channel"]));
+    expect(onHome.children).toHaveLength(1); // its cards, not the rows a chart lists inside one
+
+    // the other by its button, then moved to the front
+    await userEvent.click(within(tray).getByRole("button", { name: "Beds watered" }));
+    await waitFor(() => expect(kept().views).toEqual(["hello.by_channel", "garden.beds"]));
+    expect(within(onHome).getByRole("alert")).toHaveTextContent("garden is not running"); // one that cannot be shown says why
+    await userEvent.click(within(onHome).getByRole("button", { name: "Move Beds watered earlier" }));
+    await waitFor(() => expect(kept().views).toEqual(["garden.beds", "hello.by_channel"]));
+
+    // dragged back to the tray: off Home
+    fireEvent.dragStart(onHome.children[0]);
+    fireEvent.drop(tray);
+    await waitFor(() => expect(kept().views).toEqual(["hello.by_channel"]));
   });
 });

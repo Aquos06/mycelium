@@ -14,18 +14,23 @@ check a manifest's views pass (views.check), when it is offered and again whenev
     show `module.id`             shown by name from then on, like a view the module declares
     rpc.main.views               every kept view (the web app's Views page, a module's page)
     rpc.main.view.delete         one taken away, by module and id
+    rpc.main.layout              how Hansen arranged the web app's Home: its parts in order, the ones he hid, and
+                                 the kept views he put there; kept here so every browser shows the same Home
+    rpc.main.layout.set          the lists of it that changed; one left out stays as it is kept
 
 Keys in Main's bucket:
     view/<module>/<id>       the view
     view-offer/<card id>     what a card offered, until it is answered and after (a second tap is told what happened)
+    layout/home              the arrangement of Home
 """
 
 from __future__ import annotations
 
 import re
 from enum import StrEnum
+from typing import Annotated
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 
 from mycelium_sdk import KV, kv_key, now_iso
 from mycelium_sdk.blocks import ChartType, Kind
@@ -33,6 +38,7 @@ from mycelium_sdk.views import View
 
 PREFIX = "view"
 OFFER = "view-offer"
+LAYOUT = "layout"
 SAVE_IT = "Save it"
 REPLACE_IT = "Replace it"
 KEEP_THE_OLD = "Keep the old one"
@@ -72,6 +78,18 @@ class SavedView(BaseModel):
         if self.view.html:
             return "page"
         return LOOKS[self.view.chart] if self.view.kind == Kind.CHART else self.view.kind.value
+
+
+Named = Annotated[str, StringConstraints(min_length=1, max_length=120)]
+
+
+class HomeLayout(BaseModel):
+    """How Home is arranged in the web app. Names only, and held to a size: the web app knows what its parts are,
+    and skips a name it does not know (a part it no longer has, a view since deleted)."""
+
+    sections: list[Named] = Field(default_factory=list, max_length=20)  # Home's parts, in order
+    hidden: list[Named] = Field(default_factory=list, max_length=20)  # the parts not shown
+    views: list[Named] = Field(default_factory=list, max_length=100)  # kept views on Home, `module.id`, in order
 
 
 class OfferStatus(StrEnum):
@@ -152,6 +170,16 @@ class ViewStore:
 
     async def of(self, module: str) -> list[SavedView]:
         return [v for v in await self.all() if v.module == module]
+
+    async def layout(self) -> HomeLayout:
+        """Home as it was arranged; as it comes (nothing moved, nothing hidden) when none was, or it no longer reads."""
+        try:
+            return HomeLayout.model_validate(await self.kv.get(kv_key(LAYOUT, "home")) or {})
+        except ValueError:
+            return HomeLayout()
+
+    async def set_layout(self, layout: HomeLayout) -> None:
+        await self.kv.put(kv_key(LAYOUT, "home"), layout.model_dump(mode="json"))
 
     async def offer(self, card_id: str) -> ViewOffer | None:
         raw = await self.kv.get(kv_key(OFFER, card_id))
