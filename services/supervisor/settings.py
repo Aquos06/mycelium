@@ -28,7 +28,10 @@ class SupervisorSettings(ServiceSettings):
     internet_network: str | None = Field(
         default=None,
         validation_alias="INTERNET_NETWORK",
-        description="attached only for permissions.network; default <stack>-mesh",
+        description=(
+            "attached only for permissions.network: a network with the way out and none of the stack's services "
+            "on it (never the mesh); the supervisor creates it. Default <stack>-egress"
+        ),
     )
     modules_dir: Path = Field(default=Path("/workspace/modules"), validation_alias="MODULES_DIR")
     grown_dir: Path | None = Field(
@@ -86,7 +89,7 @@ class SupervisorSettings(ServiceSettings):
     @model_validator(mode="after")
     def _network_defaults(self) -> SupervisorSettings:
         self.module_network = self.module_network or f"{self.stack}-modules"
-        self.internet_network = self.internet_network or f"{self.stack}-mesh"
+        self.internet_network = self.internet_network or f"{self.stack}-egress"
         return self
 
     @property

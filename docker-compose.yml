@@ -76,7 +76,7 @@ services:
       STACK: ${STACK:-mycelium}
       MODULE_NATS_URL: nats://module:${NATS_MODULE_PASSWORD:-module}@nats:4222   # what modules get: no rpc.*
       MODULE_NETWORK: ${STACK:-mycelium}-modules   # internal: bus only, no internet
-      INTERNET_NETWORK: ${STACK:-mycelium}-mesh    # attached only for permissions.network
+      INTERNET_NETWORK: ${STACK:-mycelium}-egress  # attached only for permissions.network; the supervisor makes it: no service is on it
       RECONCILE_ON_START: ${RECONCILE_ON_START:-true}
       APPROVED_ACTUATORS: ${APPROVED_ACTUATORS:-}
       MODULE_TZ: ${MODULE_TZ:-${MEMORY_TZ:-Asia/Taipei}}   # every module's TZ: mod.today() is your day

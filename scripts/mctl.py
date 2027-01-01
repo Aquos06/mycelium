@@ -85,7 +85,7 @@ async def follow_build(bus: NatsBus, args) -> int:
     if args.cmd == "change":
         payload = {"name": args.name, "change": args.change}
     else:
-        payload = {"name": args.name, "spec": open(args.spec, encoding="utf-8").read()}
+        payload = {"name": args.name, "spec": open(args.spec, encoding="utf-8").read(), "network": args.network}
     if args.coder:
         payload["coder"] = args.coder
     reply = await bus.request("rpc.build.start", payload, timeout=30)
@@ -243,6 +243,11 @@ def main() -> int:
     bu.add_argument("spec", help="the spec, a markdown file (e.g. specs/expenses.md)")
     bu.add_argument("--coder", help="who writes it (mctl coders); default: the builder's default coder")
     bu.add_argument("--wait", action="store_true", help="follow the build round by round until it ends")
+    bu.add_argument(
+        "--network",
+        action="store_true",
+        help="the module may reach the internet (the spec says what it reads there); a tap on its card, in the chat",
+    )
     ch = sub.add_parser("change", help="change a module the builder grew; it keeps its data (rpc.build.start)")
     ch.add_argument("name")
     ch.add_argument("change", help="what it should do after the change, in a sentence or a few lines")

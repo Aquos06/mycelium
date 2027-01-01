@@ -226,3 +226,40 @@ async def test_repo_commits_a_module_and_tags_it(tmp_path):
     assert git(tmp_path, "log", "-1", "--format=%s").strip() == "notes v0.1.0"
     assert git(tmp_path, "tag", "-l").split() == ["notes-v0.1.0"]
     assert ".staging" not in git(tmp_path, "ls-files")
+
+
+# ---- a module Hansen allowed to reach the internet ----------------------------------------------------------
+
+NET_MANIFEST = """\
+purpose: Fetches delayed prices for a watchlist and keeps them.
+hooks: {interval_seconds: [900]}
+requests:
+  latest:
+    description: The last price kept for each symbol.
+    returns: {prices: list}
+"""
+
+
+def test_the_network_is_the_builds_to_give_never_the_coders(tmp_path):
+    (tmp_path / "manifest.yaml").write_text(NET_MANIFEST + "permissions: {network: false, actuation: true}\n")
+    manifest, problems = pin_manifest(tmp_path, "prices", "0.1.0", network=True)
+    assert problems == []
+    assert manifest.permissions.network and not manifest.permissions.actuation
+    assert manifest.hooks.interval_seconds == [900]
+
+
+def test_a_module_on_the_internet_listens_to_nothing(tmp_path):
+    (tmp_path / "manifest.yaml").write_text(NET_MANIFEST + "subscribes: [sense.chat]\n")
+    manifest, problems = pin_manifest(tmp_path, "prices", "0.1.0", network=True)
+    assert manifest is None and "subscribes to nothing" in problems[0] and "sense.chat" in problems[0]
+    assert pin_manifest(tmp_path, "prices", "0.1.0")[1] == []  # without the internet it may listen
+
+
+def test_only_a_module_on_the_internet_may_use_the_http_client():
+    code = "import json\nimport urllib.request\nfrom urllib.error import URLError\n"
+    assert check_python("app/main.py", code, app=True, network=True) == []
+    assert len(check_python("app/main.py", code, app=True)) == 2
+    for lower in ("import socket\n", "import subprocess\n", "import requests\n", "import httpx\n"):
+        assert check_python("app/main.py", lower, app=True, network=True), lower
+    files = {"app/main.py": code}
+    assert check_files(TEMPLATE, files, network=True) == [] and check_files(TEMPLATE, files)

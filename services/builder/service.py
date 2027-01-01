@@ -189,7 +189,7 @@ class BuilderService:
                 )
             if req.name in await self._known_modules():
                 raise ValueError(f"a module named {req.name!r} already exists")
-            record = BuildRecord(name=req.name, spec=req.spec, coder=coder_name)
+            record = BuildRecord(name=req.name, spec=req.spec, coder=coder_name, network=req.network)
         if len(self._waiting) >= self.max_queue:
             raise ValueError(f"the builder is busy: {len(self._waiting)} builds are waiting; try again later")
         try:
@@ -220,9 +220,10 @@ class BuilderService:
             )
         await self._known_modules()  # the supervisor answers: a change needs it to verify, copy the data, deploy
         try:
-            base = load_manifest(self.workspace.module(name) / "manifest.yaml").version
+            running = load_manifest(self.workspace.module(name) / "manifest.yaml")
         except (OSError, ManifestError) as e:
             raise ValueError(f"{name}'s manifest does not read ({e}); it cannot be changed as it is") from e
+        base = running.version
         spec = change_spec(self.workspace.spec(name), req.change, next_version(base))
         if len(spec) > SPEC_MAX:
             raise ValueError(
@@ -235,6 +236,7 @@ class BuilderService:
             coder=coder,
             mode=BuildMode.CHANGE,
             change=req.change,
+            network=running.permissions.network,  # a change keeps it: only a new module's card gives the internet
             base_version=base,
             base_commit=await self.pipeline.repo.last_commit(name),
         )

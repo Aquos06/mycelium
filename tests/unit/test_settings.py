@@ -87,11 +87,11 @@ def test_supervisor_settings_derive_networks_from_the_stack():
             "RECONCILE_ON_START": "false",
         }
     )
-    assert s.module_network == "mycelium-dev-modules" and s.internet_network == "mycelium-dev-mesh"
+    assert s.module_network == "mycelium-dev-modules" and s.internet_network == "mycelium-dev-egress"
     assert s.approved == {"lights", "expenses"} and s.reconcile_on_start is False
     assert s.modules_dir == Path("/workspace/modules") and s.sdk_dir == Path("/workspace/sdk")
     custom = SupervisorSettings.model_validate({"DATABASE_URL": PG, "MODULE_NETWORK": "shared-bus"})
-    assert custom.module_network == "shared-bus" and custom.internet_network == "mycelium-mesh"
+    assert custom.module_network == "shared-bus" and custom.internet_network == "mycelium-egress"
     assert SupervisorSettings.model_validate({"DATABASE_URL": PG}).approved == set()
     with pytest.raises(ValidationError, match="STACK"):
         SupervisorSettings.model_validate({"DATABASE_URL": PG, "STACK": "Prod Stack"})

@@ -375,6 +375,13 @@ doing once a day ("nothing logged by evening") is a time in `hooks.daily` (`["21
 handler `@mod.at("21:00")` looks at the data and observes a `notice` only when there is something to say. Main
 decides whether and when it is said (§5, Waking).
 
+**Running by itself, and fetching: built.** A module's loop is `hooks.interval_seconds` (`@mod.every(900)`, 10 s
+at least) or `hooks.daily`; one Hansen allowed the internet (`permissions.network`, given by the build, §7) fetches
+public data itself over HTTP and only reads. Main's prompt says all of this ("How mycelium is built"), so that a
+wish for something that watches or scans on its own is answered with such a module, its source looked up first
+with a connector, and not with reminders. A module holds no key yet (`secrets` below is the design), cannot use
+Main's connectors, and cannot start a turn of Main: its notice is told in its own words.
+
 **Where modules live.** Nothing is pre-built; a module exists only after Hansen asked for it. Once
 built it is real code that has to persist and have history (change builds, rollback), so generated
 modules go in their **own git repo**, `GROWN_DIR` (`./grown` locally, `~/mycelium-grown/<stack>` on a
@@ -813,9 +820,15 @@ commit     tag <name>-v0.1.0-removed-<when>, git rm <name>, commit "remove <name
   pytest.ini, conftest, SPEC.md) and removes whatever a coder left outside the paths it owns: `manifest.yaml`,
   `app/<x>.py`, `tests/test_<x>.py`. Standard library only, so requirements.txt is the builder's.
 - **The manifest is pinned**: name, version, permissions and resources are the builder's, from what Hansen
-  approved (no network, no actuation this round), so a coder cannot grant its module either.
+  approved, so a coder cannot grant its module either: never actuation, and the network only for a build whose
+  card said what the module reads out there (`BuildRequest.network`, set by Main from the proposal Hansen tapped
+  Build it on; a change keeps what the module has). A module on the internet subscribes to nothing, which the
+  pin checks, so Hansen's messages and other modules' events cannot leave through it.
 - **Checks** before anything runs: relative `emits`/`requests`, file sizes, and an AST
-  pass that bans processes, sockets and HTTP, raw NATS, the module's `.bus`, eval/exec and dynamic imports.
+  pass that bans processes, sockets and HTTP, raw NATS, the module's `.bus`, eval/exec and dynamic imports. A
+  module approved for the internet may import the standard library's HTTP client (`urllib`, `http`, `ssl`) and
+  nothing lower; its coder is told how to use it (`prompts/brief.py` NETWORK: timeouts, off the event loop, the
+  last good data kept, the fetch faked in tests), and a coding agent to call the real endpoint before it writes.
   Guards against mistakes; the sandbox is the container.
 - **The contract test** (`tests/test_contract.py`, the builder's, rewritten every round) checks that the
   module starts, answers health, answers every declared request instead of hanging, and survives a message

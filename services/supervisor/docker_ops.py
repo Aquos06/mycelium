@@ -382,9 +382,20 @@ class RealDockerOps:
             restart_policy={"Name": "unless-stopped"},
         )
         if manifest.permissions.network:
-            self.client.networks.get(self.internet_network).connect(c)
+            self._egress().connect(c)
         c.reload()
         return ContainerInfo(name=manifest.name, status=c.status, image=image)
+
+    def _egress(self):
+        """The network a module on the internet is also put on: a bridge of its own with the way out and nothing of
+        the stack on it. Never the mesh: there a module would reach Postgres, the gateway and the connectors by
+        name. Made the first time it is needed, since no compose service is on it."""
+        import docker
+
+        try:
+            return self.client.networks.get(self.internet_network)
+        except docker.errors.NotFound:
+            return self.client.networks.create(self.internet_network, driver="bridge", labels={STACK_LABEL: self.stack})
 
     def logs(self, name: str, tail: int = 100) -> str:
         c = self.client.containers.get(self._container_name(name))

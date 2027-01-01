@@ -41,6 +41,9 @@ class BuildRequest(BaseModel):
     name: str
     spec: str = Field(default="", max_length=SPEC_MAX)  # SPEC.md: what Hansen approved
     change: str = Field(default="", max_length=CHANGE_MAX)  # what to change in the module, as Hansen approved it
+    # a new module that may reach the internet: Hansen approved it on the card, where the spec says what it reads
+    # there. Never the coder's to give. A change keeps what the module has (its manifest), whatever is sent here.
+    network: bool = False
     coder: str | None = None  # None: the builder's default
     cause: str | None = None  # the message that asked (an approval tap): build.* events point back at it
     hops: int = Field(default=0, ge=0)
@@ -191,6 +194,7 @@ class BuildRecord(BaseModel):
     coder: str
     mode: BuildMode = BuildMode.NEW
     change: str = ""  # a change build: what Hansen approved, also the last section of `spec`
+    network: bool = False  # it may reach the internet: approved with the spec, or what the module changed already has
     base_version: str | None = None  # a change build: the version it starts from
     base_commit: str | None = None  # and its commit in GROWN_DIR: where to go back to
     snapshot: str | None = None  # a change build: the copy of the module's data taken before it deployed

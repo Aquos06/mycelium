@@ -603,3 +603,16 @@ async def test_a_chosen_coder_no_longer_configured_falls_back_to_builder_coder(t
     listed = await bus.request("rpc.build.coders", {})
     await svc.stop()
     assert listed["default"] == "fake"
+
+
+async def test_a_build_allowed_the_internet_pins_it_in_the_manifest(tmp_path):
+    svc, bus, kv, coder, grown = await service(tmp_path)
+    reply = await bus.request("rpc.build.start", {"name": "notes", "spec": SPEC, "network": True})
+    assert reply["ok"]
+    await until(lambda: bus.events("build.done") or bus.events("build.failed"))
+    await svc.stop()
+    # the fake coder's module listens to sense.chat: on the internet that fails the checks, every round
+    failed = bus.events("build.failed")[0][1]
+    assert failed["stage"] == "checks" and "subscribes to nothing" in failed["output"]
+    record = await bus.request("rpc.build.get", {"build_id": reply["build_id"]})
+    assert record["network"] is True

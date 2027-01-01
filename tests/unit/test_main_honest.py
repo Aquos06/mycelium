@@ -284,7 +284,8 @@ async def test_the_prompt_lists_modules_offered_and_not_running(w):
     await w.send("sense.chat", chat("lunch was 120").data)
     assert offered(w) == [
         "- weight: Tracks weight. (its build failed on 2026-11-03: call `propose_module` again only if he asks for it)",
-        "- sleep: Tracks sleep. (he chose Not now on 2026-11-02: do not offer it again unless he asks for it)",
+        "- sleep: Tracks sleep. (he chose Not now on 2026-11-02: do not bring it up yourself; when he asks for it "
+        "again, that draft was not what he wanted, so call `propose_module` with what it lacked)",
         "- groceries: Tracks groceries. (offered 2026-11-01, waiting for his Build it: do not offer it again, the "
         "card is there)",
     ]

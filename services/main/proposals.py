@@ -23,7 +23,7 @@ from __future__ import annotations
 
 from enum import StrEnum
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from mycelium_sdk import KV, kv_key, now_iso
 
@@ -55,6 +55,15 @@ class Proposal(BaseModel):
     kind: ProposalKind = ProposalKind.NEW
     spec: str = ""  # a new module: SPEC.md, as Hansen approves it
     change: str = ""  # a change: what to change, as Hansen approves it
+    # a new module that may reach the internet: what its card said it reads there, said again on every later card
+    # for it (a tap on any of them gives the internet). Empty: no internet.
+    network: str = ""
+
+    @field_validator("network", mode="before")
+    @classmethod
+    def _network(cls, v: object) -> object:
+        return "" if v is None or v is False else v
+
     base_version: str | None = None  # a change: the version it was drafted against; a deletion: the one deleted
     channel: str
     thread: str

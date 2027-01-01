@@ -60,19 +60,57 @@ RULES = """\
 - You may write only `manifest.yaml`, `app/<x>.py` (app/main.py is the entry point) and `tests/test_<x>.py`.
   Dockerfile, requirements.txt, CONTRACT.md, pytest.ini, tests/conftest.py, SPEC.md and tests/test_contract.py
   are the builder's and are put back after you.
-- The builder sets the manifest's name, version, permissions (no network, no actuation) and resources.
+- The builder sets the manifest's name, version, permissions and resources: no actuation, and no network unless
+  Hansen approved it for this module (then the task below has a part "This module may reach the internet").
 - Every request is described in manifest.yaml: `description`, `params` and `returns`, each field `name: type`
   (`optional <type>` when it may be left out), and `writes: true` on one that changes the data or `writes: false`
   on one that only reads. Main calls the module from these alone; the build fails without a description.
 - Declare two to four `views` in manifest.yaml (CONTRACT.md): how Hansen sees the data on the module's page and in
   the chat. Each reads with a request that only reads, takes only the args that request takes, and its `path` is a
   field that request returns; the build fails on one that does not fit.
-- Not allowed in the code: subprocess, socket, http/urllib and other network libraries, raw nats, the
-  module's `.bus`, eval/exec, dynamic imports. A module talks to the world only through `mod`.
+- Not allowed in the code: subprocess, socket, http/urllib and other network libraries (unless the task below says
+  this module may reach the internet: then `urllib.request`, and still nothing else), raw nats, the module's
+  `.bus`, eval/exec, dynamic imports. A module talks to the rest of the system only through `mod`.
 - tests/test_contract.py (the builder's) checks that the module starts, answers health, answers every
   declared request with a reply instead of hanging, and survives a chat message that is not for it.
 - Tests run in a container with no network and nothing in the environment but TZ.
 """
+
+
+NETWORK = """\
+## This module may reach the internet
+
+Hansen approved it on the module's card: SPEC.md says what it reads out there. The builder sets
+`permissions.network: true`. For this module:
+
+- Use `urllib.request` from the standard library (with `json`) and nothing else: no packages. Every call has a
+  `timeout` of 10 seconds or less and runs off the event loop (`await asyncio.to_thread(fetch_json, url)`), so a
+  slow site never stops the module answering.
+- Only read (GET), only from what SPEC.md names, and send nothing of Hansen's beyond what the lookup needs (a
+  ticker, a city). No key, login or token in the code: a module cannot hold one yet.
+- A site that is down, slow, rate-limited or answers something else is an ordinary day: catch it, keep the last
+  good data with the time it is from, say so in the reply (`as_of`, and `stale: true` when the last try failed),
+  and try again at the next hook. Never crash and never retry in a tight loop.
+- It works from its hooks and its requests: `@mod.every(seconds)` is its loop (declare it under
+  `hooks.interval_seconds`; as often as SPEC.md asks, and no site more often than once a minute), `@mod.at("HH:MM")`
+  for a time of day. It subscribes to nothing: the build fails on a module that reaches the internet and also
+  listens to events, so that nothing said in the chat can leave through it.
+- Keep what it fetched in SQLite in `mod.data_dir`, and answer requests from there at once: a request never waits
+  for a site.
+- When it finds what SPEC.md says Hansen wants to hear about (a signal, a level crossed), `mod.observe(...,
+  severity="notice", once=<what makes it the same news>)`, as CONTRACT.md 6 says.
+- Keep the fetching in one small function the rest calls (`fetch_json(url) -> dict`), passed in or replaced in
+  tests: tests run with no network, so each test gives it a saved sample of the real answer, and one test makes it
+  raise and checks the module carries on.
+"""
+
+NETWORK_AGENT = """\
+You can reach the internet while you work here. Before you write the parser, call the real endpoint once
+(`python -c` with urllib) and read what it answers: the field names, the units, the time zone of its times, what
+an unknown symbol gives. Put a cut-down copy of a real answer in the tests as the sample. Fetch only from the
+source SPEC.md names: Hansen read it on the card, so never swap in another site. If it does not answer, wants a
+key or lacks the data, write the module for it as SPEC.md describes it anyway, and start the manifest's `purpose`
+with "Not checked against the live source: <why>." so that it is seen."""
 
 
 class Brief(BaseModel):
@@ -127,13 +165,15 @@ UPGRADE_TEST = (
 )
 
 
-def spec_text(name: str, spec: str, change: bool = False) -> str:
+def spec_text(name: str, spec: str, change: bool = False, network: bool = False) -> str:
+    """The task: the spec, and for a module approved for the internet how it may use it (NETWORK)."""
+    net = f"\n\n{NETWORK.strip()}" if network else ""
     if change:
         return (
             f"## The module to change: `{name}`\n\nSPEC.md, what Hansen approved and each change since, oldest "
-            f"first; the last section is the change this build makes:\n\n{spec.strip()}"
+            f"first; the last section is the change this build makes:\n\n{spec.strip()}{net}"
         )
-    return f"## The module to write: `{name}`\n\nSPEC.md, what Hansen approved:\n\n{spec.strip()}"
+    return f"## The module to write: `{name}`\n\nSPEC.md, what Hansen approved:\n\n{spec.strip()}{net}"
 
 
 def files_text(files: dict[str, str]) -> str:

@@ -461,3 +461,66 @@ def test_thread_messages_start_at_a_user_turn_and_merge_a_role_in_a_row():
         (Role.ASSISTANT, "a1\n\na2"),
         (Role.USER, "u2"),
     ]
+
+
+# ---- a module that reaches the internet ----------------------------------------------------------------------
+
+PRICES = {
+    "name": "price-watch",
+    "purpose": "Watches a list of stocks and says when one breaks its 20-day high.",
+    "need": "Hansen wants the system to watch stocks by itself while the market is open.",
+    "behaviour": ["every 15 minutes in market hours, fetches each symbol's price", "a notice when one breaks out"],
+    "answers": ["watch {symbol: string}: add a symbol", "signals {from: optional date}: the signals so far"],
+    "network": "Yahoo Finance's public chart API: prices 15 minutes late, no key",
+}
+
+
+def test_a_module_that_fetches_says_so_in_its_spec_and_on_its_card():
+    args = ProposeArgs.model_validate(PRICES)
+    spec, card = args.spec(), args.card()
+    assert "Network: yes, Hansen allows it for this. It reads: Yahoo Finance's public chart API" in spec
+    assert "No network" not in spec and spec.endswith("No actuation.\n")
+    assert "It reaches the internet by itself, only to read: Yahoo Finance's public chart API" in card
+    assert card.endswith("Nothing is built until you choose.")
+
+
+@pytest.mark.parametrize("said", [None, "", "no", "None.", "no network"])
+def test_no_network_said_in_words_is_no_network(said):
+    args = ProposeArgs.model_validate({**PRICES, "network": said})
+    assert args.network is None and args.spec().endswith("No network, no actuation.\n")
+    assert "internet" not in args.card()
+
+
+async def test_build_it_on_such_a_card_is_what_gives_the_internet(grow):
+    card = await propose(grow, PRICES)
+    assert (await ProposalStore(grow.kv).get(card["ref"])).network == PRICES["network"]
+    await grow.send("sense.feedback", tap(card["ref"], BUILD_IT))
+    [start] = grow.builder.started
+    assert start["name"] == "price-watch" and start["network"] is True
+
+    other = await propose(grow)  # a module that only keeps what it is sent
+    await grow.send("sense.feedback", tap(other["ref"], BUILD_IT))
+    assert grow.builder.started[-1]["network"] is False
+
+
+async def test_a_card_sent_again_for_such_a_module_says_it_again(grow):
+    """A tap on any of its cards gives the internet, so each of them says what it reads there."""
+    card = await propose(grow, PRICES)
+    grow.builder.refuse = "the builder is busy"
+    await grow.send("sense.feedback", tap(card["ref"], BUILD_IT))
+    again = grow.bus.events("out.ask")[-1][1]
+    assert again["ref"] != card["ref"] and again["choices"] == [BUILD_IT, "Not now"]
+    assert again["text"].endswith(f"It reaches the internet by itself, only to read: {PRICES['network']}")
+    grow.builder.refuse = None
+    await grow.send("sense.feedback", tap(again["ref"], BUILD_IT))
+    assert grow.builder.started[-1]["network"] is True
+
+
+@pytest.mark.parametrize("said", ["yes", "true", "needed", True, 1])
+def test_the_internet_is_not_given_without_a_source_named(said):
+    with pytest.raises(ValidationError, match="source it reads"):
+        ProposeArgs.model_validate({**PRICES, "network": said})
+
+
+def test_false_is_no_network():
+    assert ProposeArgs.model_validate({**PRICES, "network": False}).network is None

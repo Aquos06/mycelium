@@ -131,6 +131,7 @@ class Pipeline:
                 round=n,
                 fresh=fresh,
                 change=record.change,
+                network=record.network,
                 feedback=feedback,
                 brief=self.brief,
             )
@@ -159,9 +160,9 @@ class Pipeline:
             removed = await asyncio.to_thread(self.workspace.tidy, name, record.spec)
             if removed:
                 rnd.note = f"{rnd.note} (removed {', '.join(removed)})".strip()
-            _, problems = pin_manifest(d, name, version)
+            _, problems = pin_manifest(d, name, version, record.network)
             files = {k: v for k, v in self.workspace.files(name).items() if k != CONTRACT}
-            problems += check_files(d, files)
+            problems += check_files(d, files, record.network)
             if problems:
                 rnd.output = "\n".join(problems)
                 feedback = Feedback(stage=Stage.CHECKS, output=rnd.output)
