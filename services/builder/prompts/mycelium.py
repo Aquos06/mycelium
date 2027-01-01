@@ -70,7 +70,7 @@ def change_prompt(ctx: CoderContext, files: dict[str, str]) -> Prompt:
         )
     return Prompt(
         system=system(ctx),
-        user=f"{spec_text(ctx.name, ctx.spec, change=True)}\n\n## The files now: the module as it runs\n\n"
+        user=f"{spec_text(ctx.name, ctx.spec, change=True, network=ctx.network)}\n\n## The files now: the module as it runs\n\n"
         f"{files_text(files)}\n\n## This build: the change\n\n{ctx.change.strip()}\n\n"
         f"Change `{ctx.name}` to do this, and keep everything else it does. {KEEP_DATA}\n\n{UPGRADE_TEST} "
         "Rewrite only the files that need it, each one whole. tests/test_contract.py is the builder's. Call "
@@ -89,7 +89,7 @@ def fix_prompt(ctx: CoderContext, files: dict[str, str]) -> Prompt:
         failed += f"\n\nThis build changes a module that runs with Hansen's data: keep that data readable. The change:\n\n{ctx.change.strip()}"
     return Prompt(
         system=system(ctx),
-        user=f"{spec_text(ctx.name, ctx.spec, bool(ctx.change))}\n\n## The files now\n\n{files_text(files)}\n\n{failed}\n\n"
+        user=f"{spec_text(ctx.name, ctx.spec, bool(ctx.change), ctx.network)}\n\n## The files now\n\n{files_text(files)}\n\n{failed}\n\n"
         "Fix the cause. Rewrite only the files that need it, each one whole. When a test expects something the "
         "spec does not ask for, fix the test; otherwise fix the code. tests/test_contract.py is the builder's: "
         "make the module pass it, do not write it. Call write_files with a note on what you changed.",
@@ -103,7 +103,7 @@ def retry_text(error: str, tool: str) -> str:
 
 def _spec(ctx: CoderContext) -> str:
     """The spec; on a first round after one that could not write its files, also how that went wrong."""
-    text = spec_text(ctx.name, ctx.spec)
+    text = spec_text(ctx.name, ctx.spec, network=ctx.network)
     if ctx.feedback is not None:
         text += (
             f"\n\n## Round {ctx.round}: the last round did not finish writing\n\n{ctx.feedback.output[-FEEDBACK_MAX:]}"

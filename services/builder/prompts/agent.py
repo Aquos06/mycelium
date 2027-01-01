@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 
 from mycelium_sdk import Prompt
 
-from .brief import KEEP_DATA, UPGRADE_TEST, coder_test_file, spec_text
+from .brief import KEEP_DATA, NETWORK_AGENT, UPGRADE_TEST, coder_test_file, spec_text
 
 if TYPE_CHECKING:
     from ..schemas import CoderContext
@@ -26,7 +26,7 @@ You are in the module's folder. Read CONTRACT.md and SPEC.md, then:
    (it is the builder's: make the module pass it, do not edit it).
 3. Check the manifest: `python -c "from mycelium_sdk import load_manifest; load_manifest('manifest.yaml')"`.
 
-Stop when both pass. Change no other file, install nothing (standard library only), reach no network."""
+Stop when both pass. Change no other file, install nothing (standard library only). {network}"""
 
 
 CHANGE_HOW = """\
@@ -42,19 +42,22 @@ change to make) and the code, then:
    (it is the builder's: make the module pass it, do not edit it).
 5. Check the manifest: `python -c "from mycelium_sdk import load_manifest; load_manifest('manifest.yaml')"`.
 
-Stop when both pass. Change no other file, install nothing (standard library only), reach no network."""
+Stop when both pass. Change no other file, install nothing (standard library only). {network}"""
 
 
 def agent_prompt(ctx: CoderContext) -> Prompt:
+    network = NETWORK_AGENT if ctx.network else "Reach no network."
     if ctx.change:
         how = CHANGE_HOW.format(
             test_file=coder_test_file(ctx.name),
             keep_data=KEEP_DATA.replace("\n", "\n   "),
             upgrade_test=UPGRADE_TEST,
+            network=network,
         )
-        parts = [spec_text(ctx.name, ctx.spec, change=True), how]
+        parts = [spec_text(ctx.name, ctx.spec, change=True, network=ctx.network), how]
     else:
-        parts = [spec_text(ctx.name, ctx.spec), HOW.format(test_file=coder_test_file(ctx.name))]
+        how = HOW.format(test_file=coder_test_file(ctx.name), network=network)
+        parts = [spec_text(ctx.name, ctx.spec, network=ctx.network), how]
     if ctx.feedback is not None:
         parts.append(
             f"## Round {ctx.round}: the last round failed at {ctx.feedback.stage}\n\n"

@@ -3,12 +3,16 @@
 Every view the manifest declares must be one a page can show: a request it has, that only reads, with the arguments
 it takes and a path its reply has (mycelium_sdk.views). The manifest's name, version, permissions and resources are
 the builder's, set from what Hansen approved, so a
-coder cannot grant its module the internet or real-world actions. `emits` and `requests` are relative names
+coder cannot grant its module the internet or real-world actions: `network` is true only for a build whose card
+said so (BuildRecord.network). Such a module subscribes to nothing, so what it can send out is only what it was
+sent through its requests and what it fetched, never Hansen's messages or another module's events. `emits` and `requests` are relative names
 (the SDK prefixes them), so `mod.`, `rpc.` or the module's own name in front is a mistake caught here.
 
 The code checks are guards against mistakes and lazy escapes, not a sandbox: the sandbox is the container
-(no network for verify, the bus-only network when deployed). They ban what a module of one job never needs:
-processes, sockets and HTTP, raw NATS, the SDK's bus behind the Module, eval/exec, dynamic imports.
+(no network for verify, the bus-only network when deployed, the internet besides only when approved). They ban
+what a module of one job never needs: processes, sockets and HTTP, raw NATS, the SDK's bus behind the Module,
+eval/exec, dynamic imports. A module approved for the internet may import the standard library's HTTP client
+(NETWORK_MODULES) and nothing lower.
 """
 
 from __future__ import annotations
@@ -28,6 +32,7 @@ BANNED_MODULES = {
     "subprocess", "socket", "ssl", "ctypes", "multiprocessing", "pty", "signal", "importlib", "builtins", "nats",
     "http", "urllib", "urllib3", "requests", "httpx", "aiohttp", "websockets", "ftplib", "smtplib", "telnetlib",
 }  # fmt: skip
+NETWORK_MODULES = {"urllib", "http", "ssl"}  # of BANNED_MODULES, what a module approved for the internet may import
 BANNED_CALLS = {"eval", "exec", "compile", "__import__", "breakpoint"}  # as bare names: re.compile stays fine
 DYNAMIC = {"eval", "exec", "__import__"}  # banned however they are reached: x.eval, getattr(x, "exec"), an import
 BANNED_ATTRS = {
@@ -40,8 +45,9 @@ BANNED_NAMES = {"NatsBus", "NatsKV", "__builtins__"}
 APP_ONLY_ATTRS = {"bus", "nc"}  # the Module's bus: emit/observe/on are the way out; tests may hold an InMemoryBus
 
 
-def pin_manifest(module_dir: Path, name: str, version: str) -> tuple[Manifest | None, list[str]]:
-    """Rewrite manifest.yaml with the builder's fields, then validate it. (manifest, problems)."""
+def pin_manifest(module_dir: Path, name: str, version: str, network: bool = False) -> tuple[Manifest | None, list[str]]:
+    """Rewrite manifest.yaml with the builder's fields, then validate it. (manifest, problems). `network`: what
+    Hansen approved for this module, never what the coder wrote."""
     path = module_dir / "manifest.yaml"
     try:
         data = yaml.safe_load(path.read_text()) if path.exists() else None
@@ -52,7 +58,7 @@ def pin_manifest(module_dir: Path, name: str, version: str) -> tuple[Manifest | 
     data.update(
         name=name,
         version=version,
-        permissions={"network": False, "actuation": False},
+        permissions={"network": network, "actuation": False},
         resources={"memory_mb": 256, "cpus": 0.5},
     )
     problems = relative_names(data, name)
@@ -68,6 +74,12 @@ def pin_manifest(module_dir: Path, name: str, version: str) -> tuple[Manifest | 
             f"params: {{amount: number, day: optional date}}, returns: {{id: number}}}}}}"
         )
     problems += [f"manifest.yaml: {p}" for p in view_problems(manifest)]  # a page or Main would refuse it later
+    if network and manifest.subscribes:
+        problems.append(
+            f"manifest.yaml: a module that reaches the internet subscribes to nothing (it has "
+            f"{', '.join(manifest.subscribes)}): Hansen's messages and other modules' events must not be able to "
+            "leave through it. Main sends it what it needs through its requests; its hooks do the rest"
+        )
     return (None if problems else manifest), problems
 
 
@@ -84,8 +96,9 @@ def relative_names(data: dict[str, Any], name: str) -> list[str]:
     return out
 
 
-def check_files(module_dir: Path, files: dict[str, str]) -> list[str]:
-    """Sizes and the code rules over a coder's files ({path: text})."""
+def check_files(module_dir: Path, files: dict[str, str], network: bool = False) -> list[str]:
+    """Sizes and the code rules over a coder's files ({path: text}). `network`: the module is approved for the
+    internet, so the standard library's HTTP client is allowed."""
     problems: list[str] = []
     total = 0
     for rel, text in files.items():
@@ -94,7 +107,7 @@ def check_files(module_dir: Path, files: dict[str, str]) -> list[str]:
         if size > FILE_MAX:
             problems.append(f"{rel}: {size} bytes; keep a file under {FILE_MAX}")
         if rel.endswith(".py"):
-            problems += check_python(rel, text, app=rel.startswith("app/"))
+            problems += check_python(rel, text, app=rel.startswith("app/"), network=network)
     if total > TOTAL_MAX:
         problems.append(f"{total} bytes of code in all; a module does one job, keep it under {TOTAL_MAX}")
     if "app/main.py" not in files:
@@ -102,7 +115,12 @@ def check_files(module_dir: Path, files: dict[str, str]) -> list[str]:
     return problems
 
 
-def check_python(rel: str, text: str, app: bool) -> list[str]:
+def check_python(rel: str, text: str, app: bool, network: bool = False) -> list[str]:
+    banned = BANNED_MODULES - NETWORK_MODULES if network else BANNED_MODULES
+
+    def banned_module(name: str) -> bool:
+        return name.split(".")[0] in banned
+
     try:
         tree = ast.parse(text, filename=rel)
     except SyntaxError as e:
@@ -111,9 +129,9 @@ def check_python(rel: str, text: str, app: bool) -> list[str]:
     for node in ast.walk(tree):
         line = getattr(node, "lineno", 0)
         if isinstance(node, ast.Import):
-            out += [f"{rel}:{line}: import {a.name}: not allowed" for a in node.names if _banned_module(a.name)]
+            out += [f"{rel}:{line}: import {a.name}: not allowed" for a in node.names if banned_module(a.name)]
         elif isinstance(node, ast.ImportFrom):
-            if node.module and _banned_module(node.module):
+            if node.module and banned_module(node.module):
                 out.append(f"{rel}:{line}: from {node.module} import ...: not allowed")
             out += [
                 f"{rel}:{line}: import of {a.name}: not allowed"
@@ -130,10 +148,6 @@ def check_python(rel: str, text: str, app: bool) -> list[str]:
         elif isinstance(node, ast.Name) and node.id in BANNED_NAMES:
             out.append(f"{rel}:{line}: {node.id}: not allowed")
     return sorted(set(out), key=lambda s: (s.split(":")[0], int(s.split(":")[1] or 0)))
-
-
-def _banned_module(name: str) -> bool:
-    return name.split(".")[0] in BANNED_MODULES
 
 
 def _getattr_banned(node: ast.Call, app: bool) -> bool:

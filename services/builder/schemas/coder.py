@@ -32,6 +32,7 @@ class CoderContext(BaseModel):
     round: int
     fresh: bool  # no round has delivered files yet: write the module from the start
     change: str = ""  # a change build: what to change in the module that is there (fresh is then never true)
+    network: bool = False  # the module may reach the internet (Hansen approved it): its code may use urllib
     feedback: Feedback | None = None  # what failed last round, and its output
     brief: Brief
 

@@ -244,3 +244,15 @@ async def test_listing_every_agent_asks_the_supervisor_once():
     answers = await asyncio.gather(*(c.ready() for c in coders), *(c.describe() for c in coders))
     assert answers == [None, None, None, "opencode on your model", "codex on your model", "aider on your model"]
     assert len(asked) == 1
+
+
+def test_an_agent_is_told_when_its_module_may_reach_the_internet(tmp_path):
+    from builder.prompts.agent import agent_prompt
+
+    offline = agent_prompt(ctx(tmp_path)).user
+    assert "Reach no network." in offline and "## This module may reach the internet" not in offline
+    online = agent_prompt(ctx(tmp_path).model_copy(update={"network": True})).user
+    assert "## This module may reach the internet" in online and "urllib.request" in online
+    assert "call the real endpoint once" in online and "Reach no network." not in online
+    assert "never swap in another site" in online
+    assert "It subscribes to nothing" in online

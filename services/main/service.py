@@ -132,6 +132,7 @@ from .tools import (
 )
 from .tools.lookup import SysList
 from .tools.page import MAX_PAGES
+from .tools.propose import reaches
 from .tools.quiet import STAY_QUIET
 from .views import HomeLayout, OfferStatus, SavedView, ViewStore
 from .wake import (
@@ -1087,6 +1088,7 @@ class MainService:
             name=p.name,
             spec="" if p.is_change else p.spec,
             change=p.change if p.is_change else "",
+            network=bool(p.network) and not p.is_change,
             cause=data.get("id"),
             hops=int(data.get("hops") or 0),
             channel=p.channel,
@@ -1311,6 +1313,8 @@ class MainService:
         is kept marked as said on Main's own (a wake). Returns the message's id."""
         out = Envelope.child_of(data, "main") if data else Envelope(source="main")
         if offer_again:
+            if p.network and not p.is_change and not p.is_delete:  # a tap on this card gives it too: it says so
+                text = f"{text}\n\n{reaches(p.network)}"
             await self.proposals.add_card(out.id, p)
             choices = _choices(p)
             card = out.into(Ask, channel=p.channel, thread=p.thread, text=text, choices=choices, ref=out.id)
@@ -1470,6 +1474,7 @@ class MainService:
                 card = AskArgs(text=proposed.card(base_version), choices=_choices(proposal))
             else:
                 proposal.purpose, proposal.spec = proposed.purpose, proposed.spec()
+                proposal.network = proposed.network or ""
                 card = AskArgs(text=proposed.card(), choices=_choices(proposal))
             try:
                 await self.proposals.create(proposal)

@@ -22,6 +22,7 @@ REQUEST = re.compile(r"^[a-z][a-z0-9_-]{0,40}$")  # a request name, as ask_modul
 # `add {amount: number, day: optional date}: store one expense`: the colons inside the braces are not the separator
 ANSWER = re.compile(r"^`?(?P<req>[a-z][a-z0-9_-]{0,40})`?\s*(?P<params>\{[^{}]*\})?\s*:\s*(?P<what>.+)$", re.S)
 ADDS = ("add", "log", "record")  # a request that takes one entry from Main
+NETWORK_MIN = 12  # characters of `network`: a source named, not a yes
 CARD_LINES = 6  # behaviour lines shown on the card; the spec keeps them all
 
 
@@ -61,6 +62,15 @@ class ProposeArgs(BaseModel):
         ),
     )
     example: str | None = Field(default=None, max_length=300, description="a message it handles, as Hansen types it")
+    network: str | None = Field(
+        default=None,
+        max_length=300,
+        description=(
+            "only for a module that fetches from the internet itself: the source you checked and what it reads "
+            "there, e.g. 'Yahoo Finance's public chart API: daily and 15-minute-delayed prices, no key'. Hansen reads "
+            "it on the card and allows it by building. Leave out for a module that only keeps what it is sent"
+        ),
+    )
 
     @field_validator("name", mode="before")
     @classmethod
@@ -76,6 +86,23 @@ class ProposeArgs(BaseModel):
         if v in RESERVED:
             raise ValueError(f"{v!r} is reserved; pick another name")
         return v
+
+    @field_validator("network", mode="before")
+    @classmethod
+    def _network(cls, v: Any) -> Any:
+        """Nothing, "no" or "none" is no network: a model fills a field it was shown."""
+        if v is None or v is False:
+            return None
+        if not isinstance(v, str):
+            raise ValueError("the source it reads, in words (which site, what data, that it needs no key)")
+        said = " ".join(v.split())
+        if said.lower().rstrip(".") in ("", "no", "none", "false", "n/a", "no network"):
+            return None
+        if len(said) < NETWORK_MIN:  # "yes", "true", "needed": the internet given with nothing named
+            raise ValueError(
+                "name the source it reads (which site, what data, that it needs no key): Hansen reads this on the card"
+            )
+        return said
 
     @field_validator("behaviour", "answers", mode="before")
     @classmethod
@@ -121,7 +148,15 @@ class ProposeArgs(BaseModel):
         )
         if self.example:
             lines += ["", f'An example message: "{self.example}"']
-        lines += ["", "No network, no actuation.", ""]
+        if self.network:
+            lines += [
+                "",
+                f"Network: yes, Hansen allows it for this. It reads: {self.network}",
+                "It subscribes to nothing; it works from its hooks and its requests. No actuation.",
+                "",
+            ]
+        else:
+            lines += ["", "No network, no actuation.", ""]
         return "\n".join(lines)
 
     def card(self) -> str:
@@ -131,9 +166,16 @@ class ProposeArgs(BaseModel):
             shown.append(f"- and {len(self.behaviour) - CARD_LINES} more")
         asks = [req for req, _, _ in self.requests() if req]
         tail = [f"Then I can ask it: {', '.join(asks)}."] if asks else []
+        if self.network:
+            tail.append(reaches(self.network))
         return "\n".join(
             [f"A new module, {self.name}: {self.purpose}", *shown, *tail, "Nothing is built until you choose."]
         )
+
+
+def reaches(network: str) -> str:
+    """The line every card of a module on the internet carries: a tap on Build it is what allows it."""
+    return f"It reaches the internet by itself, only to read: {network}"
 
 
 async def names_in_use(ctx: ToolContext) -> dict[str, str]:
@@ -177,7 +219,9 @@ PROPOSE_MODULE = Tool(
     name="propose_module",
     description=(
         "Draft a new module for Hansen to approve, when he wants something ongoing that no module does: "
-        "tracking or logging things over time, counts, totals, history. Fill the spec from what he said. "
+        "tracking or logging things over time, counts, totals, history, or something that runs by itself: watching, "
+        "checking or fetching on a loop (every N seconds, or at times of day) and speaking up when it finds "
+        "something. Fill the spec from what he said. "
         "Ends your turn with a card (Build it / Not now); nothing is built unless he chooses Build it."
     ),
     args=ProposeArgs,
