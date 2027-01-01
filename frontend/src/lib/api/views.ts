@@ -1,7 +1,19 @@
 // The views kept in chat: the gateway reads them from Main and draws each from what its module answers now.
 
 import { API, apiFetch } from "./client";
-import { deletedViewSchema, keptViewSchema, keptViewsSchema, type DeletedView, type KeptView, type KeptViews, type ViewRange } from "@/lib/schemas";
+import { rpc } from "./rpc";
+import {
+  deletedViewSchema,
+  homeLayoutReplySchema,
+  keptViewSchema,
+  keptViewsSchema,
+  type DeletedView,
+  type HomeLayout,
+  type HomeLayoutReply,
+  type KeptView,
+  type KeptViews,
+  type ViewRange,
+} from "@/lib/schemas";
 
 export function fetchKeptViews(): Promise<KeptViews> {
   return apiFetch<KeptViews>(`${API}/views`, {
@@ -25,4 +37,14 @@ export function deleteKeptView(module: string, id: string): Promise<DeletedView>
     parse: { schema: deletedViewSchema, what: "the deleted view" },
     mock: async () => (await import("@/lib/mock")).mockDeleteKeptView(module, id),
   });
+}
+
+/** How Home is arranged. Main keeps it (rpc.main.layout), so it is the same in every browser. */
+export function fetchHomeLayout(): Promise<HomeLayoutReply> {
+  return rpc("rpc.main.layout", {}, 5, homeLayoutReplySchema);
+}
+
+/** The lists of it that changed; Main leaves the others as it keeps them. */
+export function saveHomeLayout(layout: Partial<HomeLayout>): Promise<HomeLayoutReply> {
+  return rpc("rpc.main.layout.set", layout, 5, homeLayoutReplySchema);
 }

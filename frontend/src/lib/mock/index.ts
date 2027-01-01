@@ -264,11 +264,13 @@ const seedKept = (): MockKept[] => [
   { id: "beds", name: "Beds watered", module: "garden", look: "table", compare: false, range: null, created: minutesAgo(60 * 24 * 9), title: "Beds watered", block: null, error: "garden is not running: there is no one to ask" },
 ];
 let mockKept: MockKept[] = seedKept();
+let mockLayout: { sections: string[]; hidden: string[]; views: string[] } = { sections: [], hidden: [], views: [] }; // rpc.main.layout
 const mockOffers = new Map<string, MockKept>(); // a card's id -> the view it offers
 
 /** The kept views as they started: tests that keep or delete one begin from the same place. */
 export function resetMockViews(): void {
   mockKept = seedKept();
+  mockLayout = { sections: [], hidden: [], views: [] };
   mockOffers.clear();
 }
 
@@ -946,6 +948,13 @@ export function mockRpc(subject: string, payload: Json): Reply {
       const modules = mockModules().filter((m) => !mockDeleted.has(m.name) && !mockHalfDeleted.has(m.name));
       const folders = [...modules.map((m) => m.name), ...mockHalfDeleted];
       return { ok: true, modules, folders, grown: folders.filter((n) => MOCK_GROWN.includes(n)) } satisfies ListReply;
+    }
+    case subject === "rpc.main.layout":
+      return { ok: true, ...mockLayout };
+    case subject === "rpc.main.layout.set": {
+      const p = payload as Partial<typeof mockLayout>;
+      mockLayout = { ...mockLayout, ...p }; // the lists given; the others stay
+      return { ok: true, ...mockLayout };
     }
     case subject === "rpc.sys.health":
       return { ok: true, modules: { hello: { ok: true, status: "ok" }, garden: { ok: false, status: "exited" } } };
